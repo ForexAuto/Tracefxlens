@@ -74,8 +74,8 @@ export function TraceJournalWorkspace() {
       });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to delete journal trade.');
-      setRecords((current) => current.filter((record) => record.id !== deleteTarget.id));
       await deleteCachedJournalRecord(deleteTarget.id);
+      setRecords((current) => current.filter((record) => record.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Unable to delete journal trade.');
