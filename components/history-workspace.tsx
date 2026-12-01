@@ -708,15 +708,6 @@ export function HistoryWorkspace() {
         )}
       </AnimatePresence>
 
-      {/* Quiet Risk Disclaimer Footer */}
-      <footer className="border-t border-slate-800/60 py-5">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <span>TraceFX Lens · Signal Execution History</span>
-          <span>
-            Only trades you choose to log are tracked in Trace Journal.
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }
