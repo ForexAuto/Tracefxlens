@@ -40,6 +40,7 @@ const withSerwist = withSerwistInit({
     { url: '/', revision: buildRevision },
     { url: '/history', revision: buildRevision },
     { url: '/news', revision: buildRevision },
+    { url: '/trace-journal', revision: buildRevision },
     { url: '/offline', revision: buildRevision },
     ...getPublicIconPrecacheEntries(),
   ],
