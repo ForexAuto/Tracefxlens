@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
@@ -9,6 +10,7 @@ import { isJournalCacheFresh, loadCachedJournalRecord, upsertCachedJournalRecord
 
 type JournalRecord = TraceJournalRecord;
 export function TraceJournalTradeDetail({ id }: { id: string }) {
+  const router = useRouter();
   const [record, setRecord] = useState<JournalRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,13 +31,13 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
         const json = await response.json();
         if (!response.ok) throw new Error(json.error || 'Trade not found.');
         await upsertCachedJournalRecord(json.record as JournalRecord);
-        if (!cancelled) { setRecord(json.record); setError(''); }
+        if (!cancelled) { setRecord(json.record); setError(''); if (json.record.publicId && id !== json.record.publicId) router.replace(`/trace-journal/${json.record.publicId}`); }
       } catch (err) {
         if (!cancelled && !cached) setError(err instanceof Error ? err.message : 'Unable to load trade.');
       } finally { if (!cancelled) setLoading(false); }
     })();
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, router]);
   useEffect(() => {
     if (!pendingStatus || savingStatus) return;
     const handleKeyDown = (event: KeyboardEvent) => {
