@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
+import { deleteCachedJournalRecord, loadCachedJournalRecords, saveCachedJournalRecords, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
-type JournalRecord = { id: string; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL'; timeframe: string; modelRoute: 'PR' | 'FB' | null; payload: Record<string, any>; status: string; createdAt: string };
+type JournalRecord = TraceJournalRecord;
 function dateLabel(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Recently logged' : date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -21,9 +22,24 @@ export function TraceJournalWorkspace() {
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
-    fetch('/api/trace-journal', { cache: 'no-store' }).then(async (res) => {
-      const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Unable to load journal.'); setRecords(json.records || []);
-    }).catch((err) => setError(err instanceof Error ? err.message : 'Unable to load journal.')).finally(() => setLoading(false));
+    let cancelled = false;
+    let hasCachedRecords = false;
+    void loadCachedJournalRecords().then((cached) => {
+      if (cancelled) return;
+      if (cached.length) { hasCachedRecords = true; setRecords(cached); setLoading(false); }
+    }).then(async () => {
+      try {
+        const response = await fetch('/api/trace-journal', { cache: 'no-store' });
+        const json = await response.json();
+        if (!response.ok) throw new Error(json.error || 'Unable to load journal.');
+        const fresh = Array.isArray(json.records) ? json.records as JournalRecord[] : [];
+        await saveCachedJournalRecords(fresh);
+        if (!cancelled) { setRecords(fresh); setError(''); }
+      } catch (err) {
+        if (!cancelled && !hasCachedRecords) setError(err instanceof Error ? err.message : 'Unable to load journal.');
+      } finally { if (!cancelled) setLoading(false); }
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const stats = useMemo(() => {
@@ -55,6 +71,7 @@ export function TraceJournalWorkspace() {
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to delete journal trade.');
       setRecords((current) => current.filter((record) => record.id !== deleteTarget.id));
+      await deleteCachedJournalRecord(deleteTarget.id);
       setDeleteTarget(null);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Unable to delete journal trade.');
