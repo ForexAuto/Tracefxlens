@@ -22,13 +22,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { OutcomeLockDialog } from '@/components/outcome-lock-dialog';
 import { DeleteHistoryDialog } from '@/components/delete-history-dialog';
 import {
   deleteSingleHistoryRecord,
   deleteHistoryRecords,
   loadLocalHistory,
-  lockSignalOutcomePermanent,
   recordSignalToHistory,
   syncHistoryWithServer,
 } from '@/lib/history-storage';
@@ -37,10 +35,7 @@ import {
   resolveOrderTypeDisplay,
   type SignalHistoryRecord,
   type SignalType,
-  type TradeOutcome,
 } from '@/lib/trading-data';
-
-type OutcomeFilter = 'ALL' | 'PENDING' | 'WON' | 'LOST';
 
 function formatShortTimestamp(iso: string | null): string {
   if (!iso) return '';
@@ -79,7 +74,6 @@ function getDirectionVisual(signalType: SignalType) {
 export function HistoryWorkspace() {
   const [records, setRecords] = useState<SignalHistoryRecord[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>('ALL');
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,13 +81,6 @@ export function HistoryWorkspace() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loggedTradeIds, setLoggedTradeIds] = useState<string[]>([]);
   const [loggingTradeIds, setLoggingTradeIds] = useState<string[]>([]);
-
-  // Permanent outcome lock modal state
-  const [lockTarget, setLockTarget] = useState<{
-    record: SignalHistoryRecord;
-    outcome: TradeOutcome;
-  } | null>(null);
-  const [isLocking, setIsLocking] = useState(false);
 
   // Single-record delete confirmation modal state
   const [deleteTarget, setDeleteTarget] =
@@ -148,34 +135,9 @@ export function HistoryWorkspace() {
     };
   }, []);
 
-  const summary = useMemo(() => {
-    let won = 0;
-    let lost = 0;
-    let pending = 0;
-    for (const r of records) {
-      if (r.outcome === 'WON') won++;
-      else if (r.outcome === 'LOST') lost++;
-      else pending++;
-    }
-    const settled = won + lost;
-    const winRate =
-      settled > 0 ? `${((won / settled) * 100).toFixed(1)}%` : '—';
-    return {
-      total: records.length,
-      won,
-      lost,
-      pending,
-      settled,
-      winRate,
-    };
-  }, [records]);
-
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toUpperCase();
     return records.filter((rec) => {
-      if (outcomeFilter === 'PENDING' && rec.outcome !== null) return false;
-      if (outcomeFilter === 'WON' && rec.outcome !== 'WON') return false;
-      if (outcomeFilter === 'LOST' && rec.outcome !== 'LOST') return false;
       if (q) {
         const orderDisplay = resolveOrderTypeDisplay(
           rec.signalType,
@@ -187,7 +149,7 @@ export function HistoryWorkspace() {
       }
       return true;
     });
-  }, [records, outcomeFilter, searchQuery]);
+  }, [records, searchQuery]);
 
   const handleLogTrade = useCallback(async (record: SignalHistoryRecord) => {
     if (record.signalType === 'HOLD' || loggedTradeIds.includes(record.id) || loggingTradeIds.includes(record.id)) return;
@@ -203,30 +165,6 @@ export function HistoryWorkspace() {
       setLoggingTradeIds((prev) => prev.filter((id) => id !== record.id));
     }
   }, [loggedTradeIds, loggingTradeIds]);
-
-  const requestOutcomeLock = useCallback(
-    (record: SignalHistoryRecord, outcome: TradeOutcome) => {
-      // Absolute guard: once locked, no further toggling is ever permitted
-      if (record.outcome !== null) return;
-      setLockTarget({ record, outcome });
-    },
-    []
-  );
-
-  const confirmOutcomeLock = useCallback(async () => {
-    if (!lockTarget || isLocking) return;
-    setIsLocking(true);
-    try {
-      const updated = await lockSignalOutcomePermanent(
-        lockTarget.record.id,
-        lockTarget.outcome
-      );
-      setRecords(updated);
-      setLockTarget(null);
-    } finally {
-      setIsLocking(false);
-    }
-  }, [lockTarget, isLocking]);
 
   const requestSingleDelete = useCallback(
     (record: SignalHistoryRecord) => {
@@ -261,9 +199,6 @@ export function HistoryWorkspace() {
   };
 
   const handleCopyTicket = async (rec: SignalHistoryRecord) => {
-    const outcomeLine = rec.outcome
-      ? `Outcome: ${rec.outcome} (Locked)`
-      : 'Outcome: Awaiting Settlement';
     const orderDisplay = resolveOrderTypeDisplay(
       rec.signalType,
       rec.orderType,
@@ -279,7 +214,6 @@ export function HistoryWorkspace() {
     const text = [
       `TRACEFX LENS — ${rec.pair} (${rec.timeframe})`,
       `Signal: ${orderDisplay.label} (${rec.executionCategory})`,
-      outcomeLine,
       `${entryLabel}: ${rec.entryPrice}`,
       `Stop Loss: ${rec.stopLoss}`,
       `TP1: ${rec.takeProfit1} | TP2: ${rec.takeProfit2} | TP3: ${rec.takeProfit3}`,
@@ -318,94 +252,17 @@ export function HistoryWorkspace() {
         {/* Editorial Page Header */}
         <div className="mb-5 sm:mb-7 flex flex-col gap-1">
           <p className="text-xs font-medium text-slate-400">
-            Archived Signals · Permanent Outcome Ledger
+            Archived Signals · Signal Archive
           </p>
           <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
             Signal Execution History
           </h1>
         </div>
 
-        {/* 4-Column Performance Ledger Summary Strip */}
-        <section
-          aria-label="Performance summary"
-          className="mb-6 grid grid-cols-2 divide-y divide-slate-800/80 rounded-2xl border border-slate-800/90 bg-[#111726] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
-        >
-          <div className="p-4 sm:p-5">
-            <div className="text-xs text-slate-400">Verified Win Rate</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-xl sm:text-2xl font-semibold text-white tabular-nums">
-              {summary.winRate}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {summary.settled} settled of {summary.total} signals
-            </div>
-          </div>
-
-          <div className="border-l border-slate-800/80 p-4 sm:border-l-0 sm:p-5">
-            <div className="text-xs text-slate-400">Trades Won</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-xl sm:text-2xl font-semibold text-emerald-400 tabular-nums">
-              {summary.won}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Permanently locked
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="text-xs text-slate-400">Trades Lost</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-xl sm:text-2xl font-semibold text-rose-400 tabular-nums">
-              {summary.lost}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Permanently locked
-            </div>
-          </div>
-
-          <div className="border-l border-slate-800/80 p-4 sm:border-l-0 sm:p-5">
-            <div className="text-xs text-slate-400">Awaiting Outcome</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-xl sm:text-2xl font-semibold text-sky-400 tabular-nums">
-              {summary.pending}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Toggle Won or Lost once closed
-            </div>
-          </div>
-        </section>
-
         {/* Interactive Filter & Search Controls */}
         {records.length > 0 && (
           <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              {/* Outcome Segmented Control */}
-              <div
-                role="group"
-                aria-label="Filter by outcome"
-                className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-[#0D1320] p-1"
-              >
-                {(
-                  [
-                    { id: 'ALL', label: `All (${summary.total})` },
-                    { id: 'PENDING', label: `Open (${summary.pending})` },
-                    { id: 'WON', label: `Won (${summary.won})` },
-                    { id: 'LOST', label: `Lost (${summary.lost})` },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setOutcomeFilter(tab.id)}
-                    className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                      outcomeFilter === tab.id
-                        ? 'bg-[#172033] text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-            </div>
-
             {/* Pair Search Input */}
             <div className="relative w-full lg:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -535,7 +392,6 @@ export function HistoryWorkspace() {
                 rec.orderType,
                 rec.executionCategory
               );
-              const isLocked = rec.outcome === 'WON' || rec.outcome === 'LOST';
               const isExpanded = Boolean(expandedIds[rec.id]);
 
               return (
@@ -543,149 +399,51 @@ export function HistoryWorkspace() {
                   key={rec.id}
                   className={`rounded-2xl border bg-[#111726] transition-colors ${selectedIds.includes(rec.id) ? 'border-sky-500/60' : 'border-slate-800/90'}`}
                 >
-                  {/* Top Row: Signal Identity + Permanent One-Time WON / LOST Toggle */}
+                  {/* Top Row: Signal Identity + Journal Action */}
                   <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
-                    {/* Left: Direction + Unboxed Metadata */}
                     <div className="flex items-start gap-3.5 min-w-0">
                       {isSelectionMode && (
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(rec.id)}
                           onChange={(event) => setSelectedIds((prev) =>
-                            event.target.checked
-                              ? [...prev, rec.id]
-                              : prev.filter((id) => id !== rec.id)
+                            event.target.checked ? [...prev, rec.id] : prev.filter((id) => id !== rec.id)
                           )}
                           aria-label={`Select ${rec.pair} ${rec.timeframe} history record`}
                           className="mt-3 h-4 w-4 shrink-0 accent-sky-500"
                         />
                       )}
-                      <div
-                        className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${dirMeta.boxClass}`}
-                      >
+                      <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${dirMeta.boxClass}`}>
                         <DirIcon className="h-5 w-5" />
                       </div>
-
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-                          <span className="font-[family-name:var(--font-mono)] font-semibold text-white tabular-nums">
-                            {rec.pair}
-                          </span>
+                          <span className="font-[family-name:var(--font-mono)] font-semibold text-white tabular-nums">{rec.pair}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                            {rec.timeframe}
-                          </span>
-                          {rec.modelRoute && (
-                            <span
-                              title={rec.modelRoute === 'PR' ? 'Primary model (GPT)' : 'Fallback model (Gemini)'}
-                              aria-label={rec.modelRoute === 'PR' ? 'Primary model' : 'Fallback model'}
-                              className={`inline-flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-extrabold tracking-tight ${
-                                rec.modelRoute === 'PR'
-                                  ? 'border-sky-400/50 bg-sky-400/10 text-sky-300'
-                                  : 'border-amber-400/50 bg-amber-400/10 text-amber-300'
-                              }`}
-                            >
-                              {rec.modelRoute}
-                            </span>
-                          )}
+                          <span className="font-[family-name:var(--font-mono)] tabular-nums">{rec.timeframe}</span>
+                          {rec.modelRoute && <span title={rec.modelRoute === 'PR' ? 'Primary model (GPT)' : 'Fallback model (Gemini)'} aria-label={rec.modelRoute === 'PR' ? 'Primary model' : 'Fallback model'} className={`inline-flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-extrabold tracking-tight ${rec.modelRoute === 'PR' ? 'border-sky-400/50 bg-sky-400/10 text-sky-300' : 'border-amber-400/50 bg-amber-400/10 text-amber-300'}`}>{rec.modelRoute}</span>}
                           <span aria-hidden="true">·</span>
-                          <span className="font-[family-name:var(--font-mono)] text-slate-300 tabular-nums">
-                            R:R {rec.riskRewardRatio}
-                          </span>
+                          <span className="font-[family-name:var(--font-mono)] text-slate-300 tabular-nums">R:R {rec.riskRewardRatio}</span>
                           <span aria-hidden="true">·</span>
                           <span>{formatShortTimestamp(rec.createdAt)}</span>
                         </div>
-
                         <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                          <h2
-                            className={`font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold tracking-tight ${dirMeta.textClass}`}
-                          >
-                            {orderDisplay.label}
-                          </h2>
-                          <span className="text-xs text-slate-400">
-                            {rec.marketStructure || rec.executionCategory}
-                          </span>
+                          <h2 className={`font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold tracking-tight ${dirMeta.textClass}`}>{orderDisplay.label}</h2>
+                          <span className="text-xs text-slate-400">{rec.marketStructure || rec.executionCategory}</span>
                         </div>
                       </div>
                     </div>
-
-                    {/* Right: Permanent One-Way WON / LOST Toggle Control */}
-                    <div className="flex flex-col items-stretch sm:items-end shrink-0">
-                      <div
-                        role="group"
-                        aria-label={
-                          isLocked
-                            ? `Outcome permanently locked as ${rec.outcome}`
-                            : 'Select permanent trade outcome'
-                        }
-                        className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-[#0B101B] p-1 sm:inline-flex"
-                      >
-                        {/* WON Segment */}
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() => requestOutcomeLock(rec, 'WON')}
-                          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                            rec.outcome === 'WON'
-                              ? 'border border-emerald-500/45 bg-emerald-500/18 text-emerald-300 cursor-default'
-                              : rec.outcome === 'LOST'
-                              ? 'text-slate-600 opacity-30 cursor-not-allowed'
-                              : 'text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400'
-                          }`}
-                        >
-                          {rec.outcome === 'WON' ? (
-                            <Lock className="h-3.5 w-3.5 text-emerald-400" />
-                          ) : (
-                            <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          )}
-                          <span>WON</span>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                      {rec.signalType !== 'HOLD' && (
+                        <button type="button" disabled={loggedTradeIds.includes(rec.id) || loggingTradeIds.includes(rec.id)} onClick={() => void handleLogTrade(rec)}
+                          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-default ${loggedTradeIds.includes(rec.id) ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-sky-500/25 text-sky-300 hover:bg-sky-500/15'}`}>
+                          {loggedTradeIds.includes(rec.id) ? <BookCheck className="h-3.5 w-3.5" /> : <BookPlus className="h-3.5 w-3.5" />}
+                          {loggedTradeIds.includes(rec.id) ? 'Logged' : loggingTradeIds.includes(rec.id) ? 'Logging…' : 'Log Trade'}
                         </button>
-
-                        {/* LOST Segment */}
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() => requestOutcomeLock(rec, 'LOST')}
-                          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                            rec.outcome === 'LOST'
-                              ? 'border border-rose-500/45 bg-rose-500/18 text-rose-300 cursor-default'
-                              : rec.outcome === 'WON'
-                              ? 'text-slate-600 opacity-30 cursor-not-allowed'
-                              : 'text-slate-300 hover:bg-rose-500/15 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400'
-                          }`}
-                        >
-                          {rec.outcome === 'LOST' ? (
-                            <Lock className="h-3.5 w-3.5 text-rose-400" />
-                          ) : (
-                            <X className="h-3.5 w-3.5 text-rose-400" />
-                          )}
-                          <span>LOST</span>
-                        </button>
-                        {rec.signalType !== 'HOLD' && (
-                          <button type="button" disabled={loggedTradeIds.includes(rec.id) || loggingTradeIds.includes(rec.id)} onClick={() => void handleLogTrade(rec)}
-                            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-default ${
-                              loggedTradeIds.includes(rec.id) ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'text-sky-300 hover:bg-sky-500/15'
-                            }`}>
-                            {loggedTradeIds.includes(rec.id) ? <BookCheck className="h-3.5 w-3.5" /> : <BookPlus className="h-3.5 w-3.5" />}
-                            {loggedTradeIds.includes(rec.id) ? 'Logged' : loggingTradeIds.includes(rec.id) ? 'Logging…' : 'Log Trade'}
-                          </button>
-                        )}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] text-slate-500">
-                        {isLocked ? (
-                          <>
-                            <Lock className="h-3 w-3 shrink-0 text-slate-500" />
-                            <span>
-                              Locked permanently
-                              {rec.outcomeLockedAt
-                                ? ` · ${formatShortTimestamp(rec.outcomeLockedAt)}`
-                                : ''}
-                            </span>
-                          </>
-                        ) : (
-                          <span>Locks permanently once selected</span>
-                        )}
-                      </div>
+                      )}
+                      {loggedTradeIds.includes(rec.id) && (
+                        <Link href="/trace-journal" className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-sky-500/40 hover:text-white">View Journal</Link>
+                      )}
                     </div>
                   </div>
 
@@ -885,16 +643,6 @@ export function HistoryWorkspace() {
           </div>
         )}
       </main>
-
-      {/* Permanent Outcome Lock Confirmation Dialog */}
-      <OutcomeLockDialog
-        open={Boolean(lockTarget)}
-        record={lockTarget?.record || null}
-        pendingOutcome={lockTarget?.outcome || null}
-        isSaving={isLocking}
-        onConfirm={confirmOutcomeLock}
-        onCancel={() => !isLocking && setLockTarget(null)}
-      />
 
       {/* Single-Record Delete Confirmation Dialog */}
       <DeleteHistoryDialog
