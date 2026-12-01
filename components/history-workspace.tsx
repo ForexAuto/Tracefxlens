@@ -618,7 +618,7 @@ export function HistoryWorkspace() {
                             ? `Outcome permanently locked as ${rec.outcome}`
                             : 'Select permanent trade outcome'
                         }
-                        className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#0B101B] p-1 sm:inline-flex"
+                        className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-[#0B101B] p-1 sm:inline-flex"
                       >
                         {/* WON Segment */}
                         <button
@@ -661,16 +661,16 @@ export function HistoryWorkspace() {
                           )}
                           <span>LOST</span>
                         </button>
+                        {rec.signalType !== 'HOLD' && (
+                          <button type="button" disabled={loggedTradeIds.includes(rec.id) || loggingTradeIds.includes(rec.id)} onClick={() => void handleLogTrade(rec)}
+                            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-default ${
+                              loggedTradeIds.includes(rec.id) ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'text-sky-300 hover:bg-sky-500/15'
+                            }`}>
+                            {loggedTradeIds.includes(rec.id) ? <BookCheck className="h-3.5 w-3.5" /> : <BookPlus className="h-3.5 w-3.5" />}
+                            {loggedTradeIds.includes(rec.id) ? 'Logged' : loggingTradeIds.includes(rec.id) ? 'Logging…' : 'Log Trade'}
+                          </button>
+                        )}
                       </div>
-                      {rec.signalType !== 'HOLD' && (
-                        <button type="button" disabled={loggedTradeIds.includes(rec.id) || loggingTradeIds.includes(rec.id)} onClick={() => void handleLogTrade(rec)}
-                          className={`mt-2 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-default ${
-                            loggedTradeIds.includes(rec.id) ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15'
-                          }`}>
-                          {loggedTradeIds.includes(rec.id) ? <BookCheck className="h-3.5 w-3.5" /> : <BookPlus className="h-3.5 w-3.5" />}
-                          {loggedTradeIds.includes(rec.id) ? 'Logged · View Journal' : loggingTradeIds.includes(rec.id) ? 'Logging…' : 'Log Trade'}
-                        </button>
-                      )}
                       <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] text-slate-500">
                         {isLocked ? (
                           <>
