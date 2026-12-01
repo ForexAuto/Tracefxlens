@@ -11,10 +11,11 @@ import {
 } from './signal-sanitizer';
 
 const DB_NAME = 'tracefx_lens_persistence';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_NAME = 'workspace_state';
 export const HISTORY_STORE_NAME = 'signal_history';
 export const TRACE_JOURNAL_STORE_NAME = 'trace_journal';
+export const TRACE_JOURNAL_TOMBSTONE_STORE_NAME = 'trace_journal_deleted';
 const RECORD_KEY = 'active_analyze_session';
 const PREFS_LOCAL_KEY = 'tracefx_lens_prefs_v1';
 
@@ -57,6 +58,9 @@ export function openAppDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(TRACE_JOURNAL_STORE_NAME)) {
         db.createObjectStore(TRACE_JOURNAL_STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(TRACE_JOURNAL_TOMBSTONE_STORE_NAME)) {
+        db.createObjectStore(TRACE_JOURNAL_TOMBSTONE_STORE_NAME, { keyPath: 'id' });
       }
     };
 
