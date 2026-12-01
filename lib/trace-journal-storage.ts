@@ -1,7 +1,7 @@
 import { openAppDatabase, TRACE_JOURNAL_STORE_NAME, TRACE_JOURNAL_TOMBSTONE_STORE_NAME } from './workspace-storage';
 
 export interface TraceJournalRecord {
-  id: string; publicId?: string; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
+  id: string; publicId?: string; journalNumber?: number; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
   timeframe: string; modelRoute: 'PR' | 'FB' | null; payload: Record<string, any>;
   status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED'; createdAt: string;
 }
@@ -10,6 +10,15 @@ const CACHE_UPDATED_KEY = 'tracefx_lens_trace_journal_cache_updated_v2';
 const TOMBSTONES_KEY = 'tracefx_lens_trace_journal_deleted_v1';
 const SERWIST_CACHE_NAME = 'tracefx-journal-api-v1';
 const CACHE_MAX_AGE_MS = 5 * 60_000;
+
+function getJournalOrder(record: TraceJournalRecord): number {
+  if (Number.isFinite(record.journalNumber)) return Number(record.journalNumber);
+  const match = /^tracefxlens-signal([1-9]\\d*)$/.exec(record.publicId || '');
+  return match ? Number(match[1]) : Date.parse(record.createdAt) || 0;
+}
+function sortNewestLogged(records: TraceJournalRecord[]): TraceJournalRecord[] {
+  return [...records].sort((a, b) => getJournalOrder(b) - getJournalOrder(a));
+}
 
 export function isJournalCacheFresh(): boolean {
   if (typeof window === 'undefined') return false;
@@ -59,7 +68,7 @@ export async function loadCachedJournalRecords(): Promise<TraceJournalRecord[]> 
     });
   } catch { /* Use localStorage fallback. */ }
   if (!records.length) records = readLocal();
-  return records.filter((record) => !deleted.has(record.id)).sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return records.filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
 }
 export async function loadCachedJournalRecord(id: string): Promise<TraceJournalRecord | null> {
   if ((await getTombstoneIds()).has(id)) return null;
@@ -67,7 +76,7 @@ export async function loadCachedJournalRecord(id: string): Promise<TraceJournalR
 }
 export async function saveCachedJournalRecords(records: TraceJournalRecord[]): Promise<void> {
   const deleted = await getTombstoneIds();
-  const sorted = records.filter((record) => !deleted.has(record.id)).sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const sorted = sortNewestLogged(records.filter((record) => !deleted.has(record.id)));
   writeLocal(sorted);
   try {
     const db = await openAppDatabase();
