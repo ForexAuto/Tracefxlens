@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { deleteCachedJournalRecord, isJournalCacheFresh, loadCachedJournalRecords, saveCachedJournalRecords, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
+import { deleteCachedJournalRecord, isJournalCacheFresh, loadCachedJournalRecords, saveCachedJournalRecords, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
 type JournalRecord = TraceJournalRecord;
 function dateLabel(value: string) {
