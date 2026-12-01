@@ -72,8 +72,8 @@ export function TradingSessionHeader({
         <p className="text-xs font-medium text-slate-400">
           Forex · Commodities · Crypto
         </p>
-        <h1 className="mt-0.5 font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
-          Chart Intelligence &amp; Market Structure
+        <h1 className="mt-0.5 font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
+          Smart Chart Analysis
         </h1>
       </div>
 
