@@ -47,6 +47,22 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
+export async function DELETE(req: NextRequest) {
+  const supabase = getSupabase();
+  if (!supabase) return NextResponse.json({ error: 'Trace Journal database is not configured.' }, { status: 503 });
+  try {
+    const body = await req.json();
+    const id = String(body?.id || '').trim();
+    if (!id || id.length > 128) return NextResponse.json({ error: 'A valid trade ID is required.' }, { status: 400 });
+    const { data, error } = await supabase.from('trace_journal').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) return NextResponse.json({ error: 'Trade not found.' }, { status: 404 });
+    return NextResponse.json({ deleted: true, id: String(data.id) });
+  } catch {
+    return NextResponse.json({ error: 'Unable to delete Trace Journal trade.' }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   if (!supabase) return NextResponse.json({ error: 'Trace Journal database is not configured.' }, { status: 503 });
