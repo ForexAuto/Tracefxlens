@@ -16,6 +16,7 @@ import {
   Trash2,
   BookPlus,
   BookCheck,
+  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
