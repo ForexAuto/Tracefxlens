@@ -215,7 +215,7 @@ export function AppHeaderWithSidebar({
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              Tradingview Engine
+              Live Chart Analysis
             </Link>
             {!isInstalled && (
               <button
@@ -355,7 +355,7 @@ export function AppHeaderWithSidebar({
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-semibold">
-                          TradingView Engine
+                          Live Chart Analysis
                         </div>
                       </div>
                     </div>
