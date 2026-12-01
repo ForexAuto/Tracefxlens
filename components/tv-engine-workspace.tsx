@@ -699,7 +699,7 @@ export function TvEngineWorkspace() {
         <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Just Live Chart Engine
+              Live Chart Engine
             </h1>
           </div>
 
