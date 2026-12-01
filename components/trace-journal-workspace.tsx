@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { deleteCachedJournalRecord, loadCachedJournalRecords, saveCachedJournalRecords, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
+import { deleteCachedJournalRecord, isJournalCacheFresh, loadCachedJournalRecords, saveCachedJournalRecords, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
 type JournalRecord = TraceJournalRecord;
 function dateLabel(value: string) {
@@ -23,11 +23,15 @@ export function TraceJournalWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
-    let hasCachedRecords = false;
-    void loadCachedJournalRecords().then((cached) => {
+    void (async () => {
+      const cached = await loadCachedJournalRecords();
       if (cancelled) return;
-      if (cached.length) { hasCachedRecords = true; setRecords(cached); setLoading(false); }
-    }).then(async () => {
+      const freshCache = isJournalCacheFresh();
+      if (cached.length || freshCache) {
+        setRecords(cached);
+        setLoading(false);
+      }
+      if (freshCache) return;
       try {
         const response = await fetch('/api/trace-journal', { cache: 'no-store' });
         const json = await response.json();
@@ -36,9 +40,9 @@ export function TraceJournalWorkspace() {
         await saveCachedJournalRecords(fresh);
         if (!cancelled) { setRecords(fresh); setError(''); }
       } catch (err) {
-        if (!cancelled && !hasCachedRecords) setError(err instanceof Error ? err.message : 'Unable to load journal.');
+        if (!cancelled && !cached.length) setError(err instanceof Error ? err.message : 'Unable to load journal.');
       } finally { if (!cancelled) setLoading(false); }
-    });
+    })();
     return () => { cancelled = true; };
   }, []);
 
