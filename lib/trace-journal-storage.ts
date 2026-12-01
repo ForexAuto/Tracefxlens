@@ -6,7 +6,7 @@ export interface TraceJournalRecord {
   status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED'; createdAt: string;
 }
 const LOCAL_KEY = 'tracefx_lens_trace_journal_cache_v1';
-const CACHE_UPDATED_KEY = 'tracefx_lens_trace_journal_cache_updated_v1';
+const CACHE_UPDATED_KEY = 'tracefx_lens_trace_journal_cache_updated_v2';
 const TOMBSTONES_KEY = 'tracefx_lens_trace_journal_deleted_v1';
 const SERWIST_CACHE_NAME = 'tracefx-journal-api-v1';
 const CACHE_MAX_AGE_MS = 5 * 60_000;
