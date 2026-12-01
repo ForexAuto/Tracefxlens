@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
+import { isJournalCacheFresh, loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
 type JournalRecord = TraceJournalRecord;
 export function TraceJournalTradeDetail({ id }: { id: string }) {
@@ -17,11 +17,11 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [pendingStatus, setPendingStatus] = useState<'OPEN' | 'WON' | 'LOST' | 'CLOSED' | null>(null);
   useEffect(() => {
     let cancelled = false;
-    let hasCachedRecord = false;
-    void loadCachedJournalRecord(id).then((cached) => {
+    void (async () => {
+      const cached = await loadCachedJournalRecord(id);
       if (cancelled) return;
-      if (cached) { hasCachedRecord = true; setRecord(cached); setLoading(false); }
-    }).then(async () => {
+      if (cached) { setRecord(cached); setLoading(false); }
+      if (cached && isJournalCacheFresh()) return;
       try {
         const response = await fetch(`/api/trace-journal?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
         const json = await response.json();
@@ -29,9 +29,9 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
         await upsertCachedJournalRecord(json.record as JournalRecord);
         if (!cancelled) { setRecord(json.record); setError(''); }
       } catch (err) {
-        if (!cancelled && !hasCachedRecord) setError(err instanceof Error ? err.message : 'Unable to load trade.');
+        if (!cancelled && !cached) setError(err instanceof Error ? err.message : 'Unable to load trade.');
       } finally { if (!cancelled) setLoading(false); }
-    });
+    })();
     return () => { cancelled = true; };
   }, [id]);
   useEffect(() => {
