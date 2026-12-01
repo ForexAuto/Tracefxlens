@@ -99,8 +99,14 @@ export async function POST(req: NextRequest) {
     if (existingError) throw existingError;
     if (existing) return NextResponse.json({ record: mapRow(existing as Record<string, any>), alreadyLogged: true });
 
-    const sessionCapturedAt = new Date().toISOString();
-    const sessionSnapshot = computeGlobalSessionSnapshot(Date.parse(sessionCapturedAt), 'UTC', signal.pair);
+    // The journal entry represents this archived signal, so preserve the signal's
+    // original creation time instead of stamping the moment the user clicks Log Trade.
+    const parsedSignalCreatedAt = Date.parse(String(signal.created_at || ''));
+    const signalCreatedAt = Number.isFinite(parsedSignalCreatedAt)
+      ? new Date(parsedSignalCreatedAt).toISOString()
+      : new Date().toISOString();
+    const sessionCapturedAt = signalCreatedAt;
+    const sessionSnapshot = computeGlobalSessionSnapshot(parsedSignalCreatedAt || Date.parse(signalCreatedAt), 'UTC', signal.pair);
     const activeSessions = sessionSnapshot.sessions.filter((session) => session.isOpen);
     const tradingSession = {
       headline: sessionSnapshot.headline,
@@ -125,6 +131,7 @@ export async function POST(req: NextRequest) {
     const { data: inserted, error: insertError } = await supabase.from('trace_journal').insert({
       id: crypto.randomUUID(), source_signal_id: signalId, pair: signal.pair, signal_type: signal.signal_type,
       timeframe: signal.timeframe, model_route: signal.model_route || null, payload, status: 'OPEN',
+      created_at: signalCreatedAt,
     }).select('*').single();
     if (insertError) {
       const { data: concurrent } = await supabase.from('trace_journal').select('*').eq('source_signal_id', signalId).maybeSingle();
