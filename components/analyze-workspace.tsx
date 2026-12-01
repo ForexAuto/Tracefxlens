@@ -1087,13 +1087,6 @@ export function AnalyzeWorkspace() {
         id="top"
         className="mx-auto w-full max-w-6xl px-4 pt-4 pb-0 sm:px-6 sm:pt-8 sm:pb-0 lg:px-8"
       >
-        {/* Editorial Intro Header + At-a-Glance Live Trading Session Desk */}
-        <div className="mb-5 sm:mb-7">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
-            Smart Chart Analysis
-          </h1>
-        </div>
-
         <TradingSessionHeader selectedPair={selectedPair} />
 
         {/* Mobile Single-Column Ergonomic Stack -> Desktop 12-Column Split */}
