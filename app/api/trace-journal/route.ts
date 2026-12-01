@@ -10,7 +10,7 @@ function getSupabase() {
 }
 
 function mapRow(row: Record<string, any>) {
-  return { id: String(row.id), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
+  return { id: String(row.id), publicId: `tracefxlens-signal${row.journal_number}`, sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
 }
 
 export async function GET(req: NextRequest) {
@@ -19,7 +19,10 @@ export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id');
   try {
     let query = supabase.from('trace_journal').select('*');
-    if (id) query = query.eq('id', id);
+    if (id) {
+      const publicIdMatch = /^tracefxlens-signal([1-9]\\d*)$/.exec(id);
+      query = publicIdMatch ? query.eq('journal_number', Number(publicIdMatch[1])) : query.eq('id', id);
+    }
     else query = query.order('created_at', { ascending: false });
     const { data, error } = await query;
     if (error) throw error;
