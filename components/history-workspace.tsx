@@ -17,6 +17,8 @@ import {
   Maximize2,
   History,
   Trash2,
+  BookPlus,
+  BookCheck,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
@@ -83,6 +85,8 @@ export function HistoryWorkspace() {
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [loggedTradeIds, setLoggedTradeIds] = useState<string[]>([]);
+  const [loggingTradeIds, setLoggingTradeIds] = useState<string[]>([]);
 
   // Permanent outcome lock modal state
   const [lockTarget, setLockTarget] = useState<{
@@ -102,6 +106,7 @@ export function HistoryWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
+    fetch('/api/trace-journal', { cache: 'no-store' }).then((res) => res.ok ? res.json() : { records: [] }).then((json) => { if (!cancelled) setLoggedTradeIds((json.records || []).map((r: { sourceSignalId: string }) => r.sourceSignalId)); }).catch(() => {});
 
     async function bootHistory() {
       // Backfill active workspace signal if present and not yet archived
@@ -183,6 +188,21 @@ export function HistoryWorkspace() {
       return true;
     });
   }, [records, outcomeFilter, searchQuery]);
+
+  const handleLogTrade = useCallback(async (record: SignalHistoryRecord) => {
+    if (record.signalType === 'HOLD' || loggedTradeIds.includes(record.id) || loggingTradeIds.includes(record.id)) return;
+    setLoggingTradeIds((prev) => [...prev, record.id]);
+    try {
+      const response = await fetch('/api/trace-journal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signalId: record.id }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to log trade.');
+      setLoggedTradeIds((prev) => prev.includes(record.id) ? prev : [...prev, record.id]);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to log trade.');
+    } finally {
+      setLoggingTradeIds((prev) => prev.filter((id) => id !== record.id));
+    }
+  }, [loggedTradeIds, loggingTradeIds]);
 
   const requestOutcomeLock = useCallback(
     (record: SignalHistoryRecord, outcome: TradeOutcome) => {
@@ -642,7 +662,15 @@ export function HistoryWorkspace() {
                           <span>LOST</span>
                         </button>
                       </div>
-
+                      {rec.signalType !== 'HOLD' && (
+                        <button type="button" disabled={loggedTradeIds.includes(rec.id) || loggingTradeIds.includes(rec.id)} onClick={() => void handleLogTrade(rec)}
+                          className={`mt-2 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:cursor-default ${
+                            loggedTradeIds.includes(rec.id) ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15'
+                          }`}>
+                          {loggedTradeIds.includes(rec.id) ? <BookCheck className="h-3.5 w-3.5" /> : <BookPlus className="h-3.5 w-3.5" />}
+                          {loggedTradeIds.includes(rec.id) ? 'Logged · View Journal' : loggingTradeIds.includes(rec.id) ? 'Logging…' : 'Log Trade'}
+                        </button>
+                      )}
                       <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] text-slate-500">
                         {isLocked ? (
                           <>
