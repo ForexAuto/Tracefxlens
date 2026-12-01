@@ -29,6 +29,7 @@ import {
   syncHistoryWithServer,
 } from '@/lib/history-storage';
 import { loadWorkspaceState } from '@/lib/workspace-storage';
+import { upsertCachedJournalRecord } from '@/lib/trace-journal-storage';
 import {
   resolveOrderTypeDisplay,
   type SignalHistoryRecord,
@@ -156,6 +157,7 @@ export function HistoryWorkspace() {
       const response = await fetch('/api/trace-journal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signalId: record.id }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to log trade.');
+      if (result.record) await upsertCachedJournalRecord(result.record);
       setLoggedTradeIds((prev) => prev.includes(record.id) ? prev : [...prev, record.id]);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Unable to log trade.');
