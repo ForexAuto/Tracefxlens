@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
 type JournalRecord = { id: string; pair: string; signalType: 'BUY' | 'SELL'; timeframe: string; modelRoute: string | null; payload: Record<string, any>; createdAt: string; status: string };
@@ -12,11 +13,28 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState('');
+  const [pendingStatus, setPendingStatus] = useState<'OPEN' | 'WON' | 'LOST' | 'CLOSED' | null>(null);
   useEffect(() => {
     fetch(`/api/trace-journal?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then(async (res) => { const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Trade not found.'); setRecord(json.record); }).catch((err) => setError(err instanceof Error ? err.message : 'Unable to load trade.')).finally(() => setLoading(false));
   }, [id]);
-  async function updateStatus(status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED') {
+  useEffect(() => {
+    if (!pendingStatus || savingStatus) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPendingStatus(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingStatus, savingStatus]);
+
+  function requestStatusChange(status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED') {
     if (!record || savingStatus || record.status === status) return;
+    setStatusError('');
+    setPendingStatus(status);
+  }
+
+  async function updateStatus() {
+    if (!record || !pendingStatus || savingStatus) return;
+    const status = pendingStatus;
     setSavingStatus(true);
     setStatusError('');
     try {
@@ -28,6 +46,7 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to update trade status.');
       setRecord(json.record);
+      setPendingStatus(null);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Unable to update trade status.');
     } finally {
@@ -42,11 +61,11 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5 sm:p-7"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${record.signalType === 'BUY' ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/25 bg-rose-500/10 text-rose-300'}`}>{record.signalType === 'BUY' ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}</div><div><p className="font-[family-name:var(--font-mono)] text-xl font-bold text-white">{record.pair}</p><p className="mt-1 text-xs text-slate-400">{record.timeframe} · {record.modelRoute || 'Model not recorded'}</p></div></div><span className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${record.status === 'WON' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : record.status === 'LOST' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : record.status === 'CLOSED' ? 'border-slate-600 bg-slate-700/30 text-slate-300' : 'border-sky-500/25 bg-sky-500/10 text-sky-300'}`}>{record.status === 'OPEN' ? 'OPEN TRADE' : record.status}</span></div><h1 className="mt-6 font-[family-name:var(--font-display)] text-2xl font-bold text-white sm:text-3xl">{record.signalType} Trade</h1><p className="mt-1 text-sm text-slate-400">Logged from Signal History · {new Date(record.createdAt).toLocaleString()}</p></section>
       <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold text-white">Trade Status</h2><p className="mt-1 text-xs text-slate-400">Record the actual outcome of this trade here.</p></div>
+          <div><h2 className="text-sm font-semibold text-white">Trade Status</h2><p className="mt-1 text-xs text-slate-400">Record the actual outcome of this trade here. Every change requires confirmation.</p></div>
           {savingStatus && <span className="inline-flex items-center gap-1.5 text-xs text-slate-400"><LoaderCircle className="h-3.5 w-3.5 animate-spin" />Saving</span>}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(['OPEN','WON','LOST','CLOSED'] as const).map((status) => <button key={status} type="button" disabled={savingStatus || record.status === status} onClick={() => void updateStatus(status)} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors disabled:cursor-default ${record.status === status ? status === 'WON' ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : status === 'LOST' ? 'border-rose-500/40 bg-rose-500/15 text-rose-300' : 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-[#0B101B] text-slate-400 hover:border-slate-500 hover:text-white'}`}>{status}</button>)}
+          {(['OPEN','WON','LOST','CLOSED'] as const).map((status) => <button key={status} type="button" disabled={savingStatus || record.status === status} onClick={() => requestStatusChange(status)} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors disabled:cursor-default ${record.status === status ? status === 'WON' ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : status === 'LOST' ? 'border-rose-500/40 bg-rose-500/15 text-rose-300' : 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-slate-700 bg-[#0B101B] text-slate-400 hover:border-slate-500 hover:text-white'}`}>{status}</button>)}
         </div>
         {statusError && <p role="alert" className="mt-3 text-xs text-rose-300">{statusError}</p>}
       </section>
@@ -54,5 +73,15 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       {p.confidenceSummary && <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5"><h2 className="text-sm font-semibold text-white">Signal Context</h2><p className="mt-2 text-sm leading-6 text-slate-300">{p.confidenceSummary}</p>{p.entryTriggerNote && <p className="mt-3 text-sm leading-6 text-slate-400">{p.entryTriggerNote}</p>}</section>}
       {p.chartImageUrl && <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-4 sm:p-5"><h2 className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4 text-sky-400" />Original Chart</h2><img src={p.chartImageUrl} alt={`${record.pair} original analysis chart`} className="h-auto w-full rounded-xl border border-slate-800 object-contain" /></section>}
     </div>}
-  </main></div>;
+  </main>
+  <AnimatePresence>
+    {pendingStatus && record && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !savingStatus && setPendingStatus(null)} className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
+      <motion.div role="dialog" aria-modal="true" aria-labelledby="confirm-status-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#111726] p-5 shadow-2xl sm:p-6">
+        <div className="flex items-start gap-3.5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-400"><ShieldAlert className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 id="confirm-status-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">Confirm Status Change</h2><p className="mt-1 text-xs leading-relaxed text-slate-400">Please confirm that you want to update this trade's status.</p></div></div>
+        <div className="mt-4 rounded-xl border border-slate-800/90 bg-[#0B101B] px-3.5 py-3"><div className="flex flex-wrap items-center gap-2 text-xs text-slate-300"><span className="font-[family-name:var(--font-mono)] font-semibold text-white">{record.pair}</span><span aria-hidden="true">·</span><span className="font-[family-name:var(--font-mono)]">{record.timeframe}</span><span aria-hidden="true">·</span><span className={`font-semibold ${record.signalType === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>{record.signalType}</span></div><div className="mt-3 flex items-center gap-2 text-xs"><span className="rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 font-semibold text-slate-300">{record.status}</span><span className="text-slate-500">to</span><span className={`rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 font-bold ${pendingStatus === 'WON' ? 'text-emerald-300' : pendingStatus === 'LOST' ? 'text-rose-300' : pendingStatus === 'CLOSED' ? 'text-slate-200' : 'text-sky-300'}`}>{pendingStatus}</span></div></div>
+        {statusError && <p role="alert" className="mt-3 text-xs text-rose-300">{statusError}</p>}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingStatus} onClick={() => setPendingStatus(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button><button type="button" disabled={savingStatus} onClick={() => void updateStatus()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50">{savingStatus ? <><LoaderCircle className="h-3.5 w-3.5 animate-spin" />Saving...</> : 'Confirm Status Change'}</button></div>
+      </motion.div>
+    </motion.div>}
+  </AnimatePresence></div>;
 }
