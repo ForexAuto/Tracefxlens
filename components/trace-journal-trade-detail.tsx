@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { isJournalCacheFresh, loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
@@ -15,6 +15,8 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusError, setStatusError] = useState('');
   const [pendingStatus, setPendingStatus] = useState<'OPEN' | 'WON' | 'LOST' | 'CLOSED' | null>(null);
+  const [emotionalState, setEmotionalState] = useState('');
+  const [reflectionNotes, setReflectionNotes] = useState('');
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -46,19 +48,23 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   function requestStatusChange(status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED') {
     if (!record || savingStatus || record.status === status) return;
     setStatusError('');
+    setEmotionalState('');
+    setReflectionNotes('');
     setPendingStatus(status);
   }
 
   async function updateStatus() {
     if (!record || !pendingStatus || savingStatus) return;
     const status = pendingStatus;
+    const capturesReflection = record.status === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(status);
+    if (capturesReflection && !emotionalState) { setStatusError('Choose the emotional state you experienced during this trade.'); return; }
     setSavingStatus(true);
     setStatusError('');
     try {
       const response = await fetch('/api/trace-journal', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: record.id, status }),
+        body: JSON.stringify({ id: record.id, status, ...(capturesReflection ? { emotionalState, notes: reflectionNotes } : {}) }),
       });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to update trade status.');
@@ -88,6 +94,7 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
         {statusError && <p role="alert" className="mt-3 text-xs text-rose-300">{statusError}</p>}
       </section>
       <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-sm font-semibold text-white">Trading Session</h2><p className="mt-1 text-xs text-slate-400">Session captured when this trade was logged.</p></div><span className="rounded-full border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-300">{p.tradingSession?.headline || 'Not recorded for this trade'}</span></div>{p.tradingSession?.capturedAt && <p className="mt-3 text-[11px] text-slate-500">Captured {new Date(p.tradingSession.capturedAt).toLocaleString()} · UTC reference</p>}</section>
+      {p.tradeReflection && <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5 sm:p-6"><div className="flex items-center gap-2"><Heart className="h-4 w-4 text-pink-300" /><h2 className="text-sm font-semibold text-white">Trade Reflection</h2></div><div className="mt-4"><p className="text-[11px] text-slate-500">Emotional state</p><p className="mt-1 text-sm font-semibold text-pink-200">{p.tradeReflection.emotionalState}</p></div>{p.tradeReflection.notes && <div className="mt-4 border-t border-slate-800 pt-4"><p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500"><NotebookPen className="h-3.5 w-3.5" />Notes</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{p.tradeReflection.notes}</p></div>}<p className="mt-3 text-[10px] text-slate-600">Recorded {new Date(p.tradeReflection.recordedAt).toLocaleString()}</p></section>}
       <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5 sm:p-6"><h2 className="text-sm font-semibold text-white">Original Signal Levels</h2><div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">{rows.map(([label,value]) => <div key={label}><p className="text-[11px] text-slate-500">{label}</p><p className="mt-1 break-words font-[family-name:var(--font-mono)] text-sm font-semibold text-slate-100">{value == null || value === '' ? '—' : String(value)}</p></div>)}</div>{p.preferredTakeProfitReason && <div className="mt-5 border-t border-slate-800 pt-4"><p className="text-[11px] font-semibold uppercase tracking-wide text-sky-400">Why this target?</p><p className="mt-2 text-sm leading-6 text-slate-300">{p.preferredTakeProfitReason}</p></div>}</section>
       {p.confidenceSummary && <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-5"><h2 className="text-sm font-semibold text-white">Signal Context</h2><p className="mt-2 text-sm leading-6 text-slate-300">{p.confidenceSummary}</p>{p.entryTriggerNote && <p className="mt-3 text-sm leading-6 text-slate-400">{p.entryTriggerNote}</p>}</section>}
       {p.chartImageUrl && <section className="rounded-2xl border border-slate-800/90 bg-[#111726] p-4 sm:p-5"><h2 className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4 text-sky-400" />Original Chart</h2><img src={p.chartImageUrl} alt={`${record.pair} original analysis chart`} className="h-auto w-full rounded-xl border border-slate-800 object-contain" /></section>}
@@ -95,11 +102,18 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   </main>
   <AnimatePresence>
     {pendingStatus && record && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !savingStatus && setPendingStatus(null)} className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
-      <motion.div role="dialog" aria-modal="true" aria-labelledby="confirm-status-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#111726] p-5 shadow-2xl sm:p-6">
+      <motion.div role="dialog" aria-modal="true" aria-labelledby="confirm-status-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-800 bg-[#111726] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:p-6">
         <div className="flex items-start gap-3.5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-400"><ShieldAlert className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 id="confirm-status-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">Confirm Status Change</h2><p className="mt-1 text-xs leading-relaxed text-slate-400">Please confirm that you want to update this trade's status.</p></div></div>
         <div className="mt-4 rounded-xl border border-slate-800/90 bg-[#0B101B] px-3.5 py-3"><div className="flex flex-wrap items-center gap-2 text-xs text-slate-300"><span className="font-[family-name:var(--font-mono)] font-semibold text-white">{record.pair}</span><span aria-hidden="true">·</span><span className="font-[family-name:var(--font-mono)]">{record.timeframe}</span><span aria-hidden="true">·</span><span className={`font-semibold ${record.signalType === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>{record.signalType}</span></div><div className="mt-3 flex items-center gap-2 text-xs"><span className="rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 font-semibold text-slate-300">{record.status}</span><span className="text-slate-500">to</span><span className={`rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 font-bold ${pendingStatus === 'WON' ? 'text-emerald-300' : pendingStatus === 'LOST' ? 'text-rose-300' : pendingStatus === 'CLOSED' ? 'text-slate-200' : 'text-sky-300'}`}>{pendingStatus}</span></div></div>
+        {record.status === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(pendingStatus) && <section className="mt-5 space-y-4 rounded-xl border border-slate-800 bg-[#0B101B] p-3.5 sm:p-4">
+          <div><div className="flex items-center gap-2"><Heart className="h-4 w-4 text-pink-300" /><h3 className="text-sm font-semibold text-white">How were you feeling?</h3></div><p className="mt-1 text-[11px] leading-5 text-slate-500">Choose the emotion that best describes your mindset during this trade.</p></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {['Calm', 'Confident', 'Focused', 'Patient', 'Anxious', 'Fearful', 'Frustrated', 'Greedy', 'FOMO', 'Revenge trading', 'Overconfident', 'Uncertain'].map((emotion) => <button key={emotion} type="button" onClick={() => setEmotionalState(emotion)} aria-pressed={emotionalState === emotion} className={`min-h-10 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${emotionalState === emotion ? 'border-pink-400/60 bg-pink-400/10 text-pink-200' : 'border-slate-700 bg-[#111726] text-slate-400 hover:border-slate-500 hover:text-white'}`}>{emotion}</button>)}
+          </div>
+          <div><label htmlFor="trade-reflection-notes" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200"><NotebookPen className="h-3.5 w-3.5 text-sky-400" />Notes <span className="font-normal text-slate-500">(optional)</span></label><textarea id="trade-reflection-notes" value={reflectionNotes} onChange={(event) => setReflectionNotes(event.target.value.slice(0, 4000))} rows={3} maxLength={4000} placeholder="What went well? What would you do differently next time?" className="mt-2 min-h-24 w-full resize-y rounded-xl border border-slate-700 bg-[#111726] px-3 py-2.5 text-sm leading-6 text-slate-200 outline-none placeholder:text-slate-600 focus:border-sky-500/60" /><p className="mt-1 text-right text-[10px] text-slate-600">{reflectionNotes.length}/4000</p></div>
+        </section>}
         {statusError && <p role="alert" className="mt-3 text-xs text-rose-300">{statusError}</p>}
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingStatus} onClick={() => setPendingStatus(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button><button type="button" disabled={savingStatus} onClick={() => void updateStatus()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50">{savingStatus ? <><LoaderCircle className="h-3.5 w-3.5 animate-spin" />Saving...</> : 'Confirm Status Change'}</button></div>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={savingStatus} onClick={() => setPendingStatus(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button><button type="button" disabled={savingStatus || (record.status === "OPEN" && ["WON", "LOST", "CLOSED"].includes(pendingStatus) && !emotionalState)} onClick={() => void updateStatus()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-50">{savingStatus ? <><LoaderCircle className="h-3.5 w-3.5 animate-spin" />Saving...</> : 'Confirm Status Change'}</button></div>
       </motion.div>
     </motion.div>}
   </AnimatePresence></div>;
