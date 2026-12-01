@@ -353,7 +353,7 @@ export function HistoryWorkspace() {
               No Archived Signals Yet
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
-              Every chart scan you run is automatically saved here with its exact entry, stop-loss, take-profit targets, original chart screenshot, and a one-time permanent WON / LOST outcome toggle.
+              Every chart scan you run is archived here with its signal levels, original chart screenshot, and model attribution. Only setups you choose to trade need to be logged in Trace Journal.
             </p>
             <Link
               href="/"
@@ -371,7 +371,6 @@ export function HistoryWorkspace() {
             <button
               type="button"
               onClick={() => {
-                setOutcomeFilter('ALL');
                 setSearchQuery('');
               }}
               className="mt-3 inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-[#0D1320] px-4 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white"
@@ -713,7 +712,7 @@ export function HistoryWorkspace() {
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <span>TraceFX Lens · Signal Execution History</span>
           <span>
-            Outcomes marked Won or Lost are permanently sealed in your trading ledger.
+            Only trades you choose to log are tracked in Trace Journal.
           </span>
         </div>
       </footer>
