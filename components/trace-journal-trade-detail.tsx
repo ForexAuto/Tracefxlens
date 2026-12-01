@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
+import { loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
-type JournalRecord = { id: string; pair: string; signalType: 'BUY' | 'SELL'; timeframe: string; modelRoute: string | null; payload: Record<string, any>; createdAt: string; status: string };
+type JournalRecord = TraceJournalRecord;
 export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [record, setRecord] = useState<JournalRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -15,7 +16,23 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [statusError, setStatusError] = useState('');
   const [pendingStatus, setPendingStatus] = useState<'OPEN' | 'WON' | 'LOST' | 'CLOSED' | null>(null);
   useEffect(() => {
-    fetch(`/api/trace-journal?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then(async (res) => { const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Trade not found.'); setRecord(json.record); }).catch((err) => setError(err instanceof Error ? err.message : 'Unable to load trade.')).finally(() => setLoading(false));
+    let cancelled = false;
+    let hasCachedRecord = false;
+    void loadCachedJournalRecord(id).then((cached) => {
+      if (cancelled) return;
+      if (cached) { hasCachedRecord = true; setRecord(cached); setLoading(false); }
+    }).then(async () => {
+      try {
+        const response = await fetch(`/api/trace-journal?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
+        const json = await response.json();
+        if (!response.ok) throw new Error(json.error || 'Trade not found.');
+        await upsertCachedJournalRecord(json.record as JournalRecord);
+        if (!cancelled) { setRecord(json.record); setError(''); }
+      } catch (err) {
+        if (!cancelled && !hasCachedRecord) setError(err instanceof Error ? err.message : 'Unable to load trade.');
+      } finally { if (!cancelled) setLoading(false); }
+    });
+    return () => { cancelled = true; };
   }, [id]);
   useEffect(() => {
     if (!pendingStatus || savingStatus) return;
@@ -46,6 +63,7 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to update trade status.');
       setRecord(json.record);
+      await upsertCachedJournalRecord(json.record as JournalRecord);
       setPendingStatus(null);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Unable to update trade status.');
