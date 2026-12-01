@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { computeGlobalSessionSnapshot } from '@/lib/trading-sessions';
 
 function getSupabase() {
   const url = (process.env.SUPABASE_URL || '').trim();
@@ -79,7 +80,19 @@ export async function POST(req: NextRequest) {
     if (existingError) throw existingError;
     if (existing) return NextResponse.json({ record: mapRow(existing as Record<string, any>), alreadyLogged: true });
 
+    const sessionCapturedAt = new Date().toISOString();
+    const sessionSnapshot = computeGlobalSessionSnapshot(Date.parse(sessionCapturedAt), 'UTC', signal.pair);
+    const activeSessions = sessionSnapshot.sessions.filter((session) => session.isOpen);
+    const tradingSession = {
+      headline: sessionSnapshot.headline,
+      activeSessions: activeSessions.map((session) => session.name),
+      stateKind: sessionSnapshot.stateKind,
+      capturedAt: sessionCapturedAt,
+      clockZone: 'UTC',
+    };
+
     const payload = {
+      tradingSession,
       id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
       currentMarketPrice: signal.current_market_price, entryPrice: signal.entry_price, stopLoss: signal.stop_loss,
