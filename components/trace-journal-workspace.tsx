@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
 type JournalRecord = { id: string; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL'; timeframe: string; modelRoute: 'PR' | 'FB' | null; payload: Record<string, any>; status: string; createdAt: string };
@@ -15,23 +16,87 @@ export function TraceJournalWorkspace() {
   const [records, setRecords] = useState<JournalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<JournalRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
   useEffect(() => {
     fetch('/api/trace-journal', { cache: 'no-store' }).then(async (res) => {
       const json = await res.json(); if (!res.ok) throw new Error(json.error || 'Unable to load journal.'); setRecords(json.records || []);
     }).catch((err) => setError(err instanceof Error ? err.message : 'Unable to load journal.')).finally(() => setLoading(false));
   }, []);
 
+  const stats = useMemo(() => {
+    const won = records.filter((record) => record.status === 'WON').length;
+    const lost = records.filter((record) => record.status === 'LOST').length;
+    const decided = won + lost;
+    return { won, lost, decided, rate: decided > 0 ? Math.round((won / decided) * 100) : null };
+  }, [records]);
+
+  useEffect(() => {
+    if (!deleteTarget || isDeleting) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDeleteTarget(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [deleteTarget, isDeleting]);
+
+  async function confirmDelete() {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError('');
+    try {
+      const response = await fetch('/api/trace-journal', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: deleteTarget.id }),
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || 'Unable to delete journal trade.');
+      setRecords((current) => current.filter((record) => record.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete journal trade.');
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   return <div className="min-h-screen flex flex-col">
     <AppHeaderWithSidebar activeRoute="trace-journal" />
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
       <div className="mb-6 flex items-end justify-between gap-3"><div><p className="text-xs font-medium text-slate-400">Your executed setups · Personal trade log</p><h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-white sm:text-3xl">Trace Journal</h1><p className="mt-1 text-sm text-slate-400">Only signals you explicitly log appear here.</p></div><div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-[#111726] text-sky-400 sm:flex"><BookOpen className="h-5 w-5" /></div></div>
+
+      {!loading && !error && records.length > 0 && <section aria-label="Signal win rate summary" className="mb-5 rounded-2xl border border-slate-800/90 bg-[#111726] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="text-xs font-medium text-slate-400">Signal performance</p><h2 className="mt-1 text-sm font-semibold text-white">Journal win rate</h2></div>
+          <div className="text-right"><p className="font-[family-name:var(--font-mono)] text-2xl font-bold tabular-nums text-white">{stats.rate === null ? '—' : `${stats.rate}%`}</p><p className="text-[11px] text-slate-500">{stats.decided} decided {stats.decided === 1 ? 'trade' : 'trades'}</p></div>
+        </div>
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${stats.rate ?? 0}%` }} /></div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-emerald-300">{stats.won} Won</span><span className="font-medium text-rose-300">{stats.lost} Lost</span><span className="text-slate-500">Based on WON and LOST trades only · OPEN/CLOSED excluded</span></div>
+      </section>}
+
       {loading ? <div className="grid gap-3 sm:grid-cols-2">{[0,1].map((n) => <div key={n} className="h-44 animate-pulse rounded-2xl border border-slate-800 bg-[#111726]" />)}</div> : error ? <div className="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-5 text-sm text-rose-300">{error}</div> : records.length === 0 ? <div className="rounded-2xl border border-slate-800 bg-[#111726] px-6 py-14 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-800 bg-[#0B101B] text-sky-400"><BookOpen className="h-5 w-5" /></div><h2 className="mt-4 text-lg font-semibold text-white">Your journal starts with a trade</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Open Signal History and press Log Trade on a BUY or SELL signal. It will appear here immediately.</p><Link href="/history" className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-400">Go to Signal History <ChevronRight className="h-4 w-4" /></Link></div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4">
-        {records.map((r) => { const Icon = r.signalType === 'BUY' ? ArrowUpRight : ArrowDownRight; const tone = r.signalType === 'BUY' ? 'text-emerald-300 border-emerald-500/25 bg-emerald-500/10' : 'text-rose-300 border-rose-500/25 bg-rose-500/10'; return <Link key={r.id} href={`/trace-journal/${r.id}`} className="group rounded-2xl border border-slate-800/90 bg-[#111726] p-4 transition-colors hover:border-sky-500/40 sm:p-5">
-          <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${tone}`}><Icon className="h-5 w-5" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-[family-name:var(--font-mono)] text-base font-bold text-white">{r.pair}</h2><span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${tone}`}>{r.signalType}</span></div><p className="mt-1 text-xs text-slate-400">{r.timeframe} timeframe{r.modelRoute ? ` · ${r.modelRoute}` : ''}</p></div></div><span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${r.status === 'WON' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : r.status === 'LOST' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : r.status === 'CLOSED' ? 'border-slate-600 bg-slate-700/30 text-slate-300' : 'border-sky-500/25 bg-sky-500/10 text-sky-300'}`}>{r.status}</span></div>
-          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-3"><div><p className="text-[11px] text-slate-500">Signal entry</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm text-white">{r.payload.entryPrice || '—'}</p></div><div><p className="text-[11px] text-slate-500">Stop loss</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm text-rose-300">{r.payload.stopLoss || '—'}</p></div></div>
-          <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500"><span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />Logged {dateLabel(r.createdAt)}</span><ChevronRight className="h-4 w-4 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-400" /></div>
-        </Link>; })}
+        {records.map((r) => { const Icon = r.signalType === 'BUY' ? ArrowUpRight : ArrowDownRight; const tone = r.signalType === 'BUY' ? 'text-emerald-300 border-emerald-500/25 bg-emerald-500/10' : 'text-rose-300 border-rose-500/25 bg-rose-500/10'; return <article key={r.id} className="group rounded-2xl border border-slate-800/90 bg-[#111726] p-4 transition-colors hover:border-sky-500/40 sm:p-5">
+          <div className="flex items-start justify-between gap-3"><Link href={`/trace-journal/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-sky-400"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${tone}`}><Icon className="h-5 w-5" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="font-[family-name:var(--font-mono)] text-base font-bold text-white">{r.pair}</h2><span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${tone}`}>{r.signalType}</span></div><p className="mt-1 text-xs text-slate-400">{r.timeframe} timeframe{r.modelRoute ? ` · ${r.modelRoute}` : ''}</p></div></Link><div className="flex shrink-0 items-center gap-2"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${r.status === 'WON' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : r.status === 'LOST' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : r.status === 'CLOSED' ? 'border-slate-600 bg-slate-700/30 text-slate-300' : 'border-sky-500/25 bg-sky-500/10 text-sky-300'}`}>{r.status}</span><button type="button" onClick={() => { setDeleteError(''); setDeleteTarget(r); }} aria-label={`Delete ${r.pair} journal trade`} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#0B101B] text-slate-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"><Trash2 className="h-4 w-4" /></button></div></div>
+          <Link href={`/trace-journal/${r.id}`} className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
+            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-3"><div><p className="text-[11px] text-slate-500">Signal entry</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm text-white">{r.payload.entryPrice || '—'}</p></div><div><p className="text-[11px] text-slate-500">Stop loss</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm text-rose-300">{r.payload.stopLoss || '—'}</p></div></div>
+            <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500"><span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />Logged {dateLabel(r.createdAt)}</span><span className="inline-flex items-center gap-1">View trade <ChevronRight className="h-4 w-4 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-400" /></span></div>
+          </Link>
+        </article>; })}
       </div>}
     </main>
+
+    <AnimatePresence>
+      {deleteTarget && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !isDeleting && setDeleteTarget(null)} className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
+        <motion.div role="dialog" aria-modal="true" aria-labelledby="delete-journal-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#111726] p-5 shadow-2xl sm:p-6">
+          <div className="flex items-start gap-3.5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-400"><Trash2 className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 id="delete-journal-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">Delete Journal Trade?</h2><p className="mt-1 text-xs leading-relaxed text-slate-400">This trade will be permanently removed from Trace Journal. The original signal in Signal History will not be deleted. This action cannot be undone.</p></div></div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#0B101B] px-3.5 py-2.5 text-xs"><div className="flex items-center gap-2 text-slate-300"><span className="font-[family-name:var(--font-mono)] font-semibold text-white">{deleteTarget.pair}</span><span aria-hidden="true">·</span><span className="font-[family-name:var(--font-mono)]">{deleteTarget.timeframe}</span><span aria-hidden="true">·</span><span className={`font-semibold ${deleteTarget.signalType === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>{deleteTarget.signalType}</span></div><span className="font-semibold text-slate-400">{deleteTarget.status}</span></div>
+          {deleteError && <p role="alert" className="mt-3 text-xs text-rose-300">{deleteError}</p>}
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={isDeleting} onClick={() => setDeleteTarget(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button><button type="button" disabled={isDeleting} onClick={() => void confirmDelete()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-400 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{isDeleting ? 'Deleting...' : 'Delete Trade'}</button></div>
+        </motion.div>
+      </motion.div>}
+    </AnimatePresence>
   </div>;
 }
