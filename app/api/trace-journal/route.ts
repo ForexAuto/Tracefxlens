@@ -39,9 +39,25 @@ export async function PATCH(req: NextRequest) {
     const status = String(body?.status || '').trim().toUpperCase();
     if (!id || id.length > 128) return NextResponse.json({ error: 'A valid trade ID is required.' }, { status: 400 });
     if (!['OPEN', 'WON', 'LOST', 'CLOSED'].includes(status)) return NextResponse.json({ error: 'Status must be OPEN, WON, LOST, or CLOSED.' }, { status: 400 });
-    const { data, error } = await supabase.from('trace_journal').update({ status }).eq('id', id).select('*').maybeSingle();
+    const { data: current, error: currentError } = await supabase.from('trace_journal').select('*').eq('id', id).maybeSingle();
+    if (currentError) throw currentError;
+    if (!current) return NextResponse.json({ error: 'Trade not found.' }, { status: 404 });
+    const currentStatus = String(current.status || 'OPEN').toUpperCase();
+    const isClosingTransition = currentStatus === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(status);
+    const emotionalState = String(body?.emotionalState || '').trim();
+    const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
+    const allowedEmotions = ['Calm', 'Confident', 'Focused', 'Patient', 'Anxious', 'Fearful', 'Frustrated', 'Greedy', 'FOMO', 'Revenge trading', 'Overconfident', 'Uncertain'];
+    if (isClosingTransition && !allowedEmotions.includes(emotionalState)) {
+      return NextResponse.json({ error: 'Choose an emotional state before closing this trade.' }, { status: 400 });
+    }
+    if (!isClosingTransition && (body?.emotionalState || body?.notes)) {
+      return NextResponse.json({ error: 'Trade reflections can only be recorded when moving an OPEN trade to WON, LOST, or CLOSED.' }, { status: 400 });
+    }
+    const payload = { ...(current.payload || {}) };
+    if (isClosingTransition) payload.tradeReflection = { emotionalState, notes, recordedAt: new Date().toISOString() };
+    const { data, error } = await supabase.from('trace_journal').update({ status, payload }).eq('id', id).eq('status', current.status || 'OPEN').select('*').maybeSingle();
     if (error) throw error;
-    if (!data) return NextResponse.json({ error: 'Trade not found.' }, { status: 404 });
+    if (!data) return NextResponse.json({ error: 'This trade was updated elsewhere. Refresh and try again.' }, { status: 409 });
     return NextResponse.json({ record: mapRow(data as Record<string, any>) });
   } catch {
     return NextResponse.json({ error: 'Unable to update trade status.' }, { status: 500 });
