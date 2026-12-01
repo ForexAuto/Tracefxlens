@@ -12,13 +12,40 @@ function dateLabel(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Recently logged' : date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
-function recommendedTarget(payload: Record<string, any>): string {
-  const raw = String(payload.preferredTakeProfit ?? '').trim().toUpperCase();
-  const match = /^TP?([123])$/.exec(raw);
-  if (!match) return '—';
-  const targetNumber = match[1];
-  const price = payload[`takeProfit${targetNumber}`];
-  return price == null || price === '' ? `TP${targetNumber}` : `TP${targetNumber} · ${price}`;
+function recommendedTarget(payload: Record<string, any> | null | undefined): string {
+  if (!payload || typeof payload !== 'object') return '—';
+
+  const raw = String(
+    payload.preferredTakeProfit ??
+    payload.preferred_take_profit ??
+    payload.recommendedTakeProfit ??
+    ''
+  ).trim().toUpperCase();
+
+  // Accept the model's numeric selector (1/2/3) and common stored labels
+  // such as "TP2", "TP 2", or "Take Profit 2".
+  const match = /^(?:(?:TAKE\\s*PROFIT|TP)\\s*)?([123])$/.exec(raw);
+  if (match) {
+    const targetNumber = match[1];
+    const price =
+      payload[`takeProfit${targetNumber}`] ??
+      payload[`take_profit_${targetNumber}`] ??
+      payload[`tp${targetNumber}`];
+    return price == null || String(price).trim() === ''
+      ? `TP${targetNumber}`
+      : `TP${targetNumber} · ${price}`;
+  }
+
+  // Some older records may have persisted the selected target price itself.
+  const explicitPrice =
+    payload.preferredTakeProfitPrice ??
+    payload.preferred_take_profit_price ??
+    payload.recommendedTakeProfitPrice;
+  if (explicitPrice != null && String(explicitPrice).trim()) {
+    return String(explicitPrice).trim();
+  }
+
+  return '—';
 }
 
 export function TraceJournalWorkspace() {
