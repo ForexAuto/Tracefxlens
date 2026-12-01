@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   try {
     let query = supabase.from('trace_journal').select('*');
     if (id) {
-      const publicIdMatch = /^tracefxlens-signal([1-9]\\d*)$/.exec(id);
+      const publicIdMatch = /^tracefxlens-signal([1-9]\d*)$/.exec(id);
       query = publicIdMatch ? query.eq('journal_number', Number(publicIdMatch[1])) : query.eq('id', id);
     }
     else query = query.order('created_at', { ascending: false });
