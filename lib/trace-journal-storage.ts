@@ -1,7 +1,7 @@
 import { openAppDatabase, TRACE_JOURNAL_STORE_NAME, TRACE_JOURNAL_TOMBSTONE_STORE_NAME } from './workspace-storage';
 
 export interface TraceJournalRecord {
-  id: string; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
+  id: string; publicId?: string; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
   timeframe: string; modelRoute: 'PR' | 'FB' | null; payload: Record<string, any>;
   status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED'; createdAt: string;
 }
@@ -63,7 +63,7 @@ export async function loadCachedJournalRecords(): Promise<TraceJournalRecord[]> 
 }
 export async function loadCachedJournalRecord(id: string): Promise<TraceJournalRecord | null> {
   if ((await getTombstoneIds()).has(id)) return null;
-  return (await loadCachedJournalRecords()).find((record) => record.id === id) || null;
+  return (await loadCachedJournalRecords()).find((record) => record.id === id || record.publicId === id) || null;
 }
 export async function saveCachedJournalRecords(records: TraceJournalRecord[]): Promise<void> {
   const deleted = await getTombstoneIds();
