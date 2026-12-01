@@ -332,6 +332,7 @@ export function HistoryWorkspace() {
               )}
             </div>
           </div>
+          </div>
         )}
 
         {/* History List / Loading / Empty State */}
