@@ -13,8 +13,8 @@ const CACHE_MAX_AGE_MS = 5 * 60_000;
 
 function getJournalOrder(record: TraceJournalRecord): number {
   if (Number.isFinite(record.journalNumber)) return Number(record.journalNumber);
-  const match = /^tracefxlens-signal([1-9]\\d*)$/.exec(record.publicId || '');
-  return match ? Number(match[1]) : Date.parse(record.createdAt) || 0;
+  const match = /^tracefxlens-signal([1-9]\d*)$/.exec(record.publicId || '');
+  return match ? Number(match[1]) : 0;
 }
 function sortNewestLogged(records: TraceJournalRecord[]): TraceJournalRecord[] {
   return [...records].sort((a, b) => getJournalOrder(b) - getJournalOrder(a));
