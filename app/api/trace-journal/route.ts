@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+
+function getSupabase() {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  if ((!url.startsWith('https://') && !url.startsWith('http://')) || !key || key.startsWith('MY_SUPABASE_')) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+function mapRow(row: Record<string, any>) {
+  return { id: String(row.id), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
+}
+
+export async function GET(req: NextRequest) {
+  const supabase = getSupabase();
+  if (!supabase) return NextResponse.json({ records: [], error: 'Trace Journal database is not configured.' }, { status: 503 });
+  const id = req.nextUrl.searchParams.get('id');
+  try {
+    let query = supabase.from('trace_journal').select('*');
+    if (id) query = query.eq('id', id);
+    else query = query.order('created_at', { ascending: false });
+    const { data, error } = await query;
+    if (error) throw error;
+    const records = (data || []).map((row) => mapRow(row as Record<string, any>));
+    return id ? records[0] ? NextResponse.json({ record: records[0] }) : NextResponse.json({ error: 'Trade not found.' }, { status: 404 }) : NextResponse.json({ records });
+  } catch {
+    return NextResponse.json({ error: 'Unable to load Trace Journal.' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const supabase = getSupabase();
+  if (!supabase) return NextResponse.json({ error: 'Trace Journal database is not configured.' }, { status: 503 });
+  try {
+    const body = await req.json();
+    const signalId = String(body?.signalId || '').trim();
+    if (!signalId || signalId.length > 128) return NextResponse.json({ error: 'A valid signal is required.' }, { status: 400 });
+    const { data: signal, error: signalError } = await supabase.from('signal_history').select('*').eq('id', signalId).maybeSingle();
+    if (signalError) throw signalError;
+    if (!signal) return NextResponse.json({ error: 'The original signal could not be found.' }, { status: 404 });
+    if (signal.signal_type !== 'BUY' && signal.signal_type !== 'SELL') return NextResponse.json({ error: 'Only BUY and SELL signals can be logged as trades.' }, { status: 400 });
+
+    const { data: existing, error: existingError } = await supabase.from('trace_journal').select('*').eq('source_signal_id', signalId).maybeSingle();
+    if (existingError) throw existingError;
+    if (existing) return NextResponse.json({ record: mapRow(existing as Record<string, any>), alreadyLogged: true });
+
+    const payload = {
+      id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
+      signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
+      currentMarketPrice: signal.current_market_price, entryPrice: signal.entry_price, stopLoss: signal.stop_loss,
+      takeProfit1: signal.take_profit_1, takeProfit2: signal.take_profit_2, takeProfit3: signal.take_profit_3,
+      preferredTakeProfit: signal.preferred_take_profit ?? null, preferredTakeProfitReason: signal.preferred_take_profit_reason ?? null,
+      riskRewardRatio: signal.risk_reward_ratio, marketStructure: signal.market_structure, confidenceSummary: signal.confidence_summary,
+      entryTriggerNote: signal.entry_trigger_note, invalidationCondition: signal.invalidation_condition,
+      technicalRationale: signal.technical_rationale || [], keyLevels: signal.key_levels || [],
+      chartImageUrl: signal.chart_image_url || null, signalCreatedAt: signal.created_at, originalOutcome: signal.outcome || null,
+    };
+    const { data: inserted, error: insertError } = await supabase.from('trace_journal').insert({
+      id: crypto.randomUUID(), source_signal_id: signalId, pair: signal.pair, signal_type: signal.signal_type,
+      timeframe: signal.timeframe, model_route: signal.model_route || null, payload, status: 'OPEN',
+    }).select('*').single();
+    if (insertError) {
+      const { data: concurrent } = await supabase.from('trace_journal').select('*').eq('source_signal_id', signalId).maybeSingle();
+      if (concurrent) return NextResponse.json({ record: mapRow(concurrent as Record<string, any>), alreadyLogged: true });
+      throw insertError;
+    }
+    return NextResponse.json({ record: mapRow(inserted as Record<string, any>) }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'Unable to log this trade. Please try again.' }, { status: 500 });
+  }
+}
