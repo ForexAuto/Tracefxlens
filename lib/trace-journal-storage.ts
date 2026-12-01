@@ -7,7 +7,7 @@ export interface TraceJournalRecord {
 }
 const LOCAL_KEY = 'tracefx_lens_trace_journal_cache_v1';
 const CACHE_UPDATED_KEY = 'tracefx_lens_trace_journal_cache_updated_v1';
-const CACHE_MAX_AGE_MS = 60_000;
+const CACHE_MAX_AGE_MS = 5 * 60_000;
 export function isJournalCacheFresh(): boolean {
   if (typeof window === 'undefined') return false;
   try { const savedAt = Number(window.localStorage.getItem(CACHE_UPDATED_KEY) || 0); return savedAt > 0 && Date.now() - savedAt < CACHE_MAX_AGE_MS; } catch { return false; }
