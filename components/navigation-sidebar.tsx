@@ -323,14 +323,45 @@ export function AppHeaderWithSidebar({
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-semibold">Analyze Chart</div>
-                        <div className="truncate text-xs text-slate-400">
-                          AI structure scan &amp; markup
-                        </div>
                       </div>
                     </div>
                     <ChevronRight
                       className={`h-4 w-4 shrink-0 ${
                         activeRoute === 'analyze'
+                          ? 'text-sky-400'
+                          : 'text-slate-600 group-hover:text-slate-400'
+                      }`}
+                    />
+                  </Link>
+
+                <Link
+                  href="/tv-engine"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+                    activeRoute === 'tv-engine'
+                      ? 'border-sky-500/35 bg-sky-500/10 text-white'
+                      : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'
+                  }`}
+                >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                          activeRoute === 'tv-engine'
+                            ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
+                            : 'border-slate-800 bg-[#111726] text-slate-400 group-hover:text-sky-400'
+                        }`}
+                      >
+                        <MonitorPlay className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold">
+                          TradingView Engine
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className={`h-4 w-4 shrink-0 ${
+                        activeRoute === 'tv-engine'
                           ? 'text-sky-400'
                           : 'text-slate-600 group-hover:text-slate-400'
                       }`}
@@ -360,9 +391,6 @@ export function AppHeaderWithSidebar({
                       <div className="text-sm font-semibold">
                         High Impact News
                       </div>
-                      <div className="truncate text-xs text-slate-400">
-                        Red-folder calendar &amp; full event specs
-                      </div>
                     </div>
                   </div>
                   <ChevronRight
@@ -374,6 +402,9 @@ export function AppHeaderWithSidebar({
                   />
                 </Link>
 
+                <Link href="/trace-journal" onClick={() => setSidebarOpen(false)} className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${activeRoute === 'trace-journal' ? 'border-sky-500/35 bg-sky-500/10 text-white' : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'}`}>
+                  <div className="flex items-center gap-3 min-w-0"><div className={`flex h-9 w-9 items-center justify-center rounded-lg border ${activeRoute === 'trace-journal' ? 'border-sky-500/40 bg-sky-500/15 text-sky-400' : 'border-slate-800 bg-[#111726] text-slate-400'}`}><BookOpen className="h-4 w-4" /></div><div><div className="text-sm font-semibold">Trace Journal</div><div className="text-xs text-slate-400">Your logged trades and execution records</div></div></div><ChevronRight className="h-4 w-4" />
+                </Link>
                 <Link
                   href="/history"
                   onClick={() => setSidebarOpen(false)}
@@ -404,54 +435,11 @@ export function AppHeaderWithSidebar({
                             </span>
                           )}
                         </div>
-                        <div className="truncate text-xs text-slate-400">
-                          Permanent Won / Lost ledger
-                        </div>
                       </div>
                     </div>
                     <ChevronRight
                       className={`h-4 w-4 shrink-0 ${
                         activeRoute === 'history'
-                          ? 'text-sky-400'
-                          : 'text-slate-600 group-hover:text-slate-400'
-                      }`}
-                    />
-                  </Link>
-
-                <Link href="/trace-journal" onClick={() => setSidebarOpen(false)} className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${activeRoute === 'trace-journal' ? 'border-sky-500/35 bg-sky-500/10 text-white' : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'}`}>
-                  <div className="flex items-center gap-3 min-w-0"><div className={`flex h-9 w-9 items-center justify-center rounded-lg border ${activeRoute === 'trace-journal' ? 'border-sky-500/40 bg-sky-500/15 text-sky-400' : 'border-slate-800 bg-[#111726] text-slate-400'}`}><BookOpen className="h-4 w-4" /></div><div><div className="text-sm font-semibold">Trace Journal</div><div className="text-xs text-slate-400">Your logged trades and execution records</div></div></div><ChevronRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href="/tv-engine"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${
-                    activeRoute === 'tv-engine'
-                      ? 'border-sky-500/35 bg-sky-500/10 text-white'
-                      : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'
-                  }`}
-                >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                          activeRoute === 'tv-engine'
-                            ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
-                            : 'border-slate-800 bg-[#111726] text-slate-400 group-hover:text-sky-400'
-                        }`}
-                      >
-                        <MonitorPlay className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">
-                          TradingView Engine
-                        </div>
-                        <div className="truncate text-xs text-slate-400">
-                          Live Playwright AI browser control
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      className={`h-4 w-4 shrink-0 ${
-                        activeRoute === 'tv-engine'
                           ? 'text-sky-400'
                           : 'text-slate-600 group-hover:text-slate-400'
                       }`}
