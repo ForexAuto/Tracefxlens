@@ -500,12 +500,9 @@ export function HighImpactNewsWorkspace() {
 
         {/* Page Heading */}
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
-            High Impact Macroeconomic Calendar
+          <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
+            Upcoming Macro News
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Red-folder market catalysts with live release prints, inverse-aware surprise scoring, and full per-event execution playbooks.
-          </p>
         </div>
 
         {/* Full-Width 4-Column Macro KPI & Timezone Strip */}
