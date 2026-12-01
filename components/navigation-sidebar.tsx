@@ -498,19 +498,19 @@ export function AppHeaderWithSidebar({
                 <div className="mt-3 grid grid-cols-3 divide-x divide-slate-800/80 rounded-xl border border-slate-800/90 bg-[#111726] py-2.5 text-center">
                   <div className="px-2">
                     <div className="font-[family-name:var(--font-mono)] text-sm font-semibold text-emerald-400 tabular-nums">
-                      {stats.won}
+                      {journalStats.won}
                     </div>
                     <div className="mt-0.5 text-[11px] text-slate-500">Won</div>
                   </div>
                   <div className="px-2">
                     <div className="font-[family-name:var(--font-mono)] text-sm font-semibold text-rose-400 tabular-nums">
-                      {stats.lost}
+                      {journalStats.lost}
                     </div>
                     <div className="mt-0.5 text-[11px] text-slate-500">Lost</div>
                   </div>
                   <div className="px-2">
                     <div className="font-[family-name:var(--font-mono)] text-sm font-semibold text-sky-400 tabular-nums">
-                      {stats.pending}
+                      {journalStats.pending}
                     </div>
                     <div className="mt-0.5 text-[11px] text-slate-500">Open</div>
                   </div>
