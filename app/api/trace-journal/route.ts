@@ -49,15 +49,27 @@ export async function PATCH(req: NextRequest) {
     const isClosingTransition = currentStatus === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(status);
     const emotionalState = String(body?.emotionalState || '').trim();
     const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
+    const usedLotSize = Number(body?.usedLotSize);
+    const numberOfPositions = Number(body?.numberOfPositions);
     const allowedEmotions = ['Calm', 'Confident', 'Focused', 'Patient', 'Anxious', 'Fearful', 'Frustrated', 'Greedy', 'FOMO', 'Revenge trading', 'Overconfident', 'Uncertain'];
     if (isClosingTransition && !allowedEmotions.includes(emotionalState)) {
       return NextResponse.json({ error: 'Choose an emotional state before closing this trade.' }, { status: 400 });
     }
-    if (!isClosingTransition && (body?.emotionalState || body?.notes)) {
-      return NextResponse.json({ error: 'Trade reflections can only be recorded when moving an OPEN trade to WON, LOST, or CLOSED.' }, { status: 400 });
+    if (isClosingTransition && (!Number.isFinite(usedLotSize) || usedLotSize <= 0)) {
+      return NextResponse.json({ error: 'Enter a valid used lot size greater than zero.' }, { status: 400 });
+    }
+    if (isClosingTransition && (!Number.isInteger(numberOfPositions) || numberOfPositions < 1)) {
+      return NextResponse.json({ error: 'Enter a whole number of positions (at least 1).' }, { status: 400 });
+    }
+    if (!isClosingTransition && (body?.emotionalState || body?.notes || body?.usedLotSize != null || body?.numberOfPositions != null)) {
+      return NextResponse.json({ error: 'Trade reflection and execution details can only be recorded when moving an OPEN trade to WON, LOST, or CLOSED.' }, { status: 400 });
     }
     const payload = { ...(current.payload || {}) };
-    if (isClosingTransition) payload.tradeReflection = { emotionalState, notes, recordedAt: new Date().toISOString() };
+    if (isClosingTransition) {
+      const recordedAt = new Date().toISOString();
+      payload.tradeReflection = { emotionalState, notes, recordedAt };
+      payload.tradeExecution = { usedLotSize, numberOfPositions, recordedAt };
+    }
     const { data, error } = await supabase.from('trace_journal').update({ status, payload }).eq('id', id).eq('status', current.status || 'OPEN').select('*').maybeSingle();
     if (error) throw error;
     if (!data) return NextResponse.json({ error: 'This trade was updated elsewhere. Refresh and try again.' }, { status: 409 });
