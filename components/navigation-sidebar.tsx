@@ -60,6 +60,12 @@ export function AppHeaderWithSidebar({
     lost: 0,
     pending: 0,
   });
+  const [journalStats, setJournalStats] = useState<SidebarStats>({
+    total: 0,
+    won: 0,
+    lost: 0,
+    pending: 0,
+  });
 
   const {
     isInstalled,
@@ -77,13 +83,37 @@ export function AppHeaderWithSidebar({
       .catch(() => {});
   }, []);
 
+  const refreshJournalStats = useCallback(async () => {
+    try {
+      const response = await fetch('/api/trace-journal', { cache: 'no-store' });
+      if (!response.ok) return;
+      const json = await response.json();
+      const records = Array.isArray(json.records) ? json.records : [];
+      let won = 0;
+      let lost = 0;
+      let open = 0;
+      for (const record of records) {
+        const status = String(record.status || 'OPEN').toUpperCase();
+        if (status === 'WON') won++;
+        else if (status === 'LOST') lost++;
+        else if (status === 'OPEN') open++;
+      }
+      setJournalStats({ total: records.length, won, lost, pending: open });
+    } catch {
+      // Keep the last successfully loaded journal summary visible when offline.
+    }
+  }, []);
+
   useEffect(() => {
     refreshStats();
+    refreshJournalStats();
     window.addEventListener(HISTORY_UPDATED_EVENT, refreshStats);
+    window.addEventListener('focus', refreshJournalStats);
     return () => {
       window.removeEventListener(HISTORY_UPDATED_EVENT, refreshStats);
+      window.removeEventListener('focus', refreshJournalStats);
     };
-  }, [refreshStats]);
+  }, [refreshStats, refreshJournalStats]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -101,10 +131,10 @@ export function AppHeaderWithSidebar({
     };
   }, [sidebarOpen]);
 
-  const settledCount = stats.won + stats.lost;
+  const settledCount = journalStats.won + journalStats.lost;
   const winRateStr =
     settledCount > 0
-      ? `${((stats.won / settledCount) * 100).toFixed(0)}%`
+      ? `${((journalStats.won / settledCount) * 100).toFixed(0)}%`
       : '—';
 
   return (
@@ -118,6 +148,7 @@ export function AppHeaderWithSidebar({
               type="button"
               onClick={() => {
                 refreshStats();
+                void refreshJournalStats();
                 setSidebarOpen(true);
               }}
               aria-label="Open navigation sidebar"
