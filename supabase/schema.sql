@@ -294,7 +294,7 @@ grant execute on function public.lock_signal_outcome(text, text) to anon, authen
 -- Trace Journal: only explicitly logged BUY/SELL signals become trade records.
 create table if not exists public.trace_journal (
   id text primary key,
-  source_signal_id text not null unique references public.signal_history(id) on delete cascade,
+  source_signal_id text not null unique,
   pair text not null,
   signal_type text not null check (signal_type in ('BUY','SELL')),
   timeframe text not null,
