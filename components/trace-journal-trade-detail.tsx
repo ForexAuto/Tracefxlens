@@ -24,7 +24,7 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
     void (async () => {
       const cached = await loadCachedJournalRecord(id);
       if (cancelled) return;
-      if (cached) { setRecord(cached); setLoading(false); }
+      if (cached) { setRecord(cached); setLoading(false); if (cached.publicId && id !== cached.publicId) router.replace(`/trace-journal/${cached.publicId}`); }
       if (cached && isJournalCacheFresh()) return;
       try {
         const response = await fetch(`/api/trace-journal?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
