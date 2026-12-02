@@ -766,65 +766,81 @@ export function AnalyzeWorkspace() {
     setStopConfirmOpen(false);
   }, []);
 
+  const modeWorkspaceRef = useRef({
+    single: {
+      imageDataUrl: null as string | null,
+      signal: null as TradingSignalResponse | null,
+      stages: createInitialAnalysisStages('XAU/USD', 'H1', 'single'),
+      progressPct: 0,
+      isRejected: false,
+      isStopped: false,
+      error: null as string | null,
+    },
+    top_down_crt: {
+      imageDataUrl: null as string | null,
+      macroImageDataUrl: null as string | null,
+      signal: null as TradingSignalResponse | null,
+      stages: createInitialAnalysisStages('XAU/USD', topDownLabel, 'top_down_crt', { macroTf, executionTf }),
+      progressPct: 0,
+      isRejected: false,
+      isStopped: false,
+      error: null as string | null,
+      activeCrtSlot: 'h1' as 'h1' | 'm5',
+    },
+  });
+
   const handleModeChange = (nextMode: AnalysisMode) => {
     if (isBusy || nextMode === analysisMode) return;
 
-    let nextMacro = macroImageDataUrl;
-    let nextSingleOrM5 = imageDataUrl;
-
-    if (nextMode === 'top_down_crt') {
-      // Smart carry-over: if user already uploaded a chart matching Macro HTF in Single mode, place it in Slot 1
-      if (!nextMacro && nextSingleOrM5 && selectedTimeframe === macroTf) {
-        nextMacro = nextSingleOrM5;
-        nextSingleOrM5 = null;
-        setActiveCrtSlot('m5');
-      } else if (
-        !nextMacro &&
-        nextSingleOrM5 &&
-        selectedTimeframe === executionTf
-      ) {
-        // Keep matching Execution LTF chart in Slot 2 and focus Slot 1 for Macro HTF upload
-        setActiveCrtSlot('h1');
-      } else {
-        setActiveCrtSlot(!nextMacro ? 'h1' : 'm5');
-      }
+    // Save the workspace being left without moving or clearing its chart/result.
+    if (analysisMode === 'single') {
+      modeWorkspaceRef.current.single = {
+        imageDataUrl,
+        signal,
+        stages,
+        progressPct,
+        isRejected,
+        isStopped,
+        error,
+      };
+    } else {
+      modeWorkspaceRef.current.top_down_crt = {
+        imageDataUrl,
+        macroImageDataUrl,
+        signal,
+        stages,
+        progressPct,
+        isRejected,
+        isStopped,
+        error,
+        activeCrtSlot,
+      };
     }
 
-    const compatibleSignal =
-      signal &&
-      (signal.analysisMode || 'single') === nextMode &&
-      (nextMode !== 'top_down_crt' ||
-        (signal.crtContext?.macroTimeframe === macroTf &&
-          signal.crtContext?.executionTimeframe === executionTf))
-        ? signal
-        : null;
-
+    const nextWorkspace = modeWorkspaceRef.current[nextMode];
     setAnalysisMode(nextMode);
-    setMacroImageDataUrl(nextMacro);
-    setImageDataUrl(nextSingleOrM5);
-    setSignal(compatibleSignal);
-    setError(null);
-    setIsRejected(false);
-    setIsStopped(false);
-    setProgressPct(0);
-    setStages(
-      createInitialAnalysisStages(
-        selectedPair,
-        nextMode === 'top_down_crt' ? topDownLabel : selectedTimeframe,
-        nextMode,
-        { macroTf, executionTf }
-      )
-    );
+    setImageDataUrl(nextWorkspace.imageDataUrl);
+    setSignal(nextWorkspace.signal);
+    setStages(nextWorkspace.stages);
+    setProgressPct(nextWorkspace.progressPct);
+    setIsRejected(nextWorkspace.isRejected);
+    setIsStopped(nextWorkspace.isStopped);
+    setError(nextWorkspace.error);
+
+    if (nextMode === 'top_down_crt') {
+      setMacroImageDataUrl(nextWorkspace.macroImageDataUrl);
+      setActiveCrtSlot(nextWorkspace.activeCrtSlot);
+    }
 
     void saveWorkspaceState({
       selectedPair,
       selectedTimeframe,
       topDownPairId,
       analysisMode: nextMode,
-      imageDataUrl: nextSingleOrM5,
-      macroImageDataUrl: nextMacro,
-      signal: compatibleSignal,
-      rejectedFinding: null,
+      imageDataUrl: nextWorkspace.imageDataUrl,
+      macroImageDataUrl: nextMode === 'top_down_crt' ? nextWorkspace.macroImageDataUrl : null,
+      signal: nextWorkspace.signal,
+      rejectedFinding: nextWorkspace.isRejected ? nextWorkspace.stages[0]?.finding || null : null,
       wasAnalyzing: false,
     });
   };
