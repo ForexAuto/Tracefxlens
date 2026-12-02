@@ -51,6 +51,8 @@ export async function PATCH(req: NextRequest) {
     const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
     const usedLotSize = Number(body?.usedLotSize);
     const numberOfPositions = Number(body?.numberOfPositions);
+    const capturesResult = currentStatus === 'OPEN' && ['WON', 'LOST'].includes(status);
+    const realizedAmount = Number(body?.realizedAmount);
     const allowedEmotions = ['Calm', 'Confident', 'Focused', 'Patient', 'Anxious', 'Fearful', 'Frustrated', 'Greedy', 'FOMO', 'Revenge trading', 'Overconfident', 'Uncertain'];
     if (isClosingTransition && !allowedEmotions.includes(emotionalState)) {
       return NextResponse.json({ error: 'Choose an emotional state before closing this trade.' }, { status: 400 });
@@ -61,6 +63,12 @@ export async function PATCH(req: NextRequest) {
     if (isClosingTransition && (!Number.isInteger(numberOfPositions) || numberOfPositions < 1)) {
       return NextResponse.json({ error: 'Enter a whole number of positions (at least 1).' }, { status: 400 });
     }
+    if (capturesResult && (!Number.isFinite(realizedAmount) || realizedAmount <= 0)) {
+      return NextResponse.json({ error: 'Enter a valid profit or loss amount greater than zero.' }, { status: 400 });
+    }
+    if (!capturesResult && body?.realizedAmount != null) {
+      return NextResponse.json({ error: 'A realized profit or loss amount can only be recorded when moving an OPEN trade to WON or LOST.' }, { status: 400 });
+    }
     if (!isClosingTransition && (body?.emotionalState || body?.notes || body?.usedLotSize != null || body?.numberOfPositions != null)) {
       return NextResponse.json({ error: 'Trade reflection and execution details can only be recorded when moving an OPEN trade to WON, LOST, or CLOSED.' }, { status: 400 });
     }
@@ -69,6 +77,7 @@ export async function PATCH(req: NextRequest) {
       const recordedAt = new Date().toISOString();
       payload.tradeReflection = { emotionalState, notes, recordedAt };
       payload.tradeExecution = { usedLotSize, numberOfPositions, recordedAt };
+      if (capturesResult) payload.tradeResult = { amount: realizedAmount, recordedAt };
     }
     const { data, error } = await supabase.from('trace_journal').update({ status, payload }).eq('id', id).eq('status', current.status || 'OPEN').select('*').maybeSingle();
     if (error) throw error;
