@@ -17,6 +17,7 @@ import {
 import { ChartUploader } from '@/components/chart-uploader';
 import { SignalResult } from '@/components/signal-result';
 import { StopConfirmDialog } from '@/components/stop-confirm-dialog';
+import { TvConfirmDialog } from '@/components/tv-confirm-dialog';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { TradingSessionHeader } from '@/components/trading-session-banner';
 import {
@@ -60,6 +61,8 @@ export function AnalyzeWorkspace() {
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [isCompletingScan, setIsCompletingScan] = useState<boolean>(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState<boolean>(false);
+  const [newScanConfirmOpen, setNewScanConfirmOpen] = useState<boolean>(false);
+  const [reanalyzeConfirmOpen, setReanalyzeConfirmOpen] = useState<boolean>(false);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
@@ -1058,7 +1061,7 @@ export function AnalyzeWorkspace() {
           ) : hasAnyUploadedChart || signal ? (
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => setNewScanConfirmOpen(true)}
               className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -1347,7 +1350,7 @@ Trigger & Tight Stop
                 <button
                   type="button"
                   disabled={!isReadyToAnalyze}
-                  onClick={handleAnalyze}
+                  onClick={() => (signal ? setReanalyzeConfirmOpen(true) : handleAnalyze())}
                   className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-all duration-150 hover:bg-sky-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111726] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 whitespace-nowrap"
                 >
                   <ScanLine className="h-4 w-4" />
@@ -1399,6 +1402,38 @@ Trigger & Tight Stop
         progressPct={progressPct}
         onConfirmStop={confirmStopAnalysis}
         onCancel={cancelStopConfirmation}
+      />
+
+      {/* Confirm starting a fresh scan */}
+      <TvConfirmDialog
+        open={newScanConfirmOpen}
+        title="Start a New Scan?"
+        description="This will clear the currently uploaded chart and its analysis result so you can start fresh. Your previously saved signals in History will remain unchanged."
+        confirmLabel="Start New Scan"
+        cancelLabel="Keep Current Scan"
+        variant="primary"
+        icon={<RotateCcw className="h-4 w-4 text-sky-400" />}
+        onConfirm={() => {
+          setNewScanConfirmOpen(false);
+          handleReset();
+        }}
+        onCancel={() => setNewScanConfirmOpen(false)}
+      />
+
+      {/* Confirm replacing the current analysis */}
+      <TvConfirmDialog
+        open={reanalyzeConfirmOpen}
+        title="Re-Analyze Chart?"
+        description="This will run a fresh analysis using the currently selected chart and settings, replacing the current signal result. Previously saved signals in History will not be changed."
+        confirmLabel="Re-Analyze"
+        cancelLabel="Keep Current Result"
+        variant="primary"
+        icon={<ScanLine className="h-4 w-4 text-sky-400" />}
+        onConfirm={() => {
+          setReanalyzeConfirmOpen(false);
+          handleAnalyze();
+        }}
+        onCancel={() => setReanalyzeConfirmOpen(false)}
       />
 
       {/* Analyze page brand footer */}
