@@ -789,6 +789,48 @@ export function AnalyzeWorkspace() {
     },
   });
 
+  // Keep the in-memory snapshots current, including after persisted state hydrates.
+  // The execution image is deliberately shared with the Single Chart workspace.
+  useEffect(() => {
+    if (analysisMode === 'single') {
+      modeWorkspaceRef.current.single = {
+        imageDataUrl,
+        signal,
+        stages,
+        progressPct,
+        isRejected,
+        isStopped,
+        error,
+      };
+      modeWorkspaceRef.current.top_down_crt.imageDataUrl = imageDataUrl;
+      return;
+    }
+
+    modeWorkspaceRef.current.top_down_crt = {
+      imageDataUrl,
+      macroImageDataUrl,
+      signal,
+      stages,
+      progressPct,
+      isRejected,
+      isStopped,
+      error,
+      activeCrtSlot,
+    };
+    modeWorkspaceRef.current.single.imageDataUrl = imageDataUrl;
+  }, [
+    analysisMode,
+    imageDataUrl,
+    macroImageDataUrl,
+    signal,
+    stages,
+    progressPct,
+    isRejected,
+    isStopped,
+    error,
+    activeCrtSlot,
+  ]);
+
   const handleModeChange = (nextMode: AnalysisMode) => {
     if (isBusy || nextMode === analysisMode) return;
 
