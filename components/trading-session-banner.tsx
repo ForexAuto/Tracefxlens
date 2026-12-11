@@ -1,10 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  buildFxMacroDataSessionSnapshot,
-  FxMacroDataSessionResponse,
-} from '@/lib/trading-sessions';
+import { buildHardcodedUgandaSessionSnapshot } from '@/lib/trading-sessions';
 
 interface TradingSessionHeaderProps {
   selectedPair: string;
@@ -14,49 +11,17 @@ export function TradingSessionHeader({
   selectedPair,
 }: TradingSessionHeaderProps) {
   const [nowMs, setNowMs] = useState<number | null>(null);
-  const [sessionData, setSessionData] = useState<FxMacroDataSessionResponse | null>(null);
-  const [sessionDataAt, setSessionDataAt] = useState<number | null>(null);
-  const [sessionUnavailable, setSessionUnavailable] = useState(false);
 
   useEffect(() => {
-    const bootTimer = window.setTimeout(() => {
-      setNowMs(Date.now());
-    }, 0);
-
-    const refreshSessions = async () => {
-      try {
-        const response = await fetch('/api/market-sessions', { cache: 'no-store' });
-        if (!response.ok) throw new Error('Session provider unavailable');
-        const data = (await response.json()) as FxMacroDataSessionResponse;
-        setSessionData(data);
-        setSessionDataAt(data.now_unix * 1000);
-        setSessionUnavailable(false);
-      } catch {
-        setSessionData(null);
-        setSessionDataAt(null);
-        setSessionUnavailable(true);
-      }
-    };
-    void refreshSessions();
-    const sessionRefresh = window.setInterval(() => { void refreshSessions(); }, 900_000);
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1_000);
-
-    return () => {
-      window.clearTimeout(bootTimer);
-      window.clearInterval(interval);
-      window.clearInterval(sessionRefresh);
-    };
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
   }, []);
 
   const snapshot = useMemo(() => {
     if (nowMs === null) return null;
-    if (sessionData && sessionDataAt !== null) {
-      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, sessionDataAt, 'LOCAL', selectedPair);
-    }
-    return null;
-  }, [nowMs, selectedPair, sessionData, sessionDataAt]);
+    return buildHardcodedUgandaSessionSnapshot(nowMs, selectedPair);
+  }, [nowMs, selectedPair]);
 
   const headlineColor =
     snapshot?.stateKind === 'overlap'
@@ -100,8 +65,6 @@ export function TradingSessionHeader({
 
 
           </>
-        ) : sessionUnavailable ? (
-          <div role="status" className="text-xs font-medium text-amber-300">FXMacroData session data unavailable</div>
         ) : (
           <div className="h-9 w-56 animate-pulse rounded-lg bg-[#111726]" />
         )}
