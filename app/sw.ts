@@ -30,9 +30,7 @@ const serwist = new Serwist({
     },
     {
       matcher: ({ sameOrigin, url: { pathname } }) =>
-        sameOrigin &&
-        (pathname.startsWith('/api/analyze') ||
-          pathname.startsWith('/api/tv-engine')),
+        sameOrigin && pathname.startsWith('/api/analyze'),
       handler: new NetworkOnly(),
     },
     ...defaultCache,
