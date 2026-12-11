@@ -78,6 +78,137 @@ export interface FxMacroDataSessionResponse {
   }>;
 }
 
+
+function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const asUtc = Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day),
+    Number(values.hour),
+    Number(values.minute),
+    Number(values.second)
+  );
+  return Math.round((asUtc - date.getTime()) / 60_000);
+}
+
+function getEastAfricaDateParts(nowMs: number) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Kampala',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(nowMs));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(values.weekday);
+  return { weekday, minuteOfDay: Number(values.hour) * 60 + Number(values.minute) };
+}
+
+/**
+ * Live session schedule expressed in Uganda local time (EAT, UTC+3).
+ * London and New York use their actual IANA daylight-saving transitions.
+ * Sydney and Tokyo follow the fixed 05:00–14:00 windows supplied by the user.
+ */
+export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?: string): GlobalSessionSnapshot {
+  const now = new Date(nowMs);
+  const { weekday, minuteOfDay } = getEastAfricaDateParts(nowMs);
+  const londonDst = getTimeZoneOffsetMinutes(now, 'Europe/London') > 0;
+  const newYorkDst = getTimeZoneOffsetMinutes(now, 'America/New_York') > -300;
+  const summerSchedule = londonDst && newYorkDst;
+
+  const windows = [
+    { id: 'sydney' as const, name: 'Sydney Session', hubCode: 'SYD', open: 5 * 60, close: 14 * 60 },
+    { id: 'tokyo' as const, name: 'Asian Session', hubCode: 'TYO', open: 5 * 60, close: 14 * 60 },
+    { id: 'london' as const, name: 'London Session', hubCode: 'LDN', open: (summerSchedule ? 10 : 11) * 60, close: (summerSchedule ? 19 : 20) * 60 },
+    { id: 'new_york' as const, name: 'New York Session', hubCode: 'NYC', open: (summerSchedule ? 15 : 16) * 60, close: (summerSchedule ? 24 : 25) * 60 },
+  ];
+
+  const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\\//i.test(selectedPair.trim()));
+  const isWeekday = weekday >= 1 && weekday <= 5;
+  const isFriday = weekday === 5;
+  const saturdayClose = summerSchedule ? 0 : 60;
+  const isSaturdayBeforeClose = weekday === 6 && minuteOfDay < saturdayClose;
+  const isMarketOpen = isWeekday || isSaturdayBeforeClose;
+  const sessions: TradingSessionStatus[] = windows.map((window) => {
+    const isOpen = isMarketOpen && weekday >= 1 && weekday <= 5 && minuteOfDay >= window.open && minuteOfDay < window.close;
+    const duration = window.close - window.open;
+    const elapsed = Math.max(0, Math.min(duration, minuteOfDay - window.open));
+    return {
+      id: window.id,
+      name: window.name,
+      hubCode: window.hubCode,
+      timeZone: 'Africa/Kampala',
+      isOpen,
+      elapsedPct: isOpen ? (elapsed / duration) * 100 : 0,
+      minutesRemaining: isOpen ? window.close - minuteOfDay : 0,
+      minutesUntilOpen: 0,
+      windowLabel: `${String(Math.floor(window.open / 60) % 24).padStart(2, '0')}:${String(window.open % 60).padStart(2, '0')}–${String(Math.floor(window.close / 60) % 24).padStart(2, '0')}:${String(window.close % 60).padStart(2, '0')}`,
+    };
+  });
+
+  if (!isMarketOpen || (isFriday && minuteOfDay >= saturdayClose)) {
+    return {
+      headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
+      subheadline: isCryptoPair ? `${selectedPair} trades 24/7 · FX market closed` : 'FX market closed for the weekend',
+      stateKind: 'weekend',
+      primaryCountdownLabel: 'Market closed',
+      clockLabel: '',
+      zoneLabel: 'EAT',
+      sessions,
+    };
+  }
+
+  const london = windows.find((window) => window.id === 'london')!;
+  const newYork = windows.find((window) => window.id === 'new_york')!;
+  const overlapStart = Math.max(london.open, newYork.open);
+  const overlapEnd = Math.min(london.close, newYork.close);
+  if (isWeekday && minuteOfDay >= overlapStart && minuteOfDay < overlapEnd) {
+    return {
+      headline: 'London–New York Overlap',
+      subheadline: 'Major market overlap',
+      stateKind: 'overlap',
+      primaryCountdownLabel: '',
+      clockLabel: '',
+      zoneLabel: 'EAT',
+      sessions,
+    };
+  }
+
+  const active = sessions.find((session) => session.isOpen);
+  if (active) {
+    return {
+      headline: active.name,
+      subheadline: '',
+      stateKind: 'active',
+      primaryCountdownLabel: '',
+      clockLabel: '',
+      zoneLabel: 'EAT',
+      sessions,
+    };
+  }
+
+  return {
+    headline: 'FX Market Open · Between Sessions',
+    subheadline: '',
+    stateKind: 'rollover',
+    primaryCountdownLabel: '',
+    clockLabel: '',
+    zoneLabel: 'EAT',
+    sessions,
+  };
+}
+
 export function buildFxMacroDataSessionSnapshot(
   data: FxMacroDataSessionResponse,
   nowMs: number,
