@@ -99,7 +99,7 @@ export function buildFxMacroDataSessionSnapshot(
   const sessions: TradingSessionStatus[] = data.sessions.map((session) => {
     const openMs = Date.parse(session.open_utc);
     const closeMs = Date.parse(session.close_utc);
-    const isOpen = Boolean(session.is_open);
+    const isOpen = Number.isFinite(openMs) && Number.isFinite(closeMs) && nowMs >= openMs && nowMs < closeMs;
     const secondsRemaining = isOpen
       ? Math.max(0, (session.seconds_to_close ?? (closeMs - data.now_unix * 1000) / 1000) - elapsedSeconds)
       : Math.max(0, (session.seconds_to_open ?? (openMs - data.now_unix * 1000) / 1000) - elapsedSeconds);
@@ -118,7 +118,11 @@ export function buildFxMacroDataSessionSnapshot(
     };
   });
 
-  const activeOverlaps = data.overlaps.filter((overlap) => overlap.is_active);
+  const activeOverlaps = data.overlaps.filter((overlap) => {
+    const startMs = Date.parse(overlap.start_utc);
+    const endMs = Date.parse(overlap.end_utc);
+    return Number.isFinite(startMs) && Number.isFinite(endMs) && nowMs >= startMs && nowMs < endMs;
+  });
   const activeSessions = sessions.filter((session) => session.isOpen);
   const zoneLabel = clockZone === 'UTC' ? 'UTC' : getLocalZoneShortName(new Date(nowMs));
   const clockLabel = new Intl.DateTimeFormat('en-GB', {
@@ -126,7 +130,14 @@ export function buildFxMacroDataSessionSnapshot(
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   }).format(new Date(nowMs));
 
-  if (!data.is_market_day) {
+  const utcDay = new Date(nowMs).getUTCDay();
+  const isUtcWeekend = utcDay === 0 || utcDay === 6;
+  const allSessionWindowsEnded = data.sessions.length > 0 && data.sessions.every((session) => {
+    const closeMs = Date.parse(session.close_utc);
+    return Number.isFinite(closeMs) && nowMs >= closeMs;
+  });
+
+  if (!data.is_market_day || isUtcWeekend || allSessionWindowsEnded) {
     return {
       headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
       subheadline: isCryptoPair ? `${selectedPair} trades 24/7 · FX market closed` : 'FX market closed for the weekend or holiday',
