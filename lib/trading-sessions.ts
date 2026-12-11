@@ -305,8 +305,8 @@ export function computeGlobalSessionSnapshot(
     const tokyo = openSessions.find((s) => s.id === 'tokyo');
     const pair = london && newYork ? [london, newYork] : tokyo && london ? [tokyo, london] : openSessions.slice(0, 2);
     const overlapRemaining = Math.min(...pair.map((s) => s.minutesRemaining));
-
-
+    const headline = `${pair[0].name} + ${pair[1].name}`;
+    const liquidityNote = 'Session overlap';
 
     return {
       headline,
