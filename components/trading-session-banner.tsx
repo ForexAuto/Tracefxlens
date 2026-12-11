@@ -121,19 +121,7 @@ export function TradingSessionHeader({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 lg:justify-end">
-              <button
-                type="button"
-                onClick={toggleClockZone}
-                title="Switch between Local time and UTC"
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1.5 -mx-1.5 font-[family-name:var(--font-mono)] text-xs text-slate-300 transition-colors hover:bg-slate-800/70 hover:text-white tabular-nums"
-              >
-                <Clock className="h-3 w-3 text-sky-400/90" />
-                <span>
-                  {snapshot.clockLabel} {snapshot.zoneLabel}
-                </span>
-              </button>
-            </div>
+
           </>
         ) : sessionUnavailable ? (
           <div role="status" className="text-xs font-medium text-amber-300">FXMacroData session data unavailable</div>
