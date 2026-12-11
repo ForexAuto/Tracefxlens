@@ -9,7 +9,6 @@ import {
   CalendarClock,
   History,
   BookOpen,
-  MonitorPlay,
   Download,
   ChevronRight,
 } from 'lucide-react';
@@ -21,7 +20,7 @@ import type { SignalHistoryRecord } from '@/lib/trading-data';
 import { usePWA } from '@/components/pwa-provider';
 
 interface AppHeaderWithSidebarProps {
-  activeRoute: 'analyze' | 'news' | 'history' | 'tv-engine' | 'trace-journal';
+  activeRoute: 'analyze' | 'news' | 'history' | 'trace-journal';
   rightAction?: React.ReactNode;
 }
 
@@ -207,16 +206,6 @@ export function AppHeaderWithSidebar({
               )}
             </Link>
             <Link href="/trace-journal" className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${activeRoute === 'trace-journal' ? 'border-sky-400 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>Trace Journal</Link>
-            <Link
-              href="/tv-engine"
-              className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
-                activeRoute === 'tv-engine'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Live Chart Analysis
-            </Link>
             {!isInstalled && (
               <button
                 type="button"
@@ -328,40 +317,6 @@ export function AppHeaderWithSidebar({
                     <ChevronRight
                       className={`h-4 w-4 shrink-0 ${
                         activeRoute === 'analyze'
-                          ? 'text-sky-400'
-                          : 'text-slate-600 group-hover:text-slate-400'
-                      }`}
-                    />
-                  </Link>
-
-                <Link
-                  href="/tv-engine"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${
-                    activeRoute === 'tv-engine'
-                      ? 'border-sky-500/35 bg-sky-500/10 text-white'
-                      : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'
-                  }`}
-                >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                          activeRoute === 'tv-engine'
-                            ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
-                            : 'border-slate-800 bg-[#111726] text-slate-400 group-hover:text-sky-400'
-                        }`}
-                      >
-                        <MonitorPlay className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">
-                          Live Chart Analysis
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight
-                      className={`h-4 w-4 shrink-0 ${
-                        activeRoute === 'tv-engine'
                           ? 'text-sky-400'
                           : 'text-slate-600 group-hover:text-slate-400'
                       }`}
