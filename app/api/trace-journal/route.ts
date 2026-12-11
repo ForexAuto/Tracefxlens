@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { buildFxMacroDataSessionSnapshot, computeGlobalSessionSnapshot, FxMacroDataSessionResponse } from '@/lib/trading-sessions';
+import { buildFxMacroDataSessionSnapshot, FxMacroDataSessionResponse } from '@/lib/trading-sessions';
 
 function getSupabase() {
   const url = (process.env.SUPABASE_URL || '').trim();
@@ -132,25 +132,30 @@ export async function POST(req: NextRequest) {
       : new Date().toISOString();
     const sessionCapturedAt = signalCreatedAt;
     const sessionAtMs = parsedSignalCreatedAt || Date.parse(signalCreatedAt);
-    let sessionSnapshot;
-    try {
-      const sessionResponse = await fetch(
-        `https://api.fxmacrodata.com/v1/market_sessions?at=${encodeURIComponent(sessionCapturedAt)}`,
-        { headers: { Accept: 'application/json' }, cache: 'no-store' }
+    const sessionResponse = await fetch(
+      `https://api.fxmacrodata.com/v1/market_sessions?at=${encodeURIComponent(sessionCapturedAt)}`,
+      { headers: { Accept: 'application/json' }, cache: 'no-store' }
+    );
+    if (!sessionResponse.ok) {
+      return NextResponse.json(
+        { error: 'FXMacroData could not provide the session snapshot for this signal. No local session estimate was used; try again later.' },
+        { status: 502 }
       );
-      if (!sessionResponse.ok) throw new Error('FXMacroData historical session lookup failed');
-      const sessionData = (await sessionResponse.json()) as FxMacroDataSessionResponse;
-      sessionSnapshot = buildFxMacroDataSessionSnapshot(
-        sessionData,
-        sessionAtMs,
-        sessionData.now_unix * 1000,
-        'UTC',
-        signal.pair
-      );
-    } catch {
-      // Preserve journal creation if the free session provider is temporarily unavailable.
-      sessionSnapshot = computeGlobalSessionSnapshot(sessionAtMs, 'UTC', signal.pair);
     }
+    const sessionData = (await sessionResponse.json()) as FxMacroDataSessionResponse;
+    if (!sessionData.now_utc || !Number.isFinite(sessionData.now_unix) || !Array.isArray(sessionData.sessions) || !Array.isArray(sessionData.overlaps)) {
+      return NextResponse.json(
+        { error: 'FXMacroData returned an invalid historical session snapshot. The trade was not logged.' },
+        { status: 502 }
+      );
+    }
+    const sessionSnapshot = buildFxMacroDataSessionSnapshot(
+      sessionData,
+      sessionAtMs,
+      sessionData.now_unix * 1000,
+      'UTC',
+      signal.pair
+    );
     const activeSessions = sessionSnapshot.sessions.filter((session) => session.isOpen);
     const tradingSession = {
       headline: sessionSnapshot.headline,
