@@ -17,7 +17,7 @@ import {
 import { ChartUploader } from '@/components/chart-uploader';
 import { SignalResult } from '@/components/signal-result';
 import { StopConfirmDialog } from '@/components/stop-confirm-dialog';
-import { TvConfirmDialog } from '@/components/confirm-dialog';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { TradingSessionHeader } from '@/components/trading-session-banner';
 import {
