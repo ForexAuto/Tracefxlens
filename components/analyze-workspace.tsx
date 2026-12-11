@@ -817,8 +817,39 @@ export function AnalyzeWorkspace() {
       };
     }
 
-    const nextWorkspace = modeWorkspaceRef.current[nextMode];
     setAnalysisMode(nextMode);
+
+    // Read the destination workspace inside its mode branch so TypeScript
+    // keeps the Single Chart and Top-Down CRT workspace shapes distinct.
+    if (nextMode === 'top_down_crt') {
+      const nextWorkspace = modeWorkspaceRef.current.top_down_crt;
+      setImageDataUrl(nextWorkspace.imageDataUrl);
+      setMacroImageDataUrl(nextWorkspace.macroImageDataUrl);
+      setSignal(nextWorkspace.signal);
+      setStages(nextWorkspace.stages);
+      setProgressPct(nextWorkspace.progressPct);
+      setIsRejected(nextWorkspace.isRejected);
+      setIsStopped(nextWorkspace.isStopped);
+      setError(nextWorkspace.error);
+      setActiveCrtSlot(nextWorkspace.activeCrtSlot);
+
+      void saveWorkspaceState({
+        selectedPair,
+        selectedTimeframe,
+        topDownPairId,
+        analysisMode: nextMode,
+        imageDataUrl: nextWorkspace.imageDataUrl,
+        macroImageDataUrl: nextWorkspace.macroImageDataUrl,
+        signal: nextWorkspace.signal,
+        rejectedFinding: nextWorkspace.isRejected
+          ? nextWorkspace.stages[0]?.finding || null
+          : null,
+        wasAnalyzing: false,
+      });
+      return;
+    }
+
+    const nextWorkspace = modeWorkspaceRef.current.single;
     setImageDataUrl(nextWorkspace.imageDataUrl);
     setSignal(nextWorkspace.signal);
     setStages(nextWorkspace.stages);
@@ -827,20 +858,17 @@ export function AnalyzeWorkspace() {
     setIsStopped(nextWorkspace.isStopped);
     setError(nextWorkspace.error);
 
-    if (nextMode === 'top_down_crt') {
-      setMacroImageDataUrl(nextWorkspace.macroImageDataUrl);
-      setActiveCrtSlot(nextWorkspace.activeCrtSlot);
-    }
-
     void saveWorkspaceState({
       selectedPair,
       selectedTimeframe,
       topDownPairId,
       analysisMode: nextMode,
       imageDataUrl: nextWorkspace.imageDataUrl,
-      macroImageDataUrl: nextMode === 'top_down_crt' ? nextWorkspace.macroImageDataUrl : null,
+      macroImageDataUrl: null,
       signal: nextWorkspace.signal,
-      rejectedFinding: nextWorkspace.isRejected ? nextWorkspace.stages[0]?.finding || null : null,
+      rejectedFinding: nextWorkspace.isRejected
+        ? nextWorkspace.stages[0]?.finding || null
+        : null,
       wasAnalyzing: false,
     });
   };
