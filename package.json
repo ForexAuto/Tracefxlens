@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "playwright-core install --with-deps chromium --only-shell && next build",
-    "start": "next start",
+    "build": "PLAYWRIGHT_BROWSERS_PATH=0 playwright-core install chromium --only-shell && next build",
+    "start": "PLAYWRIGHT_BROWSERS_PATH=0 next start",
     "lint": "eslint .",
     "clean": "rm -rf .next"
   },
