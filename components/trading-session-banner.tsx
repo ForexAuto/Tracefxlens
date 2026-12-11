@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
 import {
+  buildFxMacroDataSessionSnapshot,
   computeGlobalSessionSnapshot,
+  FxMacroDataSessionResponse,
   SessionClockZone,
 } from '@/lib/trading-sessions';
 
@@ -18,6 +20,8 @@ export function TradingSessionHeader({
 }: TradingSessionHeaderProps) {
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [clockZone, setClockZone] = useState<SessionClockZone>('LOCAL');
+  const [sessionData, setSessionData] = useState<FxMacroDataSessionResponse | null>(null);
+  const [sessionDataAt, setSessionDataAt] = useState<number | null>(null);
 
   useEffect(() => {
     const bootTimer = window.setTimeout(() => {
@@ -32,6 +36,19 @@ export function TradingSessionHeader({
       setNowMs(Date.now());
     }, 0);
 
+    const refreshSessions = async () => {
+      try {
+        const response = await fetch('/api/market-sessions', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Session provider unavailable');
+        const data = (await response.json()) as FxMacroDataSessionResponse;
+        setSessionData(data);
+        setSessionDataAt(data.now_unix * 1000);
+      } catch {
+        // Keep the last provider snapshot; use the local fallback until it is available.
+      }
+    };
+    void refreshSessions();
+    const sessionRefresh = window.setInterval(() => { void refreshSessions(); }, 900_000);
     const interval = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1_000);
@@ -39,6 +56,7 @@ export function TradingSessionHeader({
     return () => {
       window.clearTimeout(bootTimer);
       window.clearInterval(interval);
+      window.clearInterval(sessionRefresh);
     };
   }, []);
 
@@ -54,8 +72,11 @@ export function TradingSessionHeader({
 
   const snapshot = useMemo(() => {
     if (nowMs === null) return null;
+    if (sessionData && sessionDataAt !== null) {
+      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, sessionDataAt, clockZone, selectedPair);
+    }
     return computeGlobalSessionSnapshot(nowMs, clockZone, selectedPair);
-  }, [nowMs, clockZone, selectedPair]);
+  }, [nowMs, clockZone, selectedPair, sessionData, sessionDataAt]);
 
   const headlineColor =
     snapshot?.stateKind === 'overlap'
