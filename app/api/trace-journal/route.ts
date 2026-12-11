@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { computeGlobalSessionSnapshot } from '@/lib/trading-sessions';
+import { buildFxMacroDataSessionSnapshot, computeGlobalSessionSnapshot, FxMacroDataSessionResponse } from '@/lib/trading-sessions';
 
 function getSupabase() {
   const url = (process.env.SUPABASE_URL || '').trim();
@@ -131,7 +131,26 @@ export async function POST(req: NextRequest) {
       ? new Date(parsedSignalCreatedAt).toISOString()
       : new Date().toISOString();
     const sessionCapturedAt = signalCreatedAt;
-    const sessionSnapshot = computeGlobalSessionSnapshot(parsedSignalCreatedAt || Date.parse(signalCreatedAt), 'UTC', signal.pair);
+    const sessionAtMs = parsedSignalCreatedAt || Date.parse(signalCreatedAt);
+    let sessionSnapshot;
+    try {
+      const sessionResponse = await fetch(
+        `https://api.fxmacrodata.com/v1/market_sessions?at=${encodeURIComponent(sessionCapturedAt)}`,
+        { headers: { Accept: 'application/json' }, cache: 'no-store' }
+      );
+      if (!sessionResponse.ok) throw new Error('FXMacroData historical session lookup failed');
+      const sessionData = (await sessionResponse.json()) as FxMacroDataSessionResponse;
+      sessionSnapshot = buildFxMacroDataSessionSnapshot(
+        sessionData,
+        sessionAtMs,
+        sessionData.now_unix * 1000,
+        'UTC',
+        signal.pair
+      );
+    } catch {
+      // Preserve journal creation if the free session provider is temporarily unavailable.
+      sessionSnapshot = computeGlobalSessionSnapshot(sessionAtMs, 'UTC', signal.pair);
+    }
     const activeSessions = sessionSnapshot.sessions.filter((session) => session.isOpen);
     const tradingSession = {
       headline: sessionSnapshot.headline,
