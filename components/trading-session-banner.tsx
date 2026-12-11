@@ -123,10 +123,14 @@ export function TradingSessionHeader({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 lg:justify-end">
-              <span>{snapshot.subheadline.split(' · ')[0]}</span>
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
+              {snapshot.subheadline.split(' · ')[0] !== snapshot.primaryCountdownLabel && (
+                <>
+                  <span>{snapshot.subheadline.split(' · ')[0]}</span>
+                  <span aria-hidden="true" className="text-slate-600">
+                    ·
+                  </span>
+                </>
+              )}
               <button
                 type="button"
                 onClick={toggleClockZone}
