@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
 import {
   buildFxMacroDataSessionSnapshot,
-  computeGlobalSessionSnapshot,
   FxMacroDataSessionResponse,
   SessionClockZone,
 } from '@/lib/trading-sessions';
@@ -22,6 +21,7 @@ export function TradingSessionHeader({
   const [clockZone, setClockZone] = useState<SessionClockZone>('LOCAL');
   const [sessionData, setSessionData] = useState<FxMacroDataSessionResponse | null>(null);
   const [sessionDataAt, setSessionDataAt] = useState<number | null>(null);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
 
   useEffect(() => {
     const bootTimer = window.setTimeout(() => {
@@ -43,8 +43,11 @@ export function TradingSessionHeader({
         const data = (await response.json()) as FxMacroDataSessionResponse;
         setSessionData(data);
         setSessionDataAt(data.now_unix * 1000);
+        setSessionUnavailable(false);
       } catch {
-        // Keep the last provider snapshot; use the local fallback until it is available.
+        setSessionData(null);
+        setSessionDataAt(null);
+        setSessionUnavailable(true);
       }
     };
     void refreshSessions();
@@ -75,7 +78,7 @@ export function TradingSessionHeader({
     if (sessionData && sessionDataAt !== null) {
       return buildFxMacroDataSessionSnapshot(sessionData, nowMs, sessionDataAt, clockZone, selectedPair);
     }
-    return computeGlobalSessionSnapshot(nowMs, clockZone, selectedPair);
+    return null;
   }, [nowMs, clockZone, selectedPair, sessionData, sessionDataAt]);
 
   const headlineColor =
@@ -149,6 +152,8 @@ export function TradingSessionHeader({
               </button>
             </div>
           </>
+        ) : sessionUnavailable ? (
+          <div role="status" className="text-xs font-medium text-amber-300">FXMacroData session data unavailable</div>
         ) : (
           <div className="h-9 w-56 animate-pulse rounded-lg bg-[#111726]" />
         )}
