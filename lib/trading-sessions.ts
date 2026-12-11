@@ -128,7 +128,7 @@ export function buildFxMacroDataSessionSnapshot(
 
 
 
-  if (!data.is_market_day || isUtcWeekend || allSessionWindowsEnded) {
+  if (!data.is_market_day) {
     return {
       headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
       subheadline: isCryptoPair ? `${selectedPair} trades 24/7 · FX market closed` : 'FX market closed for the weekend or holiday',
