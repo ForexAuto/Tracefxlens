@@ -125,13 +125,13 @@ export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?
   const { weekday, minuteOfDay } = getEastAfricaDateParts(nowMs);
   const londonDst = getTimeZoneOffsetMinutes(now, 'Europe/London') > 0;
   const newYorkDst = getTimeZoneOffsetMinutes(now, 'America/New_York') > -300;
-  const summerSchedule = londonDst && newYorkDst;
+  const summerSchedule = newYorkDst;
 
   const windows = [
     { id: 'sydney' as const, name: 'Sydney Session', hubCode: 'SYD', open: 5 * 60, close: 14 * 60 },
     { id: 'tokyo' as const, name: 'Asian Session', hubCode: 'TYO', open: 5 * 60, close: 14 * 60 },
-    { id: 'london' as const, name: 'London Session', hubCode: 'LDN', open: (summerSchedule ? 10 : 11) * 60, close: (summerSchedule ? 19 : 20) * 60 },
-    { id: 'new_york' as const, name: 'New York Session', hubCode: 'NYC', open: (summerSchedule ? 15 : 16) * 60, close: (summerSchedule ? 24 : 25) * 60 },
+    { id: 'london' as const, name: 'London Session', hubCode: 'LDN', open: (londonDst ? 10 : 11) * 60, close: (londonDst ? 19 : 20) * 60 },
+    { id: 'new_york' as const, name: 'New York Session', hubCode: 'NYC', open: (newYorkDst ? 15 : 16) * 60, close: (newYorkDst ? 24 : 25) * 60 },
   ];
 
   const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\\//i.test(selectedPair.trim()));
@@ -157,7 +157,7 @@ export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?
     };
   });
 
-  if (!isMarketOpen || (isFriday && minuteOfDay >= saturdayClose)) {
+  if (!isMarketOpen) {
     return {
       headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
       subheadline: isCryptoPair ? `${selectedPair} trades 24/7 · FX market closed` : 'FX market closed for the weekend',
