@@ -1,14 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock } from 'lucide-react';
 import {
   buildFxMacroDataSessionSnapshot,
   FxMacroDataSessionResponse,
-  SessionClockZone,
 } from '@/lib/trading-sessions';
-
-const CLOCK_ZONE_STORAGE_KEY = 'tracefx_lens_clock_zone_v1';
 
 interface TradingSessionHeaderProps {
   selectedPair: string;
@@ -18,21 +14,12 @@ export function TradingSessionHeader({
   selectedPair,
 }: TradingSessionHeaderProps) {
   const [nowMs, setNowMs] = useState<number | null>(null);
-  const [clockZone, setClockZone] = useState<SessionClockZone>('LOCAL');
   const [sessionData, setSessionData] = useState<FxMacroDataSessionResponse | null>(null);
   const [sessionDataAt, setSessionDataAt] = useState<number | null>(null);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
 
   useEffect(() => {
     const bootTimer = window.setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem(CLOCK_ZONE_STORAGE_KEY);
-        if (saved === 'UTC' || saved === 'LOCAL') {
-          setClockZone(saved);
-        }
-      } catch {
-        // Ignore storage read error
-      }
       setNowMs(Date.now());
     }, 0);
 
@@ -63,23 +50,13 @@ export function TradingSessionHeader({
     };
   }, []);
 
-  const toggleClockZone = () => {
-    const nextZone: SessionClockZone = clockZone === 'LOCAL' ? 'UTC' : 'LOCAL';
-    setClockZone(nextZone);
-    try {
-      window.localStorage.setItem(CLOCK_ZONE_STORAGE_KEY, nextZone);
-    } catch {
-      // Ignore storage write error
-    }
-  };
-
   const snapshot = useMemo(() => {
     if (nowMs === null) return null;
     if (sessionData && sessionDataAt !== null) {
-      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, sessionDataAt, clockZone, selectedPair);
+      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, 'LOCAL', selectedPair);
     }
     return null;
-  }, [nowMs, clockZone, selectedPair, sessionData, sessionDataAt]);
+  }, [nowMs, selectedPair, sessionData, sessionDataAt]);
 
   const headlineColor =
     snapshot?.stateKind === 'overlap'
