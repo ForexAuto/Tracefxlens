@@ -500,12 +500,22 @@ export async function captureViewportSnapshot(
   }
 
   try {
-    const buffer = await page.screenshot({
-      type: 'jpeg',
-      quality: 82,
-      animations: 'disabled',
-    });
-    const frameDataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+    // Use Chromium's DevTools screenshot command directly. Playwright's
+    // page.screenshot() waits for document.fonts.ready, which can stall on
+    // third-party TradingView fonts and time out on resource-constrained hosts.
+    const cdp = await page.context().newCDPSession(page);
+    let frameDataUrl: string;
+    try {
+      const capture = await cdp.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: 82,
+        fromSurface: true,
+        captureBeyondViewport: false,
+      });
+      frameDataUrl = `data:image/jpeg;base64,${capture.data}`;
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
     const pageTitle = (await page.title().catch(() => 'TradingView Chart')) || 'TradingView Chart';
     const currentUrl = page.url() || DEFAULT_TV_CHART_URL;
 
