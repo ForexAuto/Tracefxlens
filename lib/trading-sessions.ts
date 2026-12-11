@@ -358,3 +358,122 @@ export function computeGlobalSessionSnapshot(
     sessions,
   };
 }
+
+
+export interface FxMacroDataSessionResponse {
+  now_utc: string;
+  now_unix: number;
+  is_market_day: boolean;
+  sessions: Array<{
+    name: string;
+    display_name: string;
+    timezone: string;
+    open_utc: string;
+    close_utc: string;
+    is_open: boolean;
+    seconds_to_open?: number;
+    seconds_to_close?: number;
+  }>;
+  overlaps: Array<{
+    name: string;
+    sessions: string[];
+    description?: string;
+    priority?: string;
+    start_utc: string;
+    end_utc: string;
+    is_active: boolean;
+    seconds_to_start?: number;
+    seconds_to_end?: number;
+  }>;
+}
+
+export function buildFxMacroDataSessionSnapshot(
+  data: FxMacroDataSessionResponse,
+  nowMs: number,
+  fetchedAtMs: number,
+  clockZone: SessionClockZone,
+  selectedPair?: string
+): GlobalSessionSnapshot {
+  const elapsedSeconds = Math.max(0, (nowMs - fetchedAtMs) / 1000);
+  const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\//i.test(selectedPair.trim()));
+  const formatTime = (value: string) => {
+    const date = new Date(value);
+    return new Intl.DateTimeFormat('en-GB', {
+      ...(clockZone === 'UTC' ? { timeZone: 'UTC' } : {}),
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(date);
+  };
+  const sessions: TradingSessionStatus[] = data.sessions.map((session) => {
+    const openMs = Date.parse(session.open_utc);
+    const closeMs = Date.parse(session.close_utc);
+    const isOpen = Boolean(session.is_open);
+    const secondsRemaining = isOpen
+      ? Math.max(0, (session.seconds_to_close ?? (closeMs - data.now_unix * 1000) / 1000) - elapsedSeconds)
+      : Math.max(0, (session.seconds_to_open ?? (openMs - data.now_unix * 1000) / 1000) - elapsedSeconds);
+    const duration = Math.max(1, closeMs - openMs);
+    const elapsed = Math.min(duration, Math.max(0, nowMs - (fetchedAtMs + (data.now_unix * 1000 - openMs))));
+    return {
+      id: session.name.toLowerCase().replace(/[^a-z]+/g, '_') as SessionId,
+      name: session.name === 'Tokyo' ? 'Asian Session' : `${session.name} Session`,
+      hubCode: session.name === 'Sydney' ? 'SYD' : session.name === 'Tokyo' ? 'TYO' : session.name === 'London' ? 'LDN' : 'NYC',
+      timeZone: session.timezone,
+      isOpen,
+      elapsedPct: isOpen ? Math.min(100, Math.max(0, (elapsed / duration) * 100)) : 0,
+      minutesRemaining: isOpen ? secondsRemaining / 60 : 0,
+      minutesUntilOpen: isOpen ? 0 : secondsRemaining / 60,
+      windowLabel: `${formatTime(session.open_utc)}–${formatTime(session.close_utc)}`,
+    };
+  });
+
+  const activeOverlaps = data.overlaps.filter((overlap) => overlap.is_active);
+  const activeSessions = sessions.filter((session) => session.isOpen);
+  const zoneLabel = clockZone === 'UTC' ? 'UTC' : getLocalZoneShortName(new Date(nowMs));
+  const clockLabel = new Intl.DateTimeFormat('en-GB', {
+    ...(clockZone === 'UTC' ? { timeZone: 'UTC' } : {}),
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).format(new Date(nowMs));
+
+  if (!data.is_market_day) {
+    return {
+      headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
+      subheadline: isCryptoPair ? `${selectedPair} trades 24/7 · FX market closed` : 'FX market closed for the weekend or holiday',
+      stateKind: 'weekend',
+      primaryCountdownLabel: 'Market closed',
+      clockLabel, zoneLabel, sessions,
+    };
+  }
+
+  if (activeOverlaps.length) {
+    const overlap = [...activeOverlaps].sort((a, b) => (a.priority || '').localeCompare(b.priority || ''))[0];
+    const seconds = Math.max(0, (overlap.seconds_to_end ?? (Date.parse(overlap.end_utc) - data.now_unix * 1000) / 1000) - elapsedSeconds);
+    return {
+      headline: overlap.name,
+      subheadline: `${overlap.description || 'Session overlap'} · Overlap ends in ${formatDurationCompact(seconds / 60)}`,
+      stateKind: 'overlap',
+      primaryCountdownLabel: `Ends in ${formatDurationCompact(seconds / 60)}`,
+      clockLabel, zoneLabel, sessions,
+    };
+  }
+
+  if (!activeSessions.length) {
+    const next = [...sessions].filter((session) => !session.isOpen).sort((a, b) => a.minutesUntilOpen - b.minutesUntilOpen)[0];
+    return {
+      headline: 'FX Market Open · Between Sessions',
+      subheadline: `${next?.name || 'Next session'} starts in ${formatDurationCompact(next?.minutesUntilOpen || 0)}`,
+      stateKind: 'rollover',
+      primaryCountdownLabel: `Next in ${formatDurationCompact(next?.minutesUntilOpen || 0)}`,
+      clockLabel, zoneLabel, sessions,
+    };
+  }
+
+  const active = activeSessions[0];
+  return {
+    headline: active.name,
+    subheadline: `Closes in ${formatDurationCompact(active.minutesRemaining)}`,
+    stateKind: 'active',
+    primaryCountdownLabel: `Closes in ${formatDurationCompact(active.minutesRemaining)}`,
+    clockLabel, zoneLabel, sessions,
+  };
+}
