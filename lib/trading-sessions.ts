@@ -36,7 +36,7 @@ interface SessionDefinition {
 const SESSION_DEFINITIONS: SessionDefinition[] = [
   {
     id: 'sydney',
-    name: 'Sydney',
+    name: 'Sydney Session',
     hubCode: 'SYD',
     timeZone: 'Australia/Sydney',
     openMin: 7 * 60, // 07:00 local Sydney
@@ -44,7 +44,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
   },
   {
     id: 'tokyo',
-    name: 'Tokyo',
+    name: 'Asian Session',
     hubCode: 'TYO',
     timeZone: 'Asia/Tokyo',
     openMin: 9 * 60, // 09:00 JST
@@ -52,7 +52,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
   },
   {
     id: 'london',
-    name: 'London',
+    name: 'London Session',
     hubCode: 'LDN',
     timeZone: 'Europe/London',
     openMin: 8 * 60, // 08:00 GMT/BST
@@ -60,7 +60,7 @@ const SESSION_DEFINITIONS: SessionDefinition[] = [
   },
   {
     id: 'new_york',
-    name: 'New York',
+    name: 'New York Session',
     hubCode: 'NYC',
     timeZone: 'America/New_York',
     openMin: 8 * 60, // 08:00 EST/EDT
@@ -112,6 +112,53 @@ function getExchangeLocalParts(now: Date, timeZone: string): {
     weekday,
     minutesOfDay: hour * 60 + minute + second / 60,
   };
+}
+
+
+function isFxMarketOpen(now: Date): boolean {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', weekday: 'short', hour: '2-digit',
+    minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const day = WEEKDAY_MAP[parts.find((p) => p.type === 'weekday')?.value || 'Mon'] ?? 1;
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  const mins = hour * 60 + minute;
+  return day !== 6 && !(day === 5 && mins >= 17 * 60) && !(day === 0 && mins < 17 * 60);
+}
+
+function minutesUntilFxReopen(nowMs: number): number {
+  const now = new Date(nowMs);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', weekday: 'short', hour: '2-digit',
+    minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const day = WEEKDAY_MAP[parts.find((p) => p.type === 'weekday')?.value || 'Mon'] ?? 1;
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  const mins = hour * 60 + minute;
+  let days = (7 - day) % 7;
+  if (day === 0 && mins < 17 * 60) days = 0;
+  else if (day === 5 && mins >= 17 * 60) days = 2;
+  else if (day === 6) days = 1;
+  else if (day === 0) days = 7;
+  const targetDate = new Date(nowMs + days * 86400000);
+  const dateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(targetDate);
+  const val = (t: string) => Number(dateParts.find((p) => p.type === t)?.value);
+  const midnight = Date.UTC(val('year'), val('month') - 1, val('day'));
+  let target = midnight + 17 * 3600000;
+  for (let i = 0; i < 2; i++) {
+    const local = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(target));
+    const h = Number(local.find((p) => p.type === 'hour')?.value || 0);
+    const m = Number(local.find((p) => p.type === 'minute')?.value || 0);
+    target += (17 * 60 - (h * 60 + m)) * 60000;
+  }
+  if (target <= nowMs) target += 7 * 86400000;
+  return Math.max(1, (target - nowMs) / 60000);
 }
 
 function formatHourMinute(epochMs: number, clockZone: SessionClockZone): string {
@@ -167,7 +214,7 @@ export function computeGlobalSessionSnapshot(
 
     const isWeekday = weekday >= 1 && weekday <= 5;
     const isOpen =
-      isWeekday && minutesOfDay >= def.openMin && minutesOfDay < def.closeMin;
+      isFxMarketOpen(now) && isWeekday && minutesOfDay >= def.openMin && minutesOfDay < def.closeMin;
 
     let elapsedPct = 0;
     let minutesRemaining = 0;
@@ -217,6 +264,7 @@ export function computeGlobalSessionSnapshot(
     };
   });
 
+  const fxOpen = isFxMarketOpen(now);
   const openSessions = sessions.filter((s) => s.isOpen);
   const nextOpening = [...sessions]
     .filter((s) => !s.isOpen)
@@ -231,25 +279,18 @@ export function computeGlobalSessionSnapshot(
     hourCycle: 'h23',
   }).format(now);
 
-  // Determine global FX weekend state (when next open is > 4 hours away and no FX session is open)
-  if (openSessions.length === 0) {
-    const isWeekend = (nextOpening?.minutesUntilOpen ?? 0) > 180;
-    if (isWeekend) {
+  // Spot FX generally closes Friday 17:00 and reopens Sunday 17:00 New York time.
+  if (!fxOpen) {
+    if (true) {
       return {
         headline: isCryptoPair
-          ? 'Crypto 24/7 Active · FX Weekend'
-          : 'FX Market Closed · Weekend',
+          ? 'Crypto Active · FX Market Closed'
+          : 'FX Market Closed',
         subheadline: isCryptoPair
-          ? `${selectedPair} spot liquidity active · Sydney FX opens in ${formatDurationCompact(
-              nextOpening.minutesUntilOpen
-            )}`
-          : `Spot Crypto open 24/7 · ${nextOpening.name} opens in ${formatDurationCompact(
-              nextOpening.minutesUntilOpen
-            )}`,
+          ? `${selectedPair} trades 24/7 · FX reopens Sunday 17:00 New York`
+          : 'FX reopens Sunday 17:00 New York',
         stateKind: 'weekend',
-        primaryCountdownLabel: `${nextOpening.name} in ${formatDurationCompact(
-          nextOpening.minutesUntilOpen
-        )}`,
+        primaryCountdownLabel: `FX reopens in ${formatDurationCompact(minutesUntilFxReopen(nowMs))}`,
         clockLabel,
         zoneLabel,
         sessions,
@@ -273,12 +314,11 @@ export function computeGlobalSessionSnapshot(
 
   // Overlap of 2 active sessions
   if (openSessions.length >= 2) {
-    const first = openSessions[0];
-    const second = openSessions[1];
-    const overlapRemaining = Math.min(
-      first.minutesRemaining,
-      second.minutesRemaining
-    );
+    const london = openSessions.find((s) => s.id === 'london');
+    const newYork = openSessions.find((s) => s.id === 'new_york');
+    const tokyo = openSessions.find((s) => s.id === 'tokyo');
+    const pair = london && newYork ? [london, newYork] : tokyo && london ? [tokyo, london] : openSessions.slice(0, 2);
+    const overlapRemaining = Math.min(...pair.map((s) => s.minutesRemaining));
 
     const isLondonNy =
       openSessions.some((s) => s.id === 'london') &&
@@ -287,17 +327,9 @@ export function computeGlobalSessionSnapshot(
       openSessions.some((s) => s.id === 'tokyo') &&
       openSessions.some((s) => s.id === 'london');
 
-    const headline = isLondonNy
-      ? 'London · New York Overlap'
-      : isTokyoLondon
-      ? 'Tokyo · London Overlap'
-      : `${first.name} · ${second.name} Overlap`;
+    const headline = `${pair[0].name} + ${pair[1].name}`;
 
-    const liquidityNote = isLondonNy
-      ? 'Peak global volume & volatility'
-      : isTokyoLondon
-      ? 'Asian-to-European session handover'
-      : 'Dual-desk Asian liquidity';
+    const liquidityNote = 'Session overlap';
 
     return {
       headline,
@@ -316,14 +348,7 @@ export function computeGlobalSessionSnapshot(
 
   // Single active session
   const active = openSessions[0];
-  const sessionNote =
-    active.id === 'london'
-      ? 'European directional liquidity'
-      : active.id === 'new_york'
-      ? 'North American session volume'
-      : active.id === 'tokyo'
-      ? 'Asian session liquidity'
-      : 'Pacific opening liquidity';
+  const sessionNote = active.name;
 
   const nextHint =
     nextOpening && nextOpening.minutesUntilOpen < active.minutesRemaining
@@ -333,7 +358,7 @@ export function computeGlobalSessionSnapshot(
       : `Closes in ${formatDurationCompact(active.minutesRemaining)}`;
 
   return {
-    headline: `${active.name} Session`,
+    headline: active.name,
     subheadline: `${sessionNote} · ${nextHint}`,
     stateKind: 'active',
     primaryCountdownLabel: `Closes in ${formatDurationCompact(
