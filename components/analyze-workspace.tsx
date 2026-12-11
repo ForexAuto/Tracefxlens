@@ -803,6 +803,7 @@ export function AnalyzeWorkspace() {
         isStopped,
         error,
       };
+      modeWorkspaceRef.current.top_down_crt.imageDataUrl = imageDataUrl;
     } else {
       modeWorkspaceRef.current.top_down_crt = {
         imageDataUrl,
@@ -815,6 +816,8 @@ export function AnalyzeWorkspace() {
         error,
         activeCrtSlot,
       };
+      // The CRT execution slot and Single Chart are the same chart workspace.
+      modeWorkspaceRef.current.single.imageDataUrl = imageDataUrl;
     }
 
     setAnalysisMode(nextMode);
