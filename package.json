@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "PLAYWRIGHT_BROWSERS_PATH=0 playwright-core install chromium --only-shell && next build && mkdir -p .next/standalone/.next && cp -a .next/static .next/standalone/.next/static && if [ -d public ]; then cp -a public .next/standalone/public; fi",
-    "start": "PLAYWRIGHT_BROWSERS_PATH=0 node .next/standalone/server.js",
+    "build": "PLAYWRIGHT_BROWSERS_PATH=0 playwright-core install chromium --only-shell && next build",
+    "start": "PLAYWRIGHT_BROWSERS_PATH=0 next start",
     "lint": "eslint .",
     "clean": "rm -rf .next"
   },
