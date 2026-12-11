@@ -281,31 +281,14 @@ export function computeGlobalSessionSnapshot(
 
   // Spot FX generally closes Friday 17:00 and reopens Sunday 17:00 New York time.
   if (!fxOpen) {
-    if (true) {
-      return {
-        headline: isCryptoPair
-          ? 'Crypto Active · FX Market Closed'
-          : 'FX Market Closed',
-        subheadline: isCryptoPair
-          ? `${selectedPair} trades 24/7 · FX reopens Sunday 17:00 New York`
-          : 'FX reopens Sunday 17:00 New York',
-        stateKind: 'weekend',
-        primaryCountdownLabel: `FX reopens in ${formatDurationCompact(minutesUntilFxReopen(nowMs))}`,
-        clockLabel,
-        zoneLabel,
-        sessions,
-      };
-    }
-
+    const reopenIn = formatDurationCompact(minutesUntilFxReopen(nowMs));
     return {
-      headline: 'Interbank Daily Rollover',
-      subheadline: `Low liquidity spread window · ${nextOpening.name} opens in ${formatDurationCompact(
-        nextOpening.minutesUntilOpen
-      )}`,
-      stateKind: 'rollover',
-      primaryCountdownLabel: `${nextOpening.name} in ${formatDurationCompact(
-        nextOpening.minutesUntilOpen
-      )}`,
+      headline: isCryptoPair ? 'Crypto Active · FX Market Closed' : 'FX Market Closed',
+      subheadline: isCryptoPair
+        ? `${selectedPair} trades 24/7 · FX reopens Sunday 17:00 New York`
+        : 'FX reopens Sunday 17:00 New York',
+      stateKind: 'weekend',
+      primaryCountdownLabel: `Reopens in ${reopenIn}`,
       clockLabel,
       zoneLabel,
       sessions,
@@ -320,16 +303,7 @@ export function computeGlobalSessionSnapshot(
     const pair = london && newYork ? [london, newYork] : tokyo && london ? [tokyo, london] : openSessions.slice(0, 2);
     const overlapRemaining = Math.min(...pair.map((s) => s.minutesRemaining));
 
-    const isLondonNy =
-      openSessions.some((s) => s.id === 'london') &&
-      openSessions.some((s) => s.id === 'new_york');
-    const isTokyoLondon =
-      openSessions.some((s) => s.id === 'tokyo') &&
-      openSessions.some((s) => s.id === 'london');
 
-    const headline = `${pair[0].name} + ${pair[1].name}`;
-
-    const liquidityNote = 'Session overlap';
 
     return {
       headline,
@@ -346,10 +320,22 @@ export function computeGlobalSessionSnapshot(
     };
   }
 
+  // No named session is currently inside its core trading window.
+  if (openSessions.length === 0) {
+    const untilNext = nextOpening?.minutesUntilOpen ?? 0;
+    return {
+      headline: 'FX Market Open · Between Sessions',
+      subheadline: `${nextOpening?.name || 'Next session'} starts in ${formatDurationCompact(untilNext)}`,
+      stateKind: 'rollover',
+      primaryCountdownLabel: `Next in ${formatDurationCompact(untilNext)}`,
+      clockLabel,
+      zoneLabel,
+      sessions,
+    };
+  }
+
   // Single active session
   const active = openSessions[0];
-  const sessionNote = active.name;
-
   const nextHint =
     nextOpening && nextOpening.minutesUntilOpen < active.minutesRemaining
       ? `${nextOpening.name} overlap in ${formatDurationCompact(
@@ -359,7 +345,7 @@ export function computeGlobalSessionSnapshot(
 
   return {
     headline: active.name,
-    subheadline: `${sessionNote} · ${nextHint}`,
+    subheadline: nextHint,
     stateKind: 'active',
     primaryCountdownLabel: `Closes in ${formatDurationCompact(
       active.minutesRemaining
