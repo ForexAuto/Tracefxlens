@@ -17,7 +17,7 @@ import {
 import { ChartUploader } from '@/components/chart-uploader';
 import { SignalResult } from '@/components/signal-result';
 import { StopConfirmDialog } from '@/components/stop-confirm-dialog';
-import { TvConfirmDialog } from '@/components/tv-confirm-dialog';
+import { TvConfirmDialog } from '@/components/confirm-dialog';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { TradingSessionHeader } from '@/components/trading-session-banner';
 import {
@@ -1494,7 +1494,7 @@ Trigger & Tight Stop
       />
 
       {/* Confirm starting a fresh scan */}
-      <TvConfirmDialog
+      <ConfirmDialog
         open={newScanConfirmOpen}
         title="Start a New Scan?"
         description="This will clear the currently uploaded chart and its analysis result so you can start fresh. Your previously saved signals in History will remain unchanged."
@@ -1510,7 +1510,7 @@ Trigger & Tight Stop
       />
 
       {/* Confirm replacing the current analysis */}
-      <TvConfirmDialog
+      <ConfirmDialog
         open={reanalyzeConfirmOpen}
         title="Re-Analyze Chart?"
         description="This will run a fresh analysis using the currently selected chart and settings, replacing the current signal result. Previously saved signals in History will not be changed."
