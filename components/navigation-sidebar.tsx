@@ -162,7 +162,7 @@ export function AppHeaderWithSidebar({
               href="/"
               className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
             >
-              TraceFX Lens
+              TraceFX <span className="text-cyan-300">Lens</span>
             </Link>
           </div>
 
@@ -284,7 +284,7 @@ export function AppHeaderWithSidebar({
               <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-4">
                 <div>
                   <span className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-white">
-                    TraceFX Lens
+                    TraceFX <span className="text-cyan-300">Lens</span>
                   </span>
                 </div>
                 <button
