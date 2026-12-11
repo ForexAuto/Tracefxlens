@@ -53,7 +53,7 @@ export function TradingSessionHeader({
   const snapshot = useMemo(() => {
     if (nowMs === null) return null;
     if (sessionData && sessionDataAt !== null) {
-      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, 'LOCAL', selectedPair);
+      return buildFxMacroDataSessionSnapshot(sessionData, nowMs, sessionDataAt, 'LOCAL', selectedPair);
     }
     return null;
   }, [nowMs, selectedPair, sessionData, sessionDataAt]);
