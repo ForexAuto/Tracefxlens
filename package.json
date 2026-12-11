@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "playwright-core install --with-deps chromium --only-shell && next build",
     "start": "next start",
     "lint": "eslint .",
     "clean": "rm -rf .next"
