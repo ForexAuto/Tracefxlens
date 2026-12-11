@@ -88,8 +88,9 @@ export function TradingSessionHeader({
       : 'text-slate-200';
 
   const subheadlineDetail = snapshot?.subheadline.split(' · ')[0].trim() ?? '';
-  const isRepeatedCountdown = /^(?:closes|ends|opens|starts|next)\\s+in\\b/i.test(subheadlineDetail)
-    || subheadlineDetail === snapshot?.primaryCountdownLabel;
+  const isRepeatedCountdown =
+    /^(?:closes|ends|opens|starts|next)\s+in\b/i.test(subheadlineDetail)
+    || subheadlineDetail.toLowerCase() === snapshot?.primaryCountdownLabel.toLowerCase();
 
   return (
     <div className="mb-4 sm:mb-7 flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
@@ -127,7 +128,7 @@ export function TradingSessionHeader({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400 lg:justify-end">
-              {!isRepeatedCountdown && subheadlineDetail !== snapshot.primaryCountdownLabel && (
+              {subheadlineDetail.length > 0 && !isRepeatedCountdown && (
                 <>
                   <span>{snapshot.subheadline.split(' · ')[0]}</span>
                   <span aria-hidden="true" className="text-slate-600">
