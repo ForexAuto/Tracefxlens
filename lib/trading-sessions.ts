@@ -134,7 +134,7 @@ export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?
     { id: 'new_york' as const, name: 'New York Session', hubCode: 'NYC', open: (newYorkDst ? 15 : 16) * 60, close: (newYorkDst ? 24 : 25) * 60 },
   ];
 
-  const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\\//i.test(selectedPair.trim()));
+  const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\//i.test(selectedPair.trim()));
   const isWeekday = weekday >= 1 && weekday <= 5;
   const saturdayClose = summerSchedule ? 0 : 60;
   const isSaturdayBeforeClose = weekday === 6 && minuteOfDay < saturdayClose;
