@@ -208,13 +208,16 @@ export function computeGlobalSessionSnapshot(
       /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\//i.test(selectedPair.trim())
   );
 
+  const fxOpen = isFxMarketOpen(now);
+  const fxReopenIn = fxOpen ? 0 : minutesUntilFxReopen(nowMs);
+
   const sessions: TradingSessionStatus[] = SESSION_DEFINITIONS.map((def) => {
     const { weekday, minutesOfDay } = getExchangeLocalParts(now, def.timeZone);
     const duration = def.closeMin - def.openMin;
 
     const isWeekday = weekday >= 1 && weekday <= 5;
     const isOpen =
-      isFxMarketOpen(now) && isWeekday && minutesOfDay >= def.openMin && minutesOfDay < def.closeMin;
+      fxOpen && isWeekday && minutesOfDay >= def.openMin && minutesOfDay < def.closeMin;
 
     let elapsedPct = 0;
     let minutesRemaining = 0;
@@ -242,6 +245,7 @@ export function computeGlobalSessionSnapshot(
         minutesUntilOpen = 1440 - minutesOfDay + def.openMin;
       }
 
+      minutesUntilOpen = Math.max(minutesUntilOpen, fxReopenIn);
       openEpochMs = nowMs + minutesUntilOpen * 60_000;
       closeEpochMs = openEpochMs + duration * 60_000;
     }
@@ -264,7 +268,6 @@ export function computeGlobalSessionSnapshot(
     };
   });
 
-  const fxOpen = isFxMarketOpen(now);
   const openSessions = sessions.filter((s) => s.isOpen);
   const nextOpening = [...sessions]
     .filter((s) => !s.isOpen)
