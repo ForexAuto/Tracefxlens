@@ -136,14 +136,17 @@ export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?
 
   const isCryptoPair = Boolean(selectedPair && /^(BTC|ETH|SOL|XRP|BNB|ADA|DOGE)\\//i.test(selectedPair.trim()));
   const isWeekday = weekday >= 1 && weekday <= 5;
-  const isFriday = weekday === 5;
   const saturdayClose = summerSchedule ? 0 : 60;
   const isSaturdayBeforeClose = weekday === 6 && minuteOfDay < saturdayClose;
   const isMarketOpen = isWeekday || isSaturdayBeforeClose;
   const sessions: TradingSessionStatus[] = windows.map((window) => {
-    const isOpen = isMarketOpen && weekday >= 1 && weekday <= 5 && minuteOfDay >= window.open && minuteOfDay < window.close;
+    const isSaturdayNewYorkTail = window.id === 'new_york' && isSaturdayBeforeClose && saturdayClose > 0;
+    const sessionMinute = isSaturdayNewYorkTail ? 1440 + minuteOfDay : minuteOfDay;
+    const isOpen = isMarketOpen
+      && ((weekday >= 1 && weekday <= 5 && minuteOfDay >= window.open && minuteOfDay < window.close)
+        || (isSaturdayNewYorkTail && sessionMinute < window.close));
     const duration = window.close - window.open;
-    const elapsed = Math.max(0, Math.min(duration, minuteOfDay - window.open));
+    const elapsed = Math.max(0, Math.min(duration, sessionMinute - window.open));
     return {
       id: window.id,
       name: window.name,
@@ -151,7 +154,7 @@ export function buildHardcodedUgandaSessionSnapshot(nowMs: number, selectedPair?
       timeZone: 'Africa/Kampala',
       isOpen,
       elapsedPct: isOpen ? (elapsed / duration) * 100 : 0,
-      minutesRemaining: isOpen ? window.close - minuteOfDay : 0,
+      minutesRemaining: isOpen ? window.close - sessionMinute : 0,
       minutesUntilOpen: 0,
       windowLabel: `${String(Math.floor(window.open / 60) % 24).padStart(2, '0')}:${String(window.open % 60).padStart(2, '0')}–${String(Math.floor(window.close / 60) % 24).padStart(2, '0')}:${String(window.close % 60).padStart(2, '0')}`,
     };
