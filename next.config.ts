@@ -33,7 +33,6 @@ function getPublicIconPrecacheEntries() {
 const withSerwist = withSerwistInit({
   swSrc: 'app/sw.ts',
   swDest: 'public/sw.js',
-  cacheOnNavigation: true,
   reloadOnOnline: false,
   register: false,
   additionalPrecacheEntries: [
@@ -65,7 +64,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  output: 'standalone',
   transpilePackages: ['motion', 'forexfactory'],
   async headers() {
     return [
