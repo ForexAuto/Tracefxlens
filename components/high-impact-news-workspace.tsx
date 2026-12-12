@@ -51,6 +51,47 @@ function formatLiveCountdown(timestampUtcMs: number, nowMs: number, isAllDayOrTe
   return `${seconds}s`;
 }
 
+function EventCountdown({
+  timestampUtcMs,
+  isAllDayOrTentative,
+  isReleased,
+}: {
+  timestampUtcMs: number;
+  isAllDayOrTentative: boolean;
+  isReleased: boolean;
+}) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  if (isReleased) {
+    return <span className="text-slate-500">Released</span>;
+  }
+
+  const countdown = formatLiveCountdown(
+    timestampUtcMs,
+    nowMs,
+    isAllDayOrTentative
+  );
+  const relative = formatRelativeCountdown(
+    timestampUtcMs,
+    nowMs,
+    isAllDayOrTentative
+  );
+
+  return (
+    <span
+      aria-label={`Time until release: ${countdown}`}
+      className={relative.isImminent ? 'text-amber-300' : 'text-sky-400'}
+    >
+      {countdown}
+    </span>
+  );
+}
+
 function getHorizonBoundsInZone(
   horizon: NewsHorizon,
   nowMs: number,
@@ -207,9 +248,11 @@ export function HighImpactNewsWorkspace() {
       void loadCalendar(false);
     }, 0);
 
+    // Keep page-wide calendar calculations fresh without rerendering the
+    // entire workspace every second. Individual countdowns own their clock.
     const interval = window.setInterval(() => {
       setNowMs(Date.now());
-    }, 1_000);
+    }, 15_000);
 
     return () => {
       window.clearTimeout(bootTimer);
@@ -889,17 +932,6 @@ export function HighImpactNewsWorkspace() {
                           )
                         : '';
                       const isReleased = Boolean(ev.actual) || ev.timestampUtcMs <= nowMs;
-                      const rel = formatRelativeCountdown(
-                        ev.timestampUtcMs,
-                        nowMs,
-                        ev.isAllDayOrTentative
-                      );
-                      const liveCountdown = formatLiveCountdown(
-                        ev.timestampUtcMs,
-                        nowMs,
-                        ev.isAllDayOrTentative
-                      );
-
                       return (
                         <button
                           key={ev.eventId}
@@ -917,17 +949,12 @@ export function HighImpactNewsWorkspace() {
                               <div className="text-[17px] sm:text-lg font-bold leading-tight tracking-tight text-white whitespace-nowrap">
                                 {formattedTime}
                               </div>
-                              <div
-                                aria-label={isReleased ? 'Event released' : `Time until release: ${liveCountdown}`}
-                                className={`mt-1 text-[11px] sm:text-xs font-semibold leading-tight whitespace-nowrap ${
-                                  isReleased
-                                    ? 'text-slate-500'
-                                    : rel.isImminent
-                                    ? 'text-amber-300'
-                                    : 'text-sky-400'
-                                }`}
-                              >
-                                {isReleased ? 'Released' : liveCountdown}
+                              <div className="mt-1 text-[11px] sm:text-xs font-semibold leading-tight whitespace-nowrap">
+                                <EventCountdown
+                                  timestampUtcMs={ev.timestampUtcMs}
+                                  isAllDayOrTentative={ev.isAllDayOrTentative}
+                                  isReleased={isReleased}
+                                />
                               </div>
                             </div>
 
