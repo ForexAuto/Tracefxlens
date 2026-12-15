@@ -1259,6 +1259,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
         }
       };
 
+      const providerErrors: string[] = [];
       try {
         for (let attempt = 0; attempt < MODEL_CANDIDATES.length; attempt++) {
           if (isAborted() || rejected || sentResult) break;
@@ -1387,18 +1388,18 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               break;
             }
 
-            lastError = new Error(
-              `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`
-            );
+            const detail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
+            providerErrors.push(detail);
+            lastError = new Error(detail);
             if (attempt < MODEL_CANDIDATES.length - 1) {
               continue;
             }
           } catch (attemptErr: unknown) {
             if (isAborted()) break;
             const detail = formatCleanErrorMessage(attemptErr);
-            lastError = new Error(
-              `[${candidate.provider.toUpperCase()} · ${candidate.model}] ${detail}`
-            );
+            const providerDetail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] ${detail}`;
+            providerErrors.push(providerDetail);
+            lastError = new Error(providerDetail);
 
             if (
               isRetryableModelError(attemptErr) &&
@@ -1415,7 +1416,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
         if (!isAborted() && !rejected && !sentResult) {
           sendEvent({
             event: 'error',
-            message: formatCleanErrorMessage(lastError),
+            message: providerErrors.length > 0
+              ? providerErrors.join("\\n\\n")
+              : formatCleanErrorMessage(lastError),
           });
         }
       } finally {
