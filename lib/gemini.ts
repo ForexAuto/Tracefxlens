@@ -8,6 +8,7 @@ import {
 } from '@google/genai';
 
 export const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+export const GOOGLE_GEMMA_MODEL = 'gemma-4-26b-a4b-it';
 
 let cachedGeminiClient: GoogleGenAI | null = null;
 const geminiContentByOutputItem = new WeakMap<object, Content>();
@@ -324,6 +325,39 @@ export async function createGeminiFallbackResponse(
     output_text: outputText,
     output,
   };
+}
+
+export async function createGoogleGemmaStream(
+  options: GeminiFallbackOptions
+): Promise<AsyncIterable<string>> {
+  const ai = getGeminiClient();
+  const contents = convertOpenAIInputToGeminiContents(options.input);
+
+  const responseStream = await ai.models.generateContentStream({
+    model: GOOGLE_GEMMA_MODEL,
+    contents,
+    config: {
+      ...(options.instructions ? { systemInstruction: options.instructions } : {}),
+      temperature: 0.2,
+      maxOutputTokens: 12000,
+      ...(options.signal ? { abortSignal: options.signal } : {}),
+    },
+  });
+
+  return (async function* () {
+    let yieldedText = false;
+    for await (const chunk of responseStream) {
+      if (options.signal?.aborted) break;
+      const text = chunk.text;
+      if (typeof text === 'string' && text.length > 0) {
+        yieldedText = true;
+        yield text;
+      }
+    }
+    if (!options.signal?.aborted && !yieldedText) {
+      throw new Error('Google Gemma stream ended without returning analysis text.');
+    }
+  })();
 }
 
 export async function createGeminiFallbackStream(
