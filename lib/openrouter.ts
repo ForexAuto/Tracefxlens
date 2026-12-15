@@ -197,10 +197,10 @@ export async function createOpenRouterGemmaStream(options: {
 
     const parseBlock = (block: string): string | null => {
       const data = block
-        .split('\\n')
+        .split('\n')
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice(5).trim())
-        .join('\\n');
+        .join('\n');
       if (!data || data === '[DONE]') return null;
       const event = JSON.parse(data);
       if (event?.error) {
@@ -230,8 +230,8 @@ export async function createOpenRouterGemmaStream(options: {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true }).replace(/\\r\\n/g, '\\n');
-        let boundary = buffer.indexOf('\\n\\n');
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+        let boundary = buffer.indexOf('\n\n');
         while (boundary >= 0) {
           const block = buffer.slice(0, boundary);
           buffer = buffer.slice(boundary + 2);
@@ -240,7 +240,7 @@ export async function createOpenRouterGemmaStream(options: {
             yieldedText = true;
             yield text;
           }
-          boundary = buffer.indexOf('\\n\\n');
+          boundary = buffer.indexOf('\n\n');
         }
       }
       buffer += decoder.decode();
