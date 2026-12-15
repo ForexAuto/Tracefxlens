@@ -1,6 +1,5 @@
 import {
   createOpenAIResponseStream,
-  hasAnyAiProviderKey,
   hasOpenAIApiKey,
   OPENAI_TRADING_MODEL,
 } from '@/lib/openai';
@@ -9,6 +8,7 @@ import {
   GEMINI_FALLBACK_MODEL,
   hasGeminiApiKey,
 } from '@/lib/gemini';
+import { createOpenRouterGemmaStream, hasOpenRouterApiKey, OPENROUTER_GEMMA_MODEL } from '@/lib/openrouter';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   type AnalysisMode,
@@ -41,7 +41,7 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini';
+  provider: 'openai' | 'gemini' | 'openrouter';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
@@ -51,24 +51,19 @@ interface ModelCandidate {
 function buildModelCandidates(): ModelCandidate[] {
   const candidates: ModelCandidate[] = [];
   const hasGemini = hasGeminiApiKey();
-  if (hasOpenAIApiKey()) {
+
+  // Free Gemma is the default route so chart scans never spend OpenAI credits.
+  if (hasOpenRouterApiKey()) {
     candidates.push({
-      provider: 'openai',
-      model: OPENAI_TRADING_MODEL,
-      label: OPENAI_TRADING_MODEL,
-      firstChunkTimeoutMs: hasGemini ? 22000 : 35000,
-      stallTimeoutMs: 45000,
+      provider: 'openrouter',
+      model: OPENROUTER_GEMMA_MODEL,
+      label: 'Gemma 4 26B A4B (OpenRouter free)',
+      firstChunkTimeoutMs: 40000,
+      stallTimeoutMs: 60000,
     });
-    if (!hasGemini) {
-      candidates.push({
-        provider: 'openai',
-        model: OPENAI_TRADING_MODEL,
-        label: `${OPENAI_TRADING_MODEL} (retry)`,
-        firstChunkTimeoutMs: 35000,
-        stallTimeoutMs: 45000,
-      });
-    }
   }
+
+  // Gemini remains the free-provider fallback when its key is configured.
   if (hasGemini) {
     candidates.push({
       provider: 'gemini',
@@ -78,6 +73,18 @@ function buildModelCandidates(): ModelCandidate[] {
       stallTimeoutMs: 45000,
     });
   }
+
+  // Paid GPT fallback is deliberately opt-in to prevent unexpected credit use.
+  if (hasOpenAIApiKey() && process.env.ENABLE_PAID_OPENAI_FALLBACK === 'true') {
+    candidates.push({
+      provider: 'openai',
+      model: OPENAI_TRADING_MODEL,
+      label: `${OPENAI_TRADING_MODEL} (paid fallback)`,
+      firstChunkTimeoutMs: 35000,
+      stallTimeoutMs: 45000,
+    });
+  }
+
   return candidates;
 }
 
@@ -383,16 +390,16 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  if (!hasAnyAiProviderKey()) {
+  const MODEL_CANDIDATES = buildModelCandidates();
+  if (MODEL_CANDIDATES.length === 0) {
     return NextResponse.json(
       {
         error:
-          'Neither OPENAI_API_KEY nor GEMINI_API_KEY is configured on the server. Configure an API key in Settings > Secrets.',
+          'No AI provider is configured. Add OPENROUTER_API_KEY (recommended), GEMINI_API_KEY, or explicitly enable a paid GPT fallback.',
       },
       { status: 500 }
     );
   }
-  const MODEL_CANDIDATES = buildModelCandidates();
 
   let imageDataUrl = '';
   let macroImageDataUrl = '';
@@ -1243,7 +1250,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
+            modelRoute: activeCandidate?.provider === 'openrouter' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
             validationMessage: '',
             analysisMode,
             crtContext,
@@ -1334,7 +1341,13 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               multimodalParts.push({ type: 'input_text', text: promptText });
 
               const streamPromise =
-                candidate.provider === 'gemini'
+                candidate.provider === 'openrouter'
+                  ? createOpenRouterGemmaStream({
+                      instructions: systemInstruction,
+                      input: [{ role: 'user', content: multimodalParts }],
+                      signal: attemptController.signal,
+                    })
+                  : candidate.provider === 'gemini'
                   ? createGeminiFallbackStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
