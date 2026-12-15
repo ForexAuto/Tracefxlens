@@ -1346,7 +1346,10 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                 candidate.provider === 'openrouter'
                   ? createOpenRouterGemmaStream({
                       instructions: systemInstruction,
-                      input: [{ role: 'user', content: multimodalParts }],
+                      // OpenRouter adapter accepts the multimodal content parts directly.
+                      // The Gemini/OpenAI adapters use a role/content wrapper, but this
+                      // adapter constructs its own Chat Completions user message.
+                      input: multimodalParts,
                       signal: attemptController.signal,
                     })
                   : candidate.provider === 'gemini'
