@@ -34,15 +34,27 @@ function toChatContent(input: unknown): unknown {
 }
 
 async function readUpstreamError(response: Response): Promise<Error> {
-  let message = `OpenRouter request failed (HTTP ${response.status}).`;
+  let message = response.statusText || 'OpenRouter request failed.';
+  let providerCode: string | number | undefined;
+  let providerType: string | undefined;
   try {
     const body = await response.json();
     if (typeof body?.error?.message === 'string') message = body.error.message;
     else if (typeof body?.message === 'string') message = body.message;
+    if (typeof body?.error?.code === 'string' || typeof body?.error?.code === 'number') {
+      providerCode = body.error.code;
+    }
+    if (typeof body?.error?.type === 'string') providerType = body.error.type;
   } catch {
-    // Keep the status-based message when the upstream body is not JSON.
+    // Keep the HTTP status and status text when the upstream body is not JSON.
   }
-  return new Error(message);
+  const details = [
+    `HTTP ${response.status}`,
+    providerCode !== undefined ? `code ${providerCode}` : '',
+    providerType ? `type ${providerType}` : '',
+    message,
+  ].filter(Boolean).join(' — ');
+  return new Error(`OpenRouter: ${details}`);
 }
 
 export async function createOpenRouterGemmaStream(options: {
