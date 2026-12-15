@@ -6,9 +6,10 @@ import {
 import {
   createGeminiFallbackStream,
   GEMINI_FALLBACK_MODEL,
+  GOOGLE_GEMMA_MODEL,
+  createGoogleGemmaStream,
   hasGeminiApiKey,
 } from '@/lib/gemini';
-import { createGoogleGemmaStream, GOOGLE_GEMMA_MODEL } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   type AnalysisMode,
@@ -41,7 +42,7 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'openrouter' | 'google-gemma';
+  provider: 'openai' | 'gemini' | 'google-gemma';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
@@ -1176,7 +1177,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'openrouter' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
+            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
             validationMessage: '',
             analysisMode,
             crtContext,
