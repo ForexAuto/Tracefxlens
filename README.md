@@ -208,9 +208,9 @@ Next.js App Router pages and React workspaces
    v
 Next.js API route handlers
    |                 |
-   |                 +----> OpenAI Responses API
+   |                 +----> Google Gemini API (direct Gemma 4 for Analyze; Gemini fallback remains disabled in GM-only mode)
    |                 |
-   |                 +----> Google Gemini API (fallback/provider)
+   |                 +----> OpenAI Responses API (disabled in GM-only mode)
    |                 |
    |                 +----> Calendar / quote / session data sources
    |
@@ -239,7 +239,7 @@ The service worker uses `skipWaiting` and `clientsClaim` so an updated worker ca
 - **Framework:** Next.js 15 (App Router)
 - **Language:** TypeScript
 - **UI:** React 19, Tailwind CSS 4, Motion, Lucide React
-- **AI:** OpenAI Responses API and Google Gemini via `@google/genai`
+- **AI:** Google Gemini API via `@google/genai` (Analyze currently calls Gemma 4 26B A4B directly; PR/FB fallbacks are disabled)
 - **Database:** Supabase PostgreSQL via `@supabase/supabase-js`
 - **PWA/offline:** Serwist
 - **Build tooling:** npm, ESLint, PostCSS
@@ -251,8 +251,8 @@ Create a local `.env.local` file for development. In Render, add the same variab
 
 | Variable | Required? | Description |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Recommended for default chart analysis | Server-side OpenRouter key for free Gemma 4 26B A4B. |
-| `GEMINI_API_KEY` | Optional fallback | Server-side Google Gemini API key. |
+| `GEMINI_API_KEY` | Required for Analyze GM-only mode | Server-side Google AI Studio key used to call Gemma 4 26B A4B directly through the Gemini API. |
+| `OPENROUTER_API_KEY` | Legacy / unused by Analyze | Retained temporarily during the direct-Google migration; Analyze no longer calls OpenRouter. |
 | `OPENAI_API_KEY` | Optional, paid fallback only | Server-side key for GPT; it is only called when `ENABLE_PAID_OPENAI_FALLBACK=true`. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
