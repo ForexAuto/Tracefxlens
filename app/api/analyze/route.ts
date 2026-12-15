@@ -8,7 +8,7 @@ import {
   GEMINI_FALLBACK_MODEL,
   hasGeminiApiKey,
 } from '@/lib/gemini';
-import { createOpenRouterGemmaStream, hasOpenRouterApiKey, OPENROUTER_GEMMA_MODEL } from '@/lib/openrouter';
+import { createGoogleGemmaStream, GOOGLE_GEMMA_MODEL } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   type AnalysisMode,
@@ -41,7 +41,7 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'openrouter';
+  provider: 'openai' | 'gemini' | 'openrouter' | 'google-gemma';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
@@ -49,14 +49,14 @@ interface ModelCandidate {
 }
 
 function buildModelCandidates(): ModelCandidate[] {
-  // GM-only evaluation mode: do not call Gemini (FB) or OpenAI (PR),
-  // even when their API keys are configured on Render.
-  if (!hasOpenRouterApiKey()) return [];
+  // GM-only evaluation mode: call Gemma directly through Google's Gemini API.
+  // The Gemini Flash (FB) and OpenAI (PR) models remain disabled.
+  if (!hasGeminiApiKey()) return [];
 
   return [{
-    provider: 'openrouter',
-    model: OPENROUTER_GEMMA_MODEL,
-    label: 'Gemma 4 26B A4B (GM · OpenRouter free)',
+    provider: 'google-gemma',
+    model: GOOGLE_GEMMA_MODEL,
+    label: 'Gemma 4 26B A4B (GM · Google AI Studio)',
     firstChunkTimeoutMs: 40000,
     stallTimeoutMs: 60000,
   }];
@@ -321,7 +321,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          'GM-only mode is active, but OPENROUTER_API_KEY is missing or invalid. Configure the OpenRouter key on Render; PR and FB are intentionally disabled.',
+          'GM-only mode is active, but GEMINI_API_KEY is missing or invalid. Configure the Google AI Studio API key on Render; PR and FB are intentionally disabled.',
       },
       { status: 500 }
     );
@@ -1268,13 +1268,10 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               multimodalParts.push({ type: 'input_text', text: promptText });
 
               const streamPromise =
-                candidate.provider === 'openrouter'
-                  ? createOpenRouterGemmaStream({
+                candidate.provider === 'google-gemma'
+                  ? createGoogleGemmaStream({
                       instructions: systemInstruction,
-                      // OpenRouter adapter accepts the multimodal content parts directly.
-                      // The Gemini/OpenAI adapters use a role/content wrapper, but this
-                      // adapter constructs its own Chat Completions user message.
-                      input: multimodalParts,
+                      input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
                     })
                   : candidate.provider === 'gemini'
