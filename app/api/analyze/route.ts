@@ -49,43 +49,17 @@ interface ModelCandidate {
 }
 
 function buildModelCandidates(): ModelCandidate[] {
-  const candidates: ModelCandidate[] = [];
-  const hasGemini = hasGeminiApiKey();
+  // GM-only evaluation mode: do not call Gemini (FB) or OpenAI (PR),
+  // even when their API keys are configured on Render.
+  if (!hasOpenRouterApiKey()) return [];
 
-  // Free Gemma is the default route so chart scans never spend OpenAI credits.
-  if (hasOpenRouterApiKey()) {
-    candidates.push({
-      provider: 'openrouter',
-      model: OPENROUTER_GEMMA_MODEL,
-      label: 'Gemma 4 26B A4B (OpenRouter free)',
-      firstChunkTimeoutMs: 40000,
-      stallTimeoutMs: 60000,
-    });
-  }
-
-  // Gemini remains the free-provider fallback when its key is configured.
-  if (hasGemini) {
-    candidates.push({
-      provider: 'gemini',
-      model: GEMINI_FALLBACK_MODEL,
-      label: `${GEMINI_FALLBACK_MODEL} (fallback)`,
-      firstChunkTimeoutMs: 30000,
-      stallTimeoutMs: 45000,
-    });
-  }
-
-  // Paid GPT fallback is deliberately opt-in to prevent unexpected credit use.
-  if (hasOpenAIApiKey() && process.env.ENABLE_PAID_OPENAI_FALLBACK === 'true') {
-    candidates.push({
-      provider: 'openai',
-      model: OPENAI_TRADING_MODEL,
-      label: `${OPENAI_TRADING_MODEL} (paid fallback)`,
-      firstChunkTimeoutMs: 35000,
-      stallTimeoutMs: 45000,
-    });
-  }
-
-  return candidates;
+  return [{
+    provider: 'openrouter',
+    model: OPENROUTER_GEMMA_MODEL,
+    label: 'Gemma 4 26B A4B (GM · OpenRouter free)',
+    firstChunkTimeoutMs: 40000,
+    stallTimeoutMs: 60000,
+  }];
 }
 
 function isRetryableModelError(err: unknown): boolean {
@@ -347,7 +321,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          'No AI provider is configured. Add OPENROUTER_API_KEY (recommended), GEMINI_API_KEY, or explicitly enable a paid GPT fallback.',
+          'GM-only mode is active, but OPENROUTER_API_KEY is missing or invalid. Configure the OpenRouter key on Render; PR and FB are intentionally disabled.',
       },
       { status: 500 }
     );
