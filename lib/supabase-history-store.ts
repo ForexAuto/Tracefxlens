@@ -363,8 +363,10 @@ export async function upsertServerHistoryRecords(
             .is('outcome', null);
         }
       }
-    } catch {
-      // Fallback mirror already persisted
+    } catch (error) {
+      // Do not report a successful sync when Supabase rejected the history row.
+      // The local mirror remains available, and the client can retry logging later.
+      throw error;
     }
   }
 
