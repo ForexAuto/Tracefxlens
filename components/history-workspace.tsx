@@ -21,6 +21,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { DeleteHistoryDialog } from '@/components/delete-history-dialog';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   deleteSingleHistoryRecord,
   deleteHistoryRecords,
@@ -80,6 +81,8 @@ export function HistoryWorkspace() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loggedTradeIds, setLoggedTradeIds] = useState<string[]>([]);
   const [loggingTradeIds, setLoggingTradeIds] = useState<string[]>([]);
+  const [logError, setLogError] = useState('');
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
 
   // Single-record delete confirmation modal state
   const [deleteTarget, setDeleteTarget] =
@@ -154,13 +157,24 @@ export function HistoryWorkspace() {
     if (record.signalType === 'HOLD' || loggedTradeIds.includes(record.id) || loggingTradeIds.includes(record.id)) return;
     setLoggingTradeIds((prev) => [...prev, record.id]);
     try {
+      // Ensure this browser-held History record is persisted to Supabase before
+      // the journal endpoint looks it up by ID. Older/offline records may only
+      // exist in IndexedDB until this point.
+      const historyResponse = await fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ record }),
+      });
+      const historyResult = await historyResponse.json();
+      if (!historyResponse.ok) throw new Error(historyResult.error || 'Unable to sync this signal to the trade database.');
+
       const response = await fetch('/api/trace-journal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signalId: record.id }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to log trade.');
       if (result.record) await upsertCachedJournalRecord(result.record);
       setLoggedTradeIds((prev) => prev.includes(record.id) ? prev : [...prev, record.id]);
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Unable to log trade.');
+      setLogError(error instanceof Error ? error.message : 'Unable to log trade.');
     } finally {
       setLoggingTradeIds((prev) => prev.filter((id) => id !== record.id));
     }
@@ -303,26 +317,7 @@ export function HistoryWorkspace() {
                   <button
                     type="button"
                     disabled={selectedIds.length === 0 || isDeleting}
-                    onClick={async () => {
-                      if (!selectedIds.length || isDeleting) return;
-                      const count = selectedIds.length;
-                      if (!window.confirm(`Permanently delete ${count} selected signal ${count === 1 ? 'record' : 'records'}? This cannot be undone.`)) return;
-                      setIsDeleting(true);
-                      try {
-                        const updated = await deleteHistoryRecords(selectedIds);
-                        setRecords(updated);
-                        setExpandedIds((prev) => {
-                          const next = { ...prev };
-                          selectedIds.forEach((id) => delete next[id]);
-                          return next;
-                        });
-                        setInspectedRecord((prev) => prev && selectedIds.includes(prev.id) ? null : prev);
-                        setSelectedIds([]);
-                        setIsSelectionMode(false);
-                      } finally {
-                        setIsDeleting(false);
-                      }
-                    }}
+                    onClick={() => setBulkDeleteConfirmOpen(true)}
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -640,6 +635,49 @@ export function HistoryWorkspace() {
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={bulkDeleteConfirmOpen}
+        title="Delete selected signals?"
+        description={`Permanently delete ${selectedIds.length} selected signal ${selectedIds.length === 1 ? 'record' : 'records'}? This cannot be undone.`}
+        confirmLabel={isDeleting ? 'Deleting…' : 'Delete selected'}
+        cancelLabel="Keep records"
+        variant="danger"
+        isLoading={isDeleting}
+        onCancel={() => !isDeleting && setBulkDeleteConfirmOpen(false)}
+        onConfirm={async () => {
+          if (!selectedIds.length || isDeleting) return;
+          setIsDeleting(true);
+          try {
+            const idsToDelete = [...selectedIds];
+            const updated = await deleteHistoryRecords(idsToDelete);
+            setRecords(updated);
+            setExpandedIds((prev) => {
+              const next = { ...prev };
+              idsToDelete.forEach((id) => delete next[id]);
+              return next;
+            });
+            setInspectedRecord((prev) => prev && idsToDelete.includes(prev.id) ? null : prev);
+            setSelectedIds([]);
+            setIsSelectionMode(false);
+            setBulkDeleteConfirmOpen(false);
+          } catch (error) {
+            setBulkDeleteConfirmOpen(false);
+            setLogError(error instanceof Error ? error.message : 'Unable to delete selected signals.');
+          } finally {
+            setIsDeleting(false);
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(logError)}
+        title="Unable to complete action"
+        description={logError}
+        confirmLabel="Okay"
+        showCancel={false}
+        onConfirm={() => setLogError('')}
+        onCancel={() => setLogError('')}
+      />
 
       {/* Single-Record Delete Confirmation Dialog */}
       <DeleteHistoryDialog
