@@ -129,62 +129,12 @@ function isRetryableModelError(err: unknown): boolean {
  * plain-English human sentences with zero raw JSON braces.
  */
 function formatCleanErrorMessage(err: unknown): string {
-  let raw = err instanceof Error ? err.message : String(err || '');
-
-  for (let i = 0; i < 3; i++) {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(trimmed) as {
-          error?: { message?: string; code?: number; status?: string } | string;
-          message?: string;
-        };
-        if (typeof parsed.error === 'object' && parsed.error?.message) {
-          raw = parsed.error.message;
-          continue;
-        }
-        if (typeof parsed.error === 'string') {
-          raw = parsed.error;
-          continue;
-        }
-        if (typeof parsed.message === 'string') {
-          raw = parsed.message;
-          continue;
-        }
-      } catch {
-        break;
-      }
-    }
-    break;
-  }
-
-  const upper = raw.toUpperCase();
-  if (upper.includes('MODEL_TIMEOUT') || upper.includes('TIMEOUT')) {
-    return 'AI chart verification timed out due to heavy server load. Please tap Retry Chart Scan.';
-  }
-
-  if (
-    upper.includes('503') ||
-    upper.includes('UNAVAILABLE') ||
-    upper.includes('HIGH DEMAND') ||
-    upper.includes('OVERLOADED')
-  ) {
-    return 'The AI analysis service is temporarily unavailable. Tap Retry Chart Scan in a few seconds.';
-  }
-
-  if (
-    upper.includes('429') ||
-    upper.includes('RESOURCE_EXHAUSTED') ||
-    upper.includes('QUOTA')
-  ) {
-    return 'Request rate limit reached due to high traffic. Please wait a few seconds and tap Retry Chart Scan.';
-  }
-
-  if (raw.trim().startsWith('{')) {
-    return 'Temporary connection issue while analyzing the chart. Please tap Retry Chart Scan.';
-  }
-
-  return raw.trim() || 'Unable to complete chart analysis right now. Please retry.';
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  // Preserve the upstream provider's actual message and status. Only redact
+  // credential-shaped strings in case an upstream error echoes request headers.
+  return (raw.trim() || 'Provider returned an empty error message.')
+    .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/(sk-or-v1-|sk-)[A-Za-z0-9_-]{12,}/gi, '[REDACTED_API_KEY]');
 }
 
 function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
@@ -1438,14 +1388,17 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             }
 
             lastError = new Error(
-              'MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.'
+              `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`
             );
             if (attempt < MODEL_CANDIDATES.length - 1) {
               continue;
             }
           } catch (attemptErr: unknown) {
             if (isAborted()) break;
-            lastError = attemptErr;
+            const detail = formatCleanErrorMessage(attemptErr);
+            lastError = new Error(
+              `[${candidate.provider.toUpperCase()} · ${candidate.model}] ${detail}`
+            );
 
             if (
               isRetryableModelError(attemptErr) &&
