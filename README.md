@@ -251,8 +251,10 @@ Create a local `.env.local` file for development. In Render, add the same variab
 
 | Variable | Required? | Description |
 |---|---|---|
-| `OPENAI_API_KEY` | Optional if Gemini is configured | Server-side key for the primary OpenAI Responses API model (`gpt-6.1-sol`). |
-| `GEMINI_API_KEY` | Required for Gemini use/fallback | Server-side Google Gemini API key. |
+| `OPENROUTER_API_KEY` | Recommended for default chart analysis | Server-side OpenRouter key for free Gemma 4 26B A4B. |
+| `GEMINI_API_KEY` | Optional fallback | Server-side Google Gemini API key. |
+| `OPENAI_API_KEY` | Optional, paid fallback only | Server-side key for GPT; it is only called when `ENABLE_PAID_OPENAI_FALLBACK=true`. |
+| `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Recommended for server persistence | Server-only Supabase service-role key. Never expose it to the browser. |
 | `SUPABASE_ANON_KEY` | Optional fallback | Supabase anon/public key if the server-side store is configured to use the anon fallback. |
@@ -261,8 +263,10 @@ Create a local `.env.local` file for development. In Render, add the same variab
 Example:
 
 ```dotenv
-OPENAI_API_KEY=your_openai_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
 GEMINI_API_KEY=your_gemini_api_key
+ENABLE_PAID_OPENAI_FALLBACK=false
+# Only add OPENAI_API_KEY if you intentionally enable paid GPT fallback.
 
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
