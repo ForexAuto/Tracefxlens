@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   isLoading?: boolean;
+  showCancel?: boolean;
 }
 
 export function ConfirmDialog({
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   isLoading = false,
+  showCancel = true,
 }: ConfirmDialogProps) {
   useEffect(() => {
     if (!open) return;
@@ -119,14 +121,14 @@ export function ConfirmDialog({
         </div>
 
         <div className="mt-6 flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5">
-          <button
+          {showCancel && <button
             type="button"
             onClick={onCancel}
             disabled={isLoading}
             className="w-full sm:w-auto min-h-[42px] rounded-xl border border-slate-700/80 bg-[#0D1320] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800/70 whitespace-nowrap disabled:opacity-50"
           >
             {cancelLabel}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={onConfirm}
