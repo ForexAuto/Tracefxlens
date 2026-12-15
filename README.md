@@ -130,14 +130,15 @@ The current provider routing is:
 
 | Route label | Provider/model | Purpose |
 |---|---|---|
-| **PR** | OpenAI Responses API — `gpt-6.1-sol` | Primary trading analysis and other primary analysis requests when `OPENAI_API_KEY` is configured |
-| **FB** | Google Gemini — `gemini-3.1-flash-lite` | Fallback when the OpenAI request fails and Gemini is configured, or the available provider when only Gemini is configured |
+| **GM** | OpenRouter — `google/gemma-4-26b-a4b-it:free` | Default free multimodal chart-analysis provider |
+| **FB** | Google Gemini — `gemini-3.1-flash-lite` | Free-provider fallback when Gemini is configured |
+| **PR** | OpenAI Responses API — `gpt-6.1-sol` | Paid fallback only when `ENABLE_PAID_OPENAI_FALLBACK=true` and `OPENAI_API_KEY` is configured |
 
-The UI uses the short PR/FB route labels for attribution. The route label should reflect the provider that actually produced the response.
+The Analyze route tries Gemma first, then Gemini when configured. Paid GPT is deliberately excluded from automatic routing unless the explicit opt-in environment flag is enabled, preventing accidental OpenAI credit consumption. The UI records the provider that actually produced the signal: GM for Gemma, FB for Gemini, and PR for GPT.
 
-The OpenAI integration uses the Responses API and medium reasoning effort by default. When Gemini is configured as a fallback, the OpenAI request has a bounded timeout before fallback is attempted. Gemini calls use the Google GenAI SDK.
+Gemma is called through OpenRouter's OpenAI-compatible Chat Completions streaming endpoint. The adapter forwards the original chart images as image inputs, alongside the existing analysis instructions. The same stream parser, signal schema, execution-strategy validation, CRT checks, history persistence, and journal workflow are retained.
 
-If only `GEMINI_API_KEY` is configured, Gemini can provide the analysis response. If neither provider key is configured, AI-backed endpoints cannot generate results.
+The free model endpoint has provider-side rate limits and availability constraints. OpenRouter currently documents a 20 requests/minute and 50 requests/day cap for free model variants on an unfunded account. Free access is not an uptime guarantee; Gemini can be used as a fallback when configured.
 
 ## Market data and trading sessions
 
