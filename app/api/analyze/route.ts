@@ -101,6 +101,8 @@ function isRetryableModelError(err: unknown): boolean {
   }
   return (
     upper.includes('MODEL_TIMEOUT') ||
+    upper.includes('TRUNCATED') ||
+    upper.includes('404') ||
     upper.includes('ABORT') ||
     upper.includes('TIMEOUT') ||
     upper.includes('UPSTREAM') ||
