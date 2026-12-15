@@ -342,10 +342,11 @@ export async function upsertServerHistoryRecords(
             rec.signalType === 'HOLD' ? 'Stand Aside' : 'Market Execution';
           return row;
         });
-        await supabase.from(SUPABASE_TABLE).upsert(legacyRows, {
+        const { error: legacyUpsertError } = await supabase.from(SUPABASE_TABLE).upsert(legacyRows, {
           onConflict: 'id',
           ignoreDuplicates: true,
         });
+        if (legacyUpsertError) throw legacyUpsertError;
       }
 
       // If any incoming synced item already had a locked outcome from client, apply conditional lock where outcome IS NULL
