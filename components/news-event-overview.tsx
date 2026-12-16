@@ -239,7 +239,7 @@ export function NewsEventOverview({
 
       {/* 2. Release Figures & Surprise Verdict (Actual · Forecast · Previous) */}
       {event.impact !== 'Holiday' && (
-        <div className="p-5 sm:p-6">
+        <div className={fullBleed ? 'py-5' : 'p-5 sm:p-6'}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-200">
               Release Numbers &amp; Surprise Meter
@@ -498,7 +498,7 @@ export function NewsEventOverview({
 
 
       {/* 6. Directly Affected TraceFX Pairs -> 1-Click Analyze Handoff */}
-      <div className="p-5 sm:p-6">
+      <div className={fullBleed ? 'py-5' : 'p-5 sm:p-6'}>
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-slate-200">
             Directly Affected Pairs
