@@ -39,7 +39,7 @@ export function ModelManagementWorkspace() {
   return (
     <div className="min-h-screen bg-[#090D16] text-slate-100">
       <AppHeaderWithSidebar activeRoute="model-management" />
-      <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:px-8">
+      <main className="w-full px-4 py-7 sm:px-6 lg:px-8">
         <div className="mb-8">
           <div className="flex items-center gap-2 text-sky-400">
             <Cpu className="h-4 w-4" />
@@ -49,7 +49,7 @@ export function ModelManagementWorkspace() {
           
         </div>
 
-        <section className="max-w-3xl">
+        <section className="w-full">
           <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-white">Analysis model</h2>
