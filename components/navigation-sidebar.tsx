@@ -141,7 +141,7 @@ export function AppHeaderWithSidebar({
     <>
       {/* Sticky Top Header (< 15% Mobile Viewport Cap) */}
       <header className="sticky top-0 z-30 h-14 border-b border-slate-800/80 bg-[#090D16]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+        <div className="flex h-full w-full items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
           {/* Left Zone: Sidebar Trigger + Brand Wordmark */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
@@ -226,7 +226,7 @@ export function AppHeaderWithSidebar({
       {/* Non-Sticky Mobile Install Strip (0% sticky height impact; auto-hidden when installed or dismissed) */}
       {!isInstalled && !bannerDismissed && (
         <div className="md:hidden border-b border-slate-800/80 bg-[#0E1422] px-4 py-2">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+          <div className="flex w-full items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
             <span className="truncate text-xs text-slate-300">
               Install TraceFX on your phone home screen
             </span>
