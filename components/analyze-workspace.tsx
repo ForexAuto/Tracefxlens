@@ -1186,7 +1186,7 @@ export function AnalyzeWorkspace() {
       {/* Main Responsive Analyze Canvas */}
       <main
         id="top"
-        className="mx-auto w-full max-w-6xl px-4 pt-4 pb-0 sm:px-6 sm:pt-8 sm:pb-0 lg:px-8"
+        className="w-full px-4 pt-4 pb-0 sm:px-6 sm:pt-8 sm:pb-0 lg:px-8"
       >
         <TradingSessionHeader selectedPair={selectedPair} />
 
