@@ -1090,7 +1090,7 @@ export function HighImpactNewsWorkspace() {
             className="fixed inset-0 bg-black/75 backdrop-blur-xs"
             aria-hidden="true"
           />
-          <div className="relative z-10 h-full w-full overflow-y-auto bg-[#090D16] px-4 py-4 sm:px-6 sm:py-6">
+          <div className="relative z-10 h-full w-full overflow-y-auto bg-[#090D16] px-0 py-0">
             <NewsEventOverview
               event={selectedEvent}
               timezone={timezone}
