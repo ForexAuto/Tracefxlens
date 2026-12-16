@@ -262,8 +262,9 @@ export interface GeminiFallbackOptions {
   tools?: unknown[];
 }
 
-export async function createGeminiFallbackResponse(
-  options: GeminiFallbackOptions
+export async function createGoogleModelResponse(
+  options: GeminiFallbackOptions,
+  model: string = GEMINI_FALLBACK_MODEL
 ): Promise<{
   provider: 'gemini';
   model: string;
@@ -275,7 +276,7 @@ export async function createGeminiFallbackResponse(
   const functionDeclarations = convertOpenAIToolsToGemini(options.tools);
 
   const response = await ai.models.generateContent({
-    model: GEMINI_FALLBACK_MODEL,
+    model,
     contents,
     config: {
       ...(options.instructions ? { systemInstruction: options.instructions } : {}),
@@ -321,7 +322,7 @@ export async function createGeminiFallbackResponse(
 
   return {
     provider: 'gemini',
-    model: GEMINI_FALLBACK_MODEL,
+    model,
     output_text: outputText,
     output,
   };
@@ -384,4 +385,8 @@ export async function createGeminiFallbackStream(
       }
     }
   })();
+}
+
+export async function createGeminiFallbackResponse(options: GeminiFallbackOptions) {
+  return createGoogleModelResponse(options, GEMINI_FALLBACK_MODEL);
 }
