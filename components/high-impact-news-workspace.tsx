@@ -440,7 +440,7 @@ export function HighImpactNewsWorkspace() {
         const res = await fetch('/api/news/brief', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: ev, forceRefresh }),
+          body: JSON.stringify({ event: ev, forceRefresh, selectedModel: (window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM') }),
           signal: controller.signal,
         });
         if (!res.ok) return;
