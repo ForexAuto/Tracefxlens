@@ -45,7 +45,7 @@ export interface EventAiMacroBrief {
   bullishPrintPlaybook: string;
   bearishPrintPlaybook: string;
   crtExecutionTip: string;
-  generatedBy: 'gemini' | 'deterministic';
+  generatedBy: 'gemma' | 'gemini' | 'openai' | 'deterministic';
   generatedAtIso: string;
 }
 
