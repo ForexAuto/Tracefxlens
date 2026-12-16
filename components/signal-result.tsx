@@ -558,15 +558,6 @@ export function SignalResult({
           <h3 className="text-xs font-semibold text-slate-300">{isTopDownCrt ? `${macroTfLabel} Macro Draw on Liquidity Targets` : 'Take-Profit Exit Targets'}</h3>
           <span className="text-xs text-slate-500">Tap level to copy</span>
         </div>
-        {signal.preferredTakeProfit && (
-        <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300">AI Recommended Main Target</span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">TP {signal.preferredTakeProfit}</span>
-          </div>
-          <p className="mt-1 text-sm leading-relaxed text-slate-200">{signal.preferredTakeProfitReason || 'Selected by the model as the preferred target for this setup.'}</p>
-        </div>
-      )}
         <div className="divide-y divide-slate-800/70">
           {[
             { key: 'tp1', code: 'TP 1', role: isTopDownCrt ? `${macroTfLabel} CRT 50% Equilibrium / Internal Target` : 'Conservative Partial Exit', price: signal.takeProfit1, number: 1 },
