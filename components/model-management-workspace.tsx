@@ -10,8 +10,8 @@ const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
 const models: Array<{ code: ModelCode; name: string; provider: string; detail: string }> = [
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Google AI Studio', detail: 'Direct Google Gemini API connection' },
-  { code: 'FB', name: 'Gemini Flash', provider: 'Google AI Studio', detail: 'Alternative Google model route' },
-  { code: 'PR', name: 'GPT', provider: 'OpenAI', detail: 'OpenAI analysis route' },
+  { code: 'FB', name: 'Gemini 3.1 Flash Lite', provider: 'Google AI Studio', detail: 'Direct Gemini API route' },
+  { code: 'PR', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
 ];
 
 export function ModelManagementWorkspace() {
@@ -26,8 +26,6 @@ export function ModelManagementWorkspace() {
   }, []);
 
   const chooseModel = (code: ModelCode) => {
-    // GM is the only enabled Analyze route in the current production configuration.
-    if (code !== 'GM') return;
     setSelected(code);
     try {
       window.localStorage.setItem(MODEL_KEY, code);
@@ -48,14 +46,14 @@ export function ModelManagementWorkspace() {
             <span className="text-xs font-semibold uppercase tracking-[0.2em]">Configuration</span>
           </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Model Management</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">Choose the AI model used for chart analysis and monitor provider readiness. Your preference is kept on this device.</p>
+          
         </div>
 
         <section className="max-w-3xl">
           <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-white">Analysis model</h2>
-              <p className="mt-1 text-xs text-slate-500">One model per analysis. No silent provider fallback.</p>
+
             </div>
             {saved && <span className="inline-flex items-center gap-1 text-xs text-emerald-400"><Check className="h-3.5 w-3.5" /> Preference saved</span>}
           </div>
@@ -63,7 +61,7 @@ export function ModelManagementWorkspace() {
           <div className="divide-y divide-slate-800/70">
             {models.map((model) => {
               const active = selected === model.code;
-              const enabled = model.code === 'GM';
+              const enabled = true;
               return (
                 <button
                   key={model.code}
@@ -78,7 +76,7 @@ export function ModelManagementWorkspace() {
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-slate-100">{model.name}</span>
                       <span className="mt-1 block text-xs text-slate-500">{model.provider} · {model.detail}</span>
-                      {!enabled && <span className="mt-1 block text-[11px] text-amber-400">Not enabled for Analyze yet</span>}
+
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
@@ -95,11 +93,11 @@ export function ModelManagementWorkspace() {
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-400" />
-                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma is the active Analyze integration. Provider quota remains subject to Google's limits.</p></div>
+                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma and Gemini Flash use GEMINI_API_KEY. Google quota and model availability apply.</p></div>
               </div>
               <div className="flex items-start gap-3">
                 <Gauge className="mt-0.5 h-4 w-4 text-slate-400" />
-                <div><p className="text-sm font-medium text-slate-200">Usage accounting</p><p className="mt-1 text-xs text-slate-500">Token and cost reporting is not yet connected. We will distinguish provider-reported usage from estimates.</p></div>
+                <div><p className="text-sm font-medium text-slate-200">OpenAI</p><p className="mt-1 text-xs text-slate-500">GPT uses OPENAI_API_KEY. Requests go directly to OpenAI; no Google fallback is used.</p></div>
               </div>
             </div>
           </div>
