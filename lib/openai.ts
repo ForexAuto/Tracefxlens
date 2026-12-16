@@ -136,20 +136,11 @@ function createLinkedSignal(
 }
 
 export async function createOpenAIResponse(options: OpenAIRequestOptions): Promise<any> {
-  const canFallbackToGemini = hasGeminiApiKey();
-
   if (!hasOpenAIApiKey()) {
-    if (canFallbackToGemini) {
-      return createGeminiFallbackResponse(options);
-    }
-    throw new Error('Neither OPENAI_API_KEY nor GEMINI_API_KEY is configured on the server.');
+    throw new Error('OPENAI_API_KEY is not configured on the server.');
   }
 
-  const timeoutMs = canFallbackToGemini
-    ? (options.gptTimeoutMs ?? DEFAULT_GPT_FALLBACK_TIMEOUT_MS)
-    : options.gptTimeoutMs;
-  const linked = createLinkedSignal(options.signal, timeoutMs);
-
+  const linked = createLinkedSignal(options.signal, options.gptTimeoutMs);
   try {
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
@@ -161,19 +152,9 @@ export async function createOpenAIResponse(options: OpenAIRequestOptions): Promi
     if (!response.ok) throw await upstreamError(response);
     const json = await response.json();
     const hasOutputText = Boolean(extractOpenAIOutputText(json).trim());
-    const hasToolCalls =
-      Array.isArray(json?.output) &&
-      json.output.some((item: any) => item?.type === 'function_call');
-    if (!hasOutputText && !hasToolCalls) {
-      throw new Error('OpenAI returned an empty response.');
-    }
+    const hasToolCalls = Array.isArray(json?.output) && json.output.some((item: any) => item?.type === 'function_call');
+    if (!hasOutputText && !hasToolCalls) throw new Error('OpenAI returned an empty response.');
     return { ...json, provider: 'openai', model: OPENAI_TRADING_MODEL };
-  } catch (err) {
-    if (options.signal?.aborted || !canFallbackToGemini) {
-      throw err;
-    }
-    console.warn('[AI Fallback] OpenAI request failed, falling back to gemini-3.1-flash-lite:', err instanceof Error ? err.message : err);
-    return createGeminiFallbackResponse(options);
   } finally {
     linked.cleanup();
   }
