@@ -109,9 +109,11 @@ export async function POST(req: NextRequest) {
 
     const records = await upsertServerHistoryRecords(sanitized);
     return NextResponse.json({ records });
-  } catch {
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error || 'Unknown database error');
+    console.error('[Signal History] Sync failed:', detail);
     return NextResponse.json(
-      { error: 'Unable to save signal history record.' },
+      { error: `Unable to save signal history record: ${detail.slice(0, 500)}` },
       { status: 500 }
     );
   }
