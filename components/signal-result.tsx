@@ -413,10 +413,10 @@ export function SignalResult({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#0B1120] shadow-[0_18px_55px_rgba(0,0,0,0.28)]"
+      className="overflow-hidden border-0 bg-transparent shadow-none"
     >
       {/* Signal Hero Header — shared visual language with TradingView setup card */}
-      <div className="relative overflow-hidden border-b border-slate-800/80 bg-[radial-gradient(ellipse_at_top_left,rgba(16,185,129,0.10),transparent_52%),linear-gradient(135deg,#111a2a_0%,#0b1020_58%,#101827_100%)] p-4 sm:p-6">
+      <div className="relative overflow-hidden border-b border-slate-800/70 bg-transparent px-0 pb-5 pt-2 sm:pb-6">
         <div className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-emerald-400/[0.06] blur-3xl" />
         <div className="relative">
           <div className="flex items-start justify-between gap-4">
