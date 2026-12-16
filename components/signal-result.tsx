@@ -426,7 +426,13 @@ export function SignalResult({
                 {signal.detectedTimeframe} <span className="px-1 text-slate-700">/</span> {signal.executionCategory}
               </p>
             </div>
-            <p className="shrink-0 pt-0.5 text-right text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 sm:text-xs">Confidence</p>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 sm:text-xs">Confidence</p>
+              <p title="AI-estimated setup quality based on technical confluence; not a win-probability forecast" className={`mt-1 font-[family-name:var(--font-mono)] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl ${typeof signal.signalConfidence !== 'number' ? 'text-slate-500' : signal.signalConfidence >= 80 ? 'text-emerald-400' : signal.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>
+                {typeof signal.signalConfidence === 'number' ? `${signal.signalConfidence}%` : '—'}
+              </p>
+              <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-slate-600">R:R {signal.riskRewardRatio}</p>
+            </div>
           </div>
 
           <div className="mt-3 flex items-end justify-between gap-3">
@@ -436,19 +442,13 @@ export function SignalResult({
                   <DirectionIcon className={`h-7 w-7 sm:h-9 sm:w-9 ${meta.textClass}`} strokeWidth={2.4} />
                   <h2 className={`font-[family-name:var(--font-display)] font-extrabold leading-none tracking-tight ${meta.isPending ? 'text-3xl sm:text-4xl' : 'text-4xl sm:text-5xl'} ${meta.textClass}`}>{meta.headline}</h2>
                 </div>
-                <span className={`inline-flex items-center rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] sm:text-xs ${signal.signalType === 'BUY' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : signal.signalType === 'SELL' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}`}>
-                  {signal.signalType === 'BUY' ? 'Bullish' : signal.signalType === 'SELL' ? 'Bearish' : 'Neutral'}
-                </span>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-slate-400">{executionSubtitle}</p>
               {signal.entryTriggerNote && <p className="mt-1 text-xs leading-relaxed text-slate-500">{signal.entryTriggerNote}</p>}
             </div>
             <div className="shrink-0 self-center text-right">
-              {signal.modelRoute && <span title={signal.modelRoute === 'PR' ? 'Primary model route (GPT)' : signal.modelRoute === 'GM' ? 'Gemma 4 via OpenRouter (free)' : 'Fallback model route (Gemini)'} className={`mb-1.5 ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-bold tracking-tight ${signal.modelRoute === 'PR' ? 'border-sky-400/45 bg-sky-400/10 text-sky-300' : signal.modelRoute === 'GM' ? 'border-violet-400/45 bg-violet-400/10 text-violet-300' : 'border-amber-400/45 bg-amber-400/10 text-amber-300'}`}>{signal.modelRoute}</span>}
-              <p title="AI-estimated setup quality based on technical confluence; not a win-probability forecast" className={`font-[family-name:var(--font-mono)] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl ${typeof signal.signalConfidence !== 'number' ? 'text-slate-500' : signal.signalConfidence >= 80 ? 'text-emerald-400' : signal.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>
-                {typeof signal.signalConfidence === 'number' ? `${signal.signalConfidence}%` : '—'}
-              </p>
-              <p className="mt-2 text-[9px] uppercase tracking-[0.16em] text-slate-600">R:R {signal.riskRewardRatio}</p>
+              {signal.modelRoute && <span title={signal.modelRoute === 'PR' ? 'Primary model route (GPT)' : signal.modelRoute === 'GM' ? 'Gemma 4 via Google AI Studio' : 'Fallback model route (Gemini)'} className={`mb-1.5 ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-bold tracking-tight ${signal.modelRoute === 'PR' ? 'border-sky-400/45 bg-sky-400/10 text-sky-300' : signal.modelRoute === 'GM' ? 'border-violet-400/45 bg-violet-400/10 text-violet-300' : 'border-amber-400/45 bg-amber-400/10 text-amber-300'}`}>{signal.modelRoute}</span>}
+
             </div>
           </div>
 
