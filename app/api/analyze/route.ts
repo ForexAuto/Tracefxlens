@@ -84,8 +84,8 @@ function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate
 function isRetryableModelError(err: unknown): boolean {
   const raw = err instanceof Error ? `${err.name} ${err.message}` : String(err);
   const upper = raw.toUpperCase();
-  // A malformed/truncated OpenAI SSE event is a provider-stream failure, not a
-  // completed analysis. Retry through the explicitly tracked Gemini candidate.
+  // Treat malformed or interrupted provider streams as retryable only if an
+  // additional candidate is deliberately configured. Current routing selects one.
   if (err instanceof SyntaxError && /JSON|POSITION|UNTERMINATED|UNEXPECTED TOKEN/i.test(raw)) {
     return true;
   }
