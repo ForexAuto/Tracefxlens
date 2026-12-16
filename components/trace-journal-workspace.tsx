@@ -121,7 +121,7 @@ export function TraceJournalWorkspace() {
 
   return <div className="min-h-screen flex flex-col">
     <AppHeaderWithSidebar activeRoute="trace-journal" />
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+    <main className="w-full flex-1 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
       <div className="mb-6 flex items-end justify-between gap-3"><div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">Trace Journal</h1></div><div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-[#111726] text-sky-400 sm:flex"><BookOpen className="h-5 w-5" /></div></div>
 
       {!loading && !error && records.length > 0 && <section aria-label="Signal win rate summary" className="mb-6 border-b border-slate-800/70 bg-transparent pb-5">
