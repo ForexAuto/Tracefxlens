@@ -262,7 +262,7 @@ export function HistoryWorkspace() {
         }
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-14 sm:px-6 sm:pt-8 lg:px-8">
+      <main className="w-full flex-1 px-4 pt-4 pb-14 sm:px-6 sm:pt-8 lg:px-8">
         {/* Editorial Page Header */}
         <div className="mb-5 sm:mb-7 flex flex-col gap-1">
           <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
