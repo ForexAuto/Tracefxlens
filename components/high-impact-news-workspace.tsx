@@ -166,6 +166,7 @@ export function HighImpactNewsWorkspace() {
   // Cached AI Macro Playbooks keyed by `${eventId}|${actual}`
   const [briefMap, setBriefMap] = useState<Record<string, EventAiMacroBrief>>({});
   const [loadingBriefKey, setLoadingBriefKey] = useState<string | null>(null);
+  const [briefError, setBriefError] = useState<string | null>(null);
   const briefAbortRef = useRef<AbortController | null>(null);
   const eventsRef = useRef<MacroCalendarEvent[]>([]);
   const briefMapRef = useRef<Record<string, EventAiMacroBrief>>({});
@@ -426,7 +427,8 @@ export function HighImpactNewsWorkspace() {
 
   const fetchAiBriefForEvent = useCallback(
     async (ev: MacroCalendarEvent, forceRefresh = false) => {
-      const cacheKey = `${ev.eventId}|${ev.actual || 'pending'}`;
+      const selectedModel = window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM';
+      const cacheKey = `${ev.eventId}|${ev.actual || 'pending'}|${selectedModel}`;
       if (!forceRefresh && briefMapRef.current[cacheKey]) return;
 
       if (briefAbortRef.current) {
@@ -435,16 +437,17 @@ export function HighImpactNewsWorkspace() {
       const controller = new AbortController();
       briefAbortRef.current = controller;
       setLoadingBriefKey(cacheKey);
+      setBriefError(null);
 
       try {
         const res = await fetch('/api/news/brief', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: ev, forceRefresh, selectedModel: (window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM') }),
+          body: JSON.stringify({ event: ev, forceRefresh, selectedModel }),
           signal: controller.signal,
         });
-        if (!res.ok) return;
-        const json = (await res.json()) as { brief?: EventAiMacroBrief };
+        const json = (await res.json()) as { brief?: EventAiMacroBrief; error?: string };
+        if (!res.ok) throw new Error(json.error || `Unable to generate News Brief (HTTP ${res.status}).`);
         if (json?.brief && !controller.signal.aborted) {
           briefMapRef.current[cacheKey] = json.brief;
           setBriefMap((prev) => ({
@@ -452,8 +455,10 @@ export function HighImpactNewsWorkspace() {
             [cacheKey]: json.brief!,
           }));
         }
-      } catch {
-        // Ignore aborted or transient fetch errors
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setBriefError(error instanceof Error ? error.message : 'Unable to generate News Brief.');
+        }
       } finally {
         if (!controller.signal.aborted) {
           setLoadingBriefKey((prev) => (prev === cacheKey ? null : prev));
@@ -463,32 +468,17 @@ export function HighImpactNewsWorkspace() {
     []
   );
 
-  // Trigger AI Macro Playbook asynchronously when selected event changes
-  const selectedEventIdVal = selectedEvent?.eventId || '';
-  const selectedEventActualVal = selectedEvent?.actual || '';
-  const loadedCount = events.length;
-  useEffect(() => {
-    if (!selectedEventIdVal || loadedCount === 0) return;
-    const timer = window.setTimeout(() => {
-      const match = eventsRef.current.find(
-        (e) => e.eventId === selectedEventIdVal
-      );
-      if (match) {
-        void fetchAiBriefForEvent(match, false);
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEventIdVal, selectedEventActualVal, loadedCount]);
-
   useEffect(() => {
     return () => {
       briefAbortRef.current?.abort();
     };
   }, []);
 
+  const activeBriefModel = typeof window !== 'undefined'
+    ? window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM'
+    : 'GM';
   const activeBriefKey = selectedEvent
-    ? `${selectedEvent.eventId}|${selectedEvent.actual || 'pending'}`
+    ? `${selectedEvent.eventId}|${selectedEvent.actual || 'pending'}|${activeBriefModel}`
     : '';
   const activeAiBrief = activeBriefKey ? briefMap[activeBriefKey] || null : null;
   const isBriefLoading =
@@ -1099,7 +1089,7 @@ export function HighImpactNewsWorkspace() {
             className="fixed inset-0 bg-black/75 backdrop-blur-xs"
             aria-hidden="true"
           />
-          <div className="relative z-10 h-full w-full max-w-lg overflow-y-auto bg-[#090D16] p-4 sm:p-6 shadow-2xl">
+          <div className="relative z-10 h-full w-full overflow-y-auto bg-[#090D16] px-4 py-4 sm:px-6 sm:py-6">
             <NewsEventOverview
               event={selectedEvent}
               timezone={timezone}
