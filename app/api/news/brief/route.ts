@@ -1,4 +1,5 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { createOpenAIResponse, extractOpenAIOutputText, hasOpenAIApiKey } from '@/lib/openai';
+import { createGoogleModelResponse, GOOGLE_GEMMA_MODEL, GEMINI_FALLBACK_MODEL, hasGeminiApiKey } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import type { EventAiMacroBrief, MacroCalendarEvent } from '@/lib/macro-news';
 
@@ -69,11 +70,13 @@ function extractFirstJson(raw: string): Record<string, unknown> | null {
 export async function POST(req: NextRequest) {
   let event: MacroCalendarEvent | null = null;
   let forceRefresh = false;
+  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
 
   try {
     const body = await req.json();
     event = (body?.event as MacroCalendarEvent) || null;
     forceRefresh = Boolean(body?.forceRefresh);
+    selectedModel = body?.selectedModel === 'FB' || body?.selectedModel === 'PR' ? body.selectedModel : 'GM';
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }
@@ -82,24 +85,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing event payload.' }, { status: 400 });
   }
 
-  const cacheKey = `${event.eventId}|${event.actual || 'pending'}`;
+  const cacheKey = `${event.eventId}|${event.actual || 'pending'}|${selectedModel}`;
   if (!forceRefresh && briefCache.has(cacheKey)) {
     return NextResponse.json({ brief: briefCache.get(cacheKey)! });
   }
 
-  if (!process.env.GEMINI_API_KEY) {
-    const fallback = buildDeterministicBrief(event);
-    return NextResponse.json({ brief: fallback });
+  const providerReady = selectedModel === 'PR' ? hasOpenAIApiKey() : hasGeminiApiKey();
+  if (!providerReady) {
+    const keyName = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    return NextResponse.json({ error: keyName + ' is not configured for the selected model.' }, { status: 503 });
   }
-
-  const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 
   const pairsDesc = event.affectedPairs
     .map(
@@ -128,82 +123,44 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
     `Affected TraceFX Pairs: ${pairsDesc}`,
   ].join('\n');
 
-  const candidates: Array<{
-    model: string;
-    timeoutMs: number;
-    thinkingLevel?: ThinkingLevel;
-  }> = [
-    {
-      model: 'gemini-3.1-flash-lite',
-      timeoutMs: 8000,
-      thinkingLevel: ThinkingLevel.LOW,
-    },
-    {
-      model: 'gemini-3.1-flash-lite',
-      timeoutMs: 8500,
-    },
-  ];
+  try {
+    const response = selectedModel === 'PR'
+      ? await createOpenAIResponse({
+          instructions: systemInstruction,
+          input: prompt,
+          responseFormat: 'json_object',
+          reasoningEffort: 'low',
+          maxOutputTokens: 1400,
+          signal: req.signal,
+        })
+      : await createGoogleModelResponse({
+          instructions: systemInstruction,
+          input: prompt,
+          responseFormat: 'json_object',
+          signal: req.signal,
+        }, selectedModel === 'GM' ? GOOGLE_GEMMA_MODEL : GEMINI_FALLBACK_MODEL);
 
-  for (const cand of candidates) {
-    if (req.signal.aborted) break;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), cand.timeoutMs);
-    const onAbort = () => controller.abort();
-    req.signal.addEventListener('abort', onAbort, { once: true });
-
-    try {
-      const response = await ai.models.generateContent({
-        model: cand.model,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          abortSignal: controller.signal,
-          ...(cand.thinkingLevel
-            ? { thinkingConfig: { thinkingLevel: cand.thinkingLevel } }
-            : {}),
-        },
-      });
-      const rawText = response.text || '';
-
-      const parsed = extractFirstJson(rawText);
-      if (parsed && parsed.headlineVerdict) {
-        const fallback = buildDeterministicBrief(event);
-        const brief: EventAiMacroBrief = {
-          eventId: event.eventId,
-          headlineVerdict: String(parsed.headlineVerdict || fallback.headlineVerdict).trim(),
-          preReleaseKillzoneNote: String(
-            parsed.preReleaseKillzoneNote || fallback.preReleaseKillzoneNote
-          ).trim(),
-          bullishPrintPlaybook: String(
-            parsed.bullishPrintPlaybook || fallback.bullishPrintPlaybook
-          ).trim(),
-          bearishPrintPlaybook: String(
-            parsed.bearishPrintPlaybook || fallback.bearishPrintPlaybook
-          ).trim(),
-          crtExecutionTip: String(
-            parsed.crtExecutionTip || fallback.crtExecutionTip
-          ).trim(),
-          generatedBy: 'gemini',
-          generatedAtIso: new Date().toISOString(),
-        };
-
-        if (briefCache.size > 250) {
-          const firstKey = briefCache.keys().next().value;
-          if (firstKey) briefCache.delete(firstKey);
-        }
-        briefCache.set(cacheKey, brief);
-        return NextResponse.json({ brief });
-      }
-    } catch {
-      // Try backup model or deterministic institutional fallback
-    } finally {
-      clearTimeout(timer);
-      req.signal.removeEventListener('abort', onAbort);
+    const parsed = extractFirstJson(extractOpenAIOutputText(response));
+    if (!parsed || !parsed.headlineVerdict) {
+      return NextResponse.json({ error: 'The selected AI model returned an incomplete event brief. Please retry.' }, { status: 502 });
     }
+    const brief: EventAiMacroBrief = {
+      eventId: event.eventId,
+      headlineVerdict: String(parsed.headlineVerdict).trim(),
+      preReleaseKillzoneNote: String(parsed.preReleaseKillzoneNote || '').trim(),
+      bullishPrintPlaybook: String(parsed.bullishPrintPlaybook || '').trim(),
+      bearishPrintPlaybook: String(parsed.bearishPrintPlaybook || '').trim(),
+      crtExecutionTip: String(parsed.crtExecutionTip || '').trim(),
+      generatedBy: selectedModel === 'PR' ? 'openai' : selectedModel === 'FB' ? 'gemini' : 'gemma',
+      generatedAtIso: new Date().toISOString(),
+    };
+    if (briefCache.size > 250) {
+      const firstKey = briefCache.keys().next().value;
+      if (firstKey) briefCache.delete(firstKey);
+    }
+    briefCache.set(cacheKey, brief);
+    return NextResponse.json({ brief });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'The selected AI provider failed.' }, { status: 502 });
   }
-
-  const fallbackBrief = buildDeterministicBrief(event);
-  return NextResponse.json({ brief: fallbackBrief });
 }
