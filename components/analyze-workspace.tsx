@@ -1190,7 +1190,7 @@ export function AnalyzeWorkspace() {
           {/* Left Column: Chart Lens Controls & Upload */}
           <section
             aria-label="Chart Input Controls"
-            className="lg:col-span-5 rounded-2xl border border-slate-800/90 bg-[#111726] p-4 sm:p-6 space-y-4 sm:space-y-5"
+            className="lg:col-span-5 p-0 space-y-5 sm:space-y-6"
           >
             {/* Analysis Workflow Mode Toggle: Single Chart vs Top-Down CRT */}
             <div>
