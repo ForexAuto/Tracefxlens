@@ -188,7 +188,12 @@ export async function POST(req: NextRequest) {
       throw insertError;
     }
     return NextResponse.json({ record: mapRow(inserted as Record<string, any>) }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: 'Unable to log this trade. Please try again.' }, { status: 500 });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error || 'Unknown database error');
+    console.error('[Trace Journal] Log Trade failed:', detail);
+    return NextResponse.json(
+      { error: `Unable to log this trade: ${detail.slice(0, 500)}` },
+      { status: 500 }
+    );
   }
 }
