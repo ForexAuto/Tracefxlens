@@ -217,10 +217,19 @@ export function AnalyzeWorkspace() {
           )
         );
 
+        let selectedAnalysisModel: 'GM' | 'FB' | 'PR' = 'GM';
+        try {
+          const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
+          if (storedModel === 'FB' || storedModel === 'PR') selectedAnalysisModel = storedModel;
+        } catch {
+          // Keep the default GM route if device storage is unavailable.
+        }
+
         const response = await fetch('/api/analyze', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            selectedModel: selectedAnalysisModel,
             analysisMode: mode,
             topDownPairId: isCrtMode ? crtPair.id : undefined,
             macroTimeframe: isCrtMode ? crtMacroTf : undefined,
