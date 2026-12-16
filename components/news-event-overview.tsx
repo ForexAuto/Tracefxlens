@@ -122,6 +122,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
+          selectedModel: (window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM'),
         }),
       });
       const responseText = await response.text();
