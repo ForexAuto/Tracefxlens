@@ -446,7 +446,7 @@ export function SignalResult({
               <p className="mt-2 text-xs leading-relaxed text-slate-400">{executionSubtitle}</p>
               {signal.entryTriggerNote && <p className="mt-1 text-xs leading-relaxed text-slate-500">{signal.entryTriggerNote}</p>}
             </div>
-            <div className="shrink-0 self-center text-right">
+            <div className="shrink-0 self-start -translate-y-2 text-right">
               {signal.modelRoute && <span title={signal.modelRoute === 'PR' ? 'Primary model route (GPT)' : signal.modelRoute === 'GM' ? 'Gemma 4 via Google AI Studio' : 'Fallback model route (Gemini)'} className={`mb-1.5 ml-auto flex h-6 w-6 items-center justify-center rounded-full border text-[9px] font-bold tracking-tight ${signal.modelRoute === 'PR' ? 'border-sky-400/45 bg-sky-400/10 text-sky-300' : signal.modelRoute === 'GM' ? 'border-violet-400/45 bg-violet-400/10 text-violet-300' : 'border-amber-400/45 bg-amber-400/10 text-amber-300'}`}>{signal.modelRoute}</span>}
 
             </div>
