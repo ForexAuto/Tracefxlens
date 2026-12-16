@@ -389,7 +389,7 @@ export function HistoryWorkspace() {
               return (
                 <article
                   key={rec.id}
-                  className={`rounded-2xl border bg-[#111726] transition-colors ${selectedIds.includes(rec.id) ? 'border-sky-500/60' : 'border-slate-800/90'}`}
+                  className={`rounded-none border-0 border-b py-1 transition-colors ${selectedIds.includes(rec.id) ? "border-sky-500/50 bg-sky-500/[0.035]" : "border-slate-800/70 bg-transparent"}`}
                 >
                   {/* Top Row: Signal Identity + Journal Action */}
                   <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
