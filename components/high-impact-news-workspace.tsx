@@ -551,7 +551,7 @@ export function HighImpactNewsWorkspace() {
         {/* Full-Width 4-Column Macro KPI & Timezone Strip */}
         <section
           aria-label="Macroeconomic summary strip"
-          className="grid grid-cols-1 divide-y divide-slate-800/80 rounded-2xl border border-slate-800/90 bg-[#111726] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
+          className="grid grid-cols-1 divide-y divide-slate-800/70 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
         >
           {/* KPI 1: Next Red-Folder Catalyst */}
           <button
@@ -657,7 +657,7 @@ export function HighImpactNewsWorkspace() {
         {/* Interactive Filter & Search Bar */}
         <section
           aria-label="Calendar filters"
-          className="rounded-2xl border border-slate-800/90 bg-[#111726] p-4 space-y-3.5"
+          className="border-b border-slate-800/70 bg-transparent pb-4 space-y-3.5"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             {/* Mobile Date Horizon Dropdown (< sm) */}
@@ -816,7 +816,7 @@ export function HighImpactNewsWorkspace() {
             {isLoading ? (
               <div
                 aria-busy="true"
-                className="rounded-2xl border border-slate-800/90 bg-[#111726] divide-y divide-slate-800/80"
+                className="divide-y divide-slate-800/70"
               >
                 {Array.from({ length: 7 }).map((_, idx) => (
                   <div
@@ -876,10 +876,10 @@ export function HighImpactNewsWorkspace() {
               groupedDays.map((day) => (
                 <div
                   key={day.dateKey}
-                  className="rounded-2xl border border-slate-800/90 bg-[#111726] overflow-hidden"
+                  className="overflow-hidden border-b border-slate-800/70 bg-transparent"
                 >
                   {/* Day / USD Priority Section Header */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0D1320] px-4 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-transparent px-0 py-2.5 text-xs">
                     <div className="flex items-center gap-2">
                       <span
                         className={
