@@ -1071,6 +1071,7 @@ export function HighImpactNewsWorkspace() {
               aiBrief={activeAiBrief}
               isBriefLoading={isBriefLoading}
               onRefreshBrief={(ev) => void fetchAiBriefForEvent(ev, true)}
+              briefError={briefError}
             />
           </aside>
         </div>
