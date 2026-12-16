@@ -49,18 +49,36 @@ interface ModelCandidate {
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(): ModelCandidate[] {
-  // GM-only evaluation mode: call Gemma directly through Google's Gemini API.
-  // The Gemini Flash (FB) and OpenAI (PR) models remain disabled.
-  if (!hasGeminiApiKey()) return [];
+function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate[] {
+  // Resolve exactly one provider for this analysis. Provider failures are surfaced;
+  // this function deliberately does not build a fallback chain.
+  if (selectedModel === 'GM') {
+    return hasGeminiApiKey() ? [{
+      provider: 'google-gemma',
+      model: GOOGLE_GEMMA_MODEL,
+      label: 'Gemma 4 26B A4B (GM · Google AI Studio)',
+      firstChunkTimeoutMs: 40000,
+      stallTimeoutMs: 60000,
+    }] : [];
+  }
 
-  return [{
-    provider: 'google-gemma',
-    model: GOOGLE_GEMMA_MODEL,
-    label: 'Gemma 4 26B A4B (GM · Google AI Studio)',
+  if (selectedModel === 'FB') {
+    return hasGeminiApiKey() ? [{
+      provider: 'gemini',
+      model: GEMINI_FALLBACK_MODEL,
+      label: 'Gemini 3.1 Flash Lite (FB · Google AI Studio)',
+      firstChunkTimeoutMs: 30000,
+      stallTimeoutMs: 60000,
+    }] : [];
+  }
+
+  return hasOpenAIApiKey() ? [{
+    provider: 'openai',
+    model: OPENAI_TRADING_MODEL,
+    label: 'GPT 6.1 Sol (PR · OpenAI)',
     firstChunkTimeoutMs: 40000,
     stallTimeoutMs: 60000,
-  }];
+  }] : [];
 }
 
 function isRetryableModelError(err: unknown): boolean {
@@ -317,17 +335,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  const MODEL_CANDIDATES = buildModelCandidates();
-  if (MODEL_CANDIDATES.length === 0) {
-    return NextResponse.json(
-      {
-        error:
-          'GM-only mode is active, but GEMINI_API_KEY is missing or invalid. Configure the Google AI Studio API key on Render; PR and FB are intentionally disabled.',
-      },
-      { status: 500 }
-    );
-  }
-
+  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -342,6 +350,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
+    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' ? body.selectedModel : 'GM';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -376,6 +385,16 @@ export async function POST(req: NextRequest) {
     }
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+  }
+
+  const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
+  if (MODEL_CANDIDATES.length === 0) {
+    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'PR' ? 'OpenAI' : 'Google AI Studio';
+    return NextResponse.json(
+      { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
+      { status: 503 }
+    );
   }
 
   const isTopDownCrt = analysisMode === 'top_down_crt';
