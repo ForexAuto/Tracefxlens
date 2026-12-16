@@ -26,6 +26,7 @@ interface NewsEventOverviewProps {
   isBriefLoading: boolean;
   onRefreshBrief: (event: MacroCalendarEvent) => void;
   briefError?: string | null;
+  fullBleed?: boolean;
   onCloseMobile?: () => void;
 }
 
@@ -65,6 +66,7 @@ export function NewsEventOverview({
   isBriefLoading,
   onRefreshBrief,
   briefError,
+  fullBleed = false,
   onCloseMobile,
 }: NewsEventOverviewProps) {
   const [newsPrediction, setNewsPrediction] = useState<NewsPredictionRecord | null>(null);
@@ -174,7 +176,7 @@ export function NewsEventOverview({
   return (
     <div className="w-full divide-y divide-slate-800/70">
       {/* 1. Header: Unboxed Metadata Kicker + Event Title + Countdown */}
-      <div className="p-5 sm:p-6">
+      <div className={fullBleed ? 'py-5 space-y-3' : 'p-5 sm:p-6'}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 tabular-nums">
@@ -288,7 +290,7 @@ export function NewsEventOverview({
       )}
 
       {/* Single-instrument AI News Prediction */}
-      <section className="px-5 py-5 sm:px-6 space-y-4" aria-label="AI news prediction">
+      <section className={`${fullBleed ? 'px-0' : 'px-5 sm:px-6'} py-5 space-y-4`} aria-label="AI news prediction">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-white">AI News Prediction</h3>
@@ -381,7 +383,7 @@ export function NewsEventOverview({
 
 
       {/* 3. Official Macroeconomic Overview & Specifications */}
-      <div className="p-5 sm:p-6 space-y-3.5 text-xs leading-relaxed">
+      <div className={`${fullBleed ? 'py-5' : 'p-5 sm:p-6'} space-y-3.5 text-xs leading-relaxed`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-slate-200">
             Official Indicator Specifications
@@ -434,7 +436,7 @@ export function NewsEventOverview({
       </div>
 
       {/* 4. AI Macro Trading Playbook */}
-      <div className="p-5 sm:p-6 space-y-3">
+      <div className={`${fullBleed ? 'py-5' : 'p-5 sm:p-6'} space-y-3`}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-slate-200">
             Macro &amp; CRT Execution Playbook
