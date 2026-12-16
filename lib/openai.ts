@@ -214,8 +214,8 @@ export async function createOpenAIResponseStream(options: OpenAIRequestOptions):
     throw err;
   }
 
-  // This helper is deliberately OpenAI-only. The Analyze route owns fallback
-  // selection so the reported PR/FB attribution always matches the provider used.
+  // This helper is deliberately OpenAI-only. The Analyze route selects one
+  // provider per request and surfaces this provider's errors without fallback.
   return (async function* () {
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
@@ -245,7 +245,7 @@ export async function createOpenAIResponseStream(options: OpenAIRequestOptions):
               throw new Error('OpenAI ended the response before completing the analysis.');
             }
           }
-          split = buffer.indexOf('\\n\\n');
+          split = buffer.indexOf('\n\n');
         }
       }
       if (!yieldedAnyText) {
