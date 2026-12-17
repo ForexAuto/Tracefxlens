@@ -73,6 +73,78 @@ function openDatabase(): Promise<IDBDatabase> {
   return openAppDatabase();
 }
 
+const VOICE_BRIEFING_KEY = 'active_tracefx_voice_briefing_v1';
+const VOICE_BRIEFING_FALLBACK_KEY = 'tracefx_voice_briefing_v1';
+
+export interface PersistedVoiceBriefing {
+  status: 'pending' | 'ready';
+  narration: string;
+  audio?: string;
+  mimeType?: string;
+  updatedAt: number;
+}
+
+export async function saveVoiceBriefing(
+  briefing: Omit<PersistedVoiceBriefing, 'updatedAt'>
+): Promise<void> {
+  const payload: PersistedVoiceBriefing = { ...briefing, updatedAt: Date.now() };
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(payload, VOICE_BRIEFING_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Voice briefing write failed')); };
+    });
+  } catch {
+    try {
+      window.localStorage.setItem(VOICE_BRIEFING_FALLBACK_KEY, JSON.stringify(payload));
+    } catch {
+      // IndexedDB is the primary durable store; ignore unavailable fallback storage.
+    }
+  }
+}
+
+export async function loadVoiceBriefing(): Promise<PersistedVoiceBriefing | null> {
+  try {
+    const db = await openDatabase();
+    const record = await new Promise<PersistedVoiceBriefing | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const request = tx.objectStore(STORE_NAME).get(VOICE_BRIEFING_KEY);
+      request.onsuccess = () => { db.close(); resolve((request.result as PersistedVoiceBriefing) || null); };
+      request.onerror = () => { db.close(); reject(request.error || new Error('Voice briefing read failed')); };
+    });
+    if (record) return record;
+  } catch {
+    // Try localStorage fallback below.
+  }
+  try {
+    const raw = window.localStorage.getItem(VOICE_BRIEFING_FALLBACK_KEY);
+    return raw ? JSON.parse(raw) as PersistedVoiceBriefing : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearVoiceBriefing(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(VOICE_BRIEFING_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Voice briefing clear failed')); };
+    });
+  } catch {
+    // Continue to clear fallback storage.
+  }
+  try {
+    window.localStorage.removeItem(VOICE_BRIEFING_FALLBACK_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
 export function saveLightweightPrefs(prefs: LightweightPrefs): void {
   if (typeof window === 'undefined') return;
   try {
