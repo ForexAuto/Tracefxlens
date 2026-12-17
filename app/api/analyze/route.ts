@@ -74,7 +74,7 @@ function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR' | 'QW'): ModelCa
   }
 
   if (selectedModel === 'QW') {
-    return hasGroqApiKey() ? [{ provider: 'groq', model: GROQ_QWEN_MODEL, label: 'Qwen 3.8 27B (QW · Groq)', firstChunkTimeoutMs: 45000, stallTimeoutMs: 60000 }] : [];
+    return hasGroqApiKey() ? [{ provider: 'groq', model: GROQ_QWEN_MODEL, label: 'Qwen 3.8 27B (QW · Groq)', firstChunkTimeoutMs: 120000, stallTimeoutMs: 60000 }] : [];
   }
 
   return hasOpenAIApiKey() ? [{
@@ -805,7 +805,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               : '',
             topDownOhlc ? `\n${topDownOhlc.promptBlock}` : '',
             macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
+            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then ${selectedModel === 'QW' ? 'provide Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line in a single complete response' : 'stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line'}.`,
           ]
             .filter(Boolean)
             .join('\n')
@@ -818,7 +818,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               : '',
             hybridOhlc ? `\n${hybridOhlc.promptBlock}` : '',
             macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2-5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
+            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then ${selectedModel === 'QW' ? 'provide Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line in a single complete response' : 'stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line'}.`,
           ]
             .filter(Boolean)
             .join('\n');
