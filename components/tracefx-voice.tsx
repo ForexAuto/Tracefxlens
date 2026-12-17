@@ -114,6 +114,9 @@ export function TraceFxVoice({
   const streamFinishedRef = useRef(false);
   const userPausedRef = useRef(false);
   const activeSourcesRef = useRef(0);
+  const pendingPcmChunksRef = useRef<Uint8Array[]>([]);
+  const pendingPcmBytesRef = useRef(0);
+  const streamStartedRef = useRef(false);
   const narration = useMemo(() => buildNarration(signal), [signal]);
 
   useEffect(() => {
@@ -137,22 +140,49 @@ export function TraceFxVoice({
     };
   }, []);
 
-  const schedulePcmChunk = useCallback(async (pcm: Uint8Array) => {
-    if (streamPlaybackFailedRef.current || pcm.length < 2) return;
+  const schedulePcmChunk = useCallback(async (pcm: Uint8Array, forceFlush = false) => {
+    if (streamPlaybackFailedRef.current) return;
     try {
       let context = audioContextRef.current;
       if (!context) {
         context = new AudioContext();
         audioContextRef.current = context;
         await context.resume();
-        nextAudioTimeRef.current = context.currentTime + 0.06;
+        nextAudioTimeRef.current = context.currentTime;
       } else if (context.state !== 'running' && !userPausedRef.current) {
         await context.resume();
       }
 
-      const usableLength = pcm.length - (pcm.length % 2);
-      const samples = new Float32Array(usableLength / 2);
-      const view = new DataView(pcm.buffer, pcm.byteOffset, usableLength);
+      if (pcm.length >= 2) {
+        const usableLength = pcm.length - (pcm.length % 2);
+        const aligned = pcm.subarray(0, usableLength);
+        pendingPcmChunksRef.current.push(aligned);
+        pendingPcmBytesRef.current += aligned.length;
+      }
+
+      const queuedSeconds = pendingPcmBytesRef.current / 48000;
+      const underrun = streamStartedRef.current
+        && nextAudioTimeRef.current <= context.currentTime + 0.18;
+      if (!forceFlush && !streamStartedRef.current && queuedSeconds < 0.85) return;
+      if (!forceFlush && underrun && queuedSeconds < 0.45) return;
+      if (pendingPcmBytesRef.current < 2) return;
+
+      if (!streamStartedRef.current || underrun) {
+        nextAudioTimeRef.current = context.currentTime + 0.12;
+        streamStartedRef.current = true;
+      }
+
+      const combined = new Uint8Array(pendingPcmBytesRef.current);
+      let offset = 0;
+      for (const chunk of pendingPcmChunksRef.current) {
+        combined.set(chunk, offset);
+        offset += chunk.length;
+      }
+      pendingPcmChunksRef.current = [];
+      pendingPcmBytesRef.current = 0;
+
+      const samples = new Float32Array(combined.length / 2);
+      const view = new DataView(combined.buffer, combined.byteOffset, combined.byteLength);
       for (let i = 0; i < samples.length; i++) {
         samples[i] = view.getInt16(i * 2, true) / 32768;
       }
@@ -164,7 +194,7 @@ export function TraceFxVoice({
       activeSourcesRef.current += 1;
       source.onended = () => {
         activeSourcesRef.current = Math.max(0, activeSourcesRef.current - 1);
-        if (streamFinishedRef.current && activeSourcesRef.current === 0 && mountedRef.current) {
+        if (streamFinishedRef.current && activeSourcesRef.current === 0 && pendingPcmBytesRef.current === 0 && mountedRef.current) {
           setPlaying(false);
           setStreamingAudioAvailable(false);
         }
@@ -193,6 +223,9 @@ export function TraceFxVoice({
     streamFinishedRef.current = false;
     userPausedRef.current = false;
     activeSourcesRef.current = 0;
+    pendingPcmChunksRef.current = [];
+    pendingPcmBytesRef.current = 0;
+    streamStartedRef.current = false;
     nextAudioTimeRef.current = 0;
     void saveVoiceBriefing({ status: 'pending', narration });
 
@@ -230,7 +263,7 @@ export function TraceFxVoice({
           pcmChunks.push(pcm);
           await schedulePcmChunk(pcm);
         }
-        if (item.done) streamFinishedRef.current = true;
+        // Stream completion is marked after the final buffered PCM is scheduled.
       };
 
       while (true) {
@@ -245,6 +278,8 @@ export function TraceFxVoice({
       if (pending.trim()) await processLine(pending);
       if (requestId !== requestIdRef.current) return;
       if (pcmChunks.length === 0) throw new Error('Gemini TTS returned no audio. Try again in a moment.');
+      await schedulePcmChunk(new Uint8Array(0), true);
+      streamFinishedRef.current = true;
 
       const wav = makeWav(pcmChunks);
       const wavBase64 = encodeBase64(wav);
