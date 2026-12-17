@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const selectedPair = typeof body?.pair === 'string' ? body.pair.trim() : '';
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
-    const selectedModel = body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    const selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
     const requestedTimestamp = Number(body?.timestampUtcMs);
     if ((!eventId || eventId.length > 180) && (!requestedCurrency || !requestedTitle || !Number.isFinite(requestedTimestamp))) {
       return NextResponse.json({ error: 'A valid calendar event reference is required.' }, { status: 400 });
