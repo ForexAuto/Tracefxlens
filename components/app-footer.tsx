@@ -1,3 +1,5 @@
+import { AuthSignOut } from '@/components/auth-signout';
+
 export function AppFooter() {
   return (
     <footer className="relative mt-0 overflow-hidden border-t border-cyan-400/15 bg-gradient-to-b from-slate-900/35 to-slate-950/70 py-8 sm:mt-0 sm:py-10">
@@ -18,6 +20,7 @@ export function AppFooter() {
           Technical Chart Analysis
         </span>
         <span className="h-1 w-12 rounded-full bg-gradient-to-r from-cyan-400/50 via-cyan-300 to-cyan-400/50" />
+        <AuthSignOut />
       </div>
     </footer>
   );
