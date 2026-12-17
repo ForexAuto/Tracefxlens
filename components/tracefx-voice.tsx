@@ -13,40 +13,46 @@ interface TraceFxVoiceProps {
 
 function buildNarration(signal: TradingSignalResponse): string {
   const side = signal.signalType === 'BUY'
-    ? 'Bullish setup. Buy.'
+    ? 'Buy setup.'
     : signal.signalType === 'SELL'
-    ? 'Bearish setup. Sell.'
+    ? 'Sell setup.'
     : 'No trade recommendation. Hold.';
   const confidence = typeof signal.signalConfidence === 'number'
     ? `Confidence is ${signal.signalConfidence} percent.`
     : '';
+
   const rationale = (signal.technicalRationale || [])
-    .slice(0, 2)
-    .map((item) => String(item).trim().replace(/[.!?]+$/g, ''))
-    .join('. ');
-  const preferredTarget = signal.preferredTakeProfit
-    ? `The preferred main target is ${signal.preferredTakeProfit}. ${signal.preferredTakeProfitReason || ''}`
+    .map((item) => String(item).trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+
+  const targetIndex = signal.preferredTakeProfit;
+  const targetPrice = targetIndex === 1
+    ? signal.takeProfit1
+    : targetIndex === 2
+    ? signal.takeProfit2
+    : targetIndex === 3
+    ? signal.takeProfit3
     : '';
-  const crt = signal.crtContext
-    ? `Top-down analysis. Macro timeframe ${signal.crtContext.macroTimeframe}, execution timeframe ${signal.crtContext.executionTimeframe}. Macro bias ${signal.crtContext.h1Bias}. CRT validity: ${signal.crtContext.h1CrtValid ? 'valid' : 'invalid'}.`
-    : '';
+  const target = targetIndex && targetPrice
+    ? `AI recommended main target is TP${targetIndex} at ${targetPrice}.${signal.preferredTakeProfitReason ? ` ${signal.preferredTakeProfitReason}` : ''}`
+    : 'An AI recommended main target has not been specified.';
 
   return [
-    `TraceFX Lens. ${signal.detectedPair}, ${signal.detectedTimeframe} chart.`,
-    side,
-    confidence,
-    crt,
-    `Here is the execution plan. ${signal.executionCategory || signal.orderType || 'Market'} order. Market price: ${signal.currentMarketPrice}. Entry: ${signal.entryPrice}. Stop loss: ${signal.stopLoss}.`,
-    `Profit targets: ${signal.takeProfit1}, ${signal.takeProfit2}, and ${signal.takeProfit3}.`,
-    preferredTarget,
-    `Risk to reward: ${signal.riskRewardRatio}.`,
-    signal.entryTriggerNote ? `Wait for this entry confirmation: ${signal.entryTriggerNote}.` : '',
-    rationale ? `The reasoning is as follows. ${rationale}.` : '',
-    signal.invalidationCondition ? `The setup is invalid if ${signal.invalidationCondition}.` : '',
-    'That is the briefing. Stay disciplined, and confirm the price action before execution.',
-  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 2800);
+    `TraceFX Lens. Signal summary for ${signal.detectedPair}, ${signal.detectedTimeframe} chart.`,
+    `${side} ${confidence}`,
+    rationale
+      ? `Technical confluence. ${rationale}`
+      : 'Technical confluence details are not available for this signal.',
+    `Execution levels. Entry at ${signal.entryPrice}. Stop loss at ${signal.stopLoss}. ${target}`,
+    signal.invalidationCondition
+      ? `What invalidates this setup. The setup is invalidated if ${signal.invalidationCondition}.`
+      : 'What invalidates this setup. No invalidation condition was provided.',
+    'Stay disciplined, and confirm the price action before execution.',
+  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 2800);
 }
-
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
