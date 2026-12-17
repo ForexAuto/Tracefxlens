@@ -6,7 +6,7 @@ import { LogOut } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { createClient } from '@/lib/supabase/client';
 
-export function AuthSignOut() {
+export function AuthSignOut({ prominent = false }: { prominent?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -40,9 +40,11 @@ export function AuthSignOut() {
       type="button"
       onClick={() => setConfirmOpen(true)}
       disabled={loading}
-      className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-700/70 px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-400/40 hover:bg-rose-400/[0.06] hover:text-rose-200 disabled:opacity-50"
+      className={prominent
+        ? "flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-rose-500/45 bg-rose-500/10 px-4 py-3 text-left text-sm font-semibold text-rose-100 shadow-sm shadow-rose-950/20 transition hover:border-rose-400/70 hover:bg-rose-500/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-50"
+        : "inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-700/70 px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-400/40 hover:bg-rose-400/[0.06] hover:text-rose-200 disabled:opacity-50"}
     >
-      <LogOut className="h-3.5 w-3.5" />
+      <LogOut className={prominent ? "h-4 w-4 text-rose-300" : "h-3.5 w-3.5"} />
       Sign out
     </button>
       <ConfirmDialog
