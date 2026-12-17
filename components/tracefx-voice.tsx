@@ -245,14 +245,16 @@ export function TraceFxVoice({
       if (mountedRef.current) setAudioUrl(url);
 
       // Playback begins on the first PCM chunk; persistence completes after streaming.
-      void saveVoiceBriefing({
-        status: 'ready',
-        narration,
-        audio: wavBase64,
-        mimeType: 'audio/wav',
-      }).catch(() => {
+      try {
+        await saveVoiceBriefing({
+          status: 'ready',
+          narration,
+          audio: wavBase64,
+          mimeType: 'audio/wav',
+        });
+      } catch {
         if (mountedRef.current) setError('Briefing is playing, but this recording could not be saved on this device.');
-      });
+      }
 
       if (streamPlaybackFailedRef.current) {
         if (mountedRef.current) {
@@ -323,14 +325,15 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
-      {audioUrl && !loading && (
+      {(playing || (audioUrl && !loading)) && (
         <button
           type="button"
           onClick={() => {
-            if (playing && audioContextRef.current) {
-              void audioContextRef.current.close();
-              audioContextRef.current = null;
+            if (playing && audioContextRef.current?.state === 'running') {
+              void audioContextRef.current.suspend();
               setPlaying(false);
+            } else if (audioContextRef.current?.state === 'suspended') {
+              void audioContextRef.current.resume().then(() => setPlaying(true));
             } else if (playing && audioRef.current) {
               audioRef.current.pause();
             } else {
