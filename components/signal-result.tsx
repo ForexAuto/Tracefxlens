@@ -559,7 +559,7 @@ export function SignalResult({
 
 
       {/* Take-Profit Exit Targets */}
-      <div className="border-t border-slate-800/80 p-5 sm:p-6">
+      <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-xs font-semibold text-slate-300">{isTopDownCrt ? `${macroTfLabel} Macro Draw on Liquidity Targets` : 'Take-Profit Exit Targets'}</h3>
           <span className="text-xs text-slate-500">Tap level to copy</span>
@@ -607,13 +607,13 @@ export function SignalResult({
         if (vv.macroSynced && signal.macroContext) { const mc = signal.macroContext; const macroParts: string[] = []; if (mc.dxy) macroParts.push(`DXY ${mc.dxy.value}`); if (mc.us10y) macroParts.push(`US10Y ${mc.us10y.value}`); if (macroParts.length) items.push({ key: 'macro', label: macroParts.join(' · '), className: mc.signalAlignment === 'tailwind' ? 'text-emerald-400/90' : mc.signalAlignment === 'headwind' ? 'text-rose-400/90' : 'text-slate-300' }); }
         if (vv.selfChecked) items.push({ key: 'selfcheck', label: '2-Pass Verified', className: 'text-emerald-400/90' });
         if (!items.length) return null;
-        return <div className="border-b border-slate-800/80 bg-[#0D1423]/80 px-4 py-2.5 sm:px-6"><div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 tabular-nums">{items.map((item, idx) => <React.Fragment key={item.key}>{idx > 0 && <span aria-hidden="true">·</span>}<span className={item.className}>{item.label}</span></React.Fragment>)}</div></div>;
+        return <div className="border-b border-slate-800/80 bg-[#0D1423]/80 px-0 py-2.5"><div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 tabular-nums">{items.map((item, idx) => <React.Fragment key={item.key}>{idx > 0 && <span aria-hidden="true">·</span>}<span className={item.className}>{item.label}</span></React.Fragment>)}</div></div>;
       })()}
 
-      {pairMismatch && <p className="border-b border-amber-500/20 bg-amber-500/[0.04] px-4 py-2.5 text-xs text-amber-400 sm:px-6">Note: Chart visual displays {signal.detectedPair} while dropdown was set to {selectedPair}. Levels match the visible chart axis.</p>}
+      {pairMismatch && <p className="border-b border-amber-500/20 bg-amber-500/[0.04] px-0 py-2.5 text-xs text-amber-400">Note: Chart visual displays {signal.detectedPair} while dropdown was set to {selectedPair}. Levels match the visible chart axis.</p>}
       {/* Top-Down CRT Hierarchy: H1 Dominates Bias & Targets -> M5 Executes Entry & Risk */}
       {crt && (
-        <div className="border-t border-slate-800/80 p-5 sm:p-6">
+        <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-semibold text-slate-200">
               Top-Down CRT Hierarchy
@@ -706,7 +706,7 @@ export function SignalResult({
 
       {/* Intermarket Macro Correlation Filter: Live DXY & US10Y Treasury Yield */}
       {signal.macroContext && (signal.macroContext.dxy || signal.macroContext.us10y) && (
-        <div className="border-t border-slate-800/80 p-5 sm:p-6">
+        <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-semibold text-slate-200">
               Intermarket Macro Filter
@@ -827,7 +827,7 @@ export function SignalResult({
       )}
 
       {/* Structural Rationale & Key Levels */}
-      <div className="border-t border-slate-800/80 p-5 sm:p-6 space-y-5">
+      <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6 space-y-5">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="font-semibold text-slate-200">
