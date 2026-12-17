@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const TTS_MODEL = 'gemini-3.8-flash-tts';
+const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 const VOICE_STYLE = 'Use a mature, composed British English male delivery with a warm, low-mid resonant tone and clean consonants. Speak at a measured, slightly unhurried pace, around 0.92x conversational speed. Sound intelligent, attentive and quietly confident, with restrained warmth. Use natural British pronunciation. Deliver the opening address, Sir, here is the technical confluence behind this setup, warmly and confidently, then leave a brief, natural, deliberate pause before continuing into the technical explanation. Preserve clear pauses between the three briefing sections. Give important prices clear emphasis without sounding dramatic. Keep the delivery smooth and human, never announcer-like, robotic, breathless or theatrical. This is an original assistant voice; do not imitate or resemble any real actor or fictional character.';
 
 function errorStatus(message: string) {
@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
           }],
           config: {
             responseModalities: ['AUDIO'],
+            responseFormat: [{ audio: { mimeType: 'audio/l16', sampleRate: 24000 } }],
             speechConfig: { voiceConfig: { voice: 'Charon' } },
           },
         });
