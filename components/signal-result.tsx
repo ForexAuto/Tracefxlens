@@ -31,6 +31,8 @@ import { TraceFxVoice } from '@/components/tracefx-voice';
 
 interface SignalResultProps {
   signal: TradingSignalResponse | null;
+  autoNarrationPending?: boolean;
+  onAutoNarrationHandled?: () => void;
   analysisMode?: AnalysisMode;
   stages: AnalysisStageItem[];
   progressPct: number;
@@ -136,6 +138,8 @@ function formatPctDelta(from: number | null, to: number | null): string | null {
 
 export function SignalResult({
   signal,
+  autoNarrationPending = false,
+  onAutoNarrationHandled,
   analysisMode = 'single',
   stages,
   progressPct,
@@ -461,7 +465,7 @@ export function SignalResult({
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
             <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
             <button type="button" onClick={() => handleCopyValue('full-ticket', fullTicketText)} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white">{copiedKey === 'full-ticket' ? <><ClipboardCheck className="h-3.5 w-3.5 text-emerald-400" /><span>Copied</span></> : <><Copy className="h-3.5 w-3.5 text-slate-400" /><span>Copy Ticket</span></>}</button>
-            <TraceFxVoice signal={signal} />
+            <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
         </div>
       </div>
