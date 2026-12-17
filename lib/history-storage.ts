@@ -143,7 +143,7 @@ export async function loadLocalHistory(): Promise<SignalHistoryRecord[]> {
       const req = store.getAll();
       req.onsuccess = () => {
         db.close();
-        resolve((req.result as SignalHistoryRecord[]) || []);
+        resolve(((req.result as SignalHistoryRecord[]) || []).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute })));
       };
       req.onerror = () => {
         db.close();
@@ -160,7 +160,7 @@ export async function loadLocalHistory(): Promise<SignalHistoryRecord[]> {
       try {
         const raw = window.localStorage.getItem(FALLBACK_HISTORY_LOCAL_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw) as SignalHistoryRecord[];
+          const parsed = (JSON.parse(raw) as SignalHistoryRecord[]).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute }));
           return parsed.sort(
             (a, b) =>
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
