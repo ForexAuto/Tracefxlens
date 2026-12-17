@@ -11,6 +11,7 @@ begin;
 -- -----------------------------------------------------------------------------
 create table if not exists public.signal_history (
   id                     text primary key,
+  owner_id               uuid not null default 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid references auth.users(id) on delete restrict,
   fingerprint            text not null,
   pair                   text not null,
   timeframe              text not null,
@@ -211,6 +212,19 @@ $$;
 --    Per-user ownership policies will be introduced with the Auth owner account.
 -- -----------------------------------------------------------------------------
 alter table public.signal_history enable row level security;
+drop policy if exists signal_history_owner_select on public.signal_history;
+create policy signal_history_owner_select on public.signal_history
+  for select to authenticated using ((select auth.uid()) = owner_id);
+drop policy if exists signal_history_owner_insert on public.signal_history;
+create policy signal_history_owner_insert on public.signal_history
+  for insert to authenticated with check ((select auth.uid()) = owner_id);
+drop policy if exists signal_history_owner_update on public.signal_history;
+create policy signal_history_owner_update on public.signal_history
+  for update to authenticated using ((select auth.uid()) = owner_id)
+  with check ((select auth.uid()) = owner_id);
+drop policy if exists signal_history_owner_delete on public.signal_history;
+create policy signal_history_owner_delete on public.signal_history
+  for delete to authenticated using ((select auth.uid()) = owner_id);
 
 -- -----------------------------------------------------------------------------
 -- 6. Institutional Performance & Analytics Views
@@ -261,8 +275,8 @@ order by last_signal_at desc;
 -- Only trusted server-side service_role may access the public data objects.
 revoke all privileges on all tables in schema public from anon, authenticated;
 revoke all privileges on all sequences in schema public from anon, authenticated;
-grant select, insert, update, delete on public.signal_history to service_role;
-grant select on public.signal_performance_summary, public.signal_pair_breakdown to service_role;
+grant select, insert, update, delete on public.signal_history to service_role, authenticated;
+grant select on public.signal_performance_summary, public.signal_pair_breakdown to service_role, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
 revoke execute on function public.rls_auto_enable() from public, anon, authenticated, service_role;
 alter function public.lock_signal_outcome(text, text) security invoker;
@@ -274,6 +288,7 @@ grant execute on function public.lock_signal_outcome(text, text) to service_role
 -- Trace Journal: only explicitly logged BUY/SELL signals become trade records.
 create table if not exists public.trace_journal (
   id text primary key,
+  owner_id uuid not null default 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid references auth.users(id) on delete restrict,
   source_signal_id text not null unique,
   pair text not null,
   signal_type text not null check (signal_type in ('BUY','SELL')),
@@ -285,7 +300,20 @@ create table if not exists public.trace_journal (
 );
 create index if not exists idx_trace_journal_created_at on public.trace_journal(created_at desc);
 alter table public.trace_journal enable row level security;
--- No anon/authenticated policies are created. RLS defaults to deny.
+drop policy if exists trace_journal_owner_select on public.trace_journal;
+create policy trace_journal_owner_select on public.trace_journal
+  for select to authenticated using ((select auth.uid()) = owner_id);
+drop policy if exists trace_journal_owner_insert on public.trace_journal;
+create policy trace_journal_owner_insert on public.trace_journal
+  for insert to authenticated with check ((select auth.uid()) = owner_id);
+drop policy if exists trace_journal_owner_update on public.trace_journal;
+create policy trace_journal_owner_update on public.trace_journal
+  for update to authenticated using ((select auth.uid()) = owner_id)
+  with check ((select auth.uid()) = owner_id);
+drop policy if exists trace_journal_owner_delete on public.trace_journal;
+create policy trace_journal_owner_delete on public.trace_journal
+  for delete to authenticated using ((select auth.uid()) = owner_id);
+grant select, insert, update, delete on public.trace_journal to service_role, authenticated;
 -- Retired model guard: preserve old GM attribution for historical rows, but block
 -- new GM signals. A pre-existing GM signal may still be logged into Trace Journal.
 create or replace function public.reject_retired_gm_model_route()
@@ -334,4 +362,10 @@ alter default privileges for role postgres in schema public
 commit;
 
 -- Upgrade existing installations safely.
+alter table public.signal_history add column if not exists owner_id uuid default 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid;
+update public.signal_history set owner_id = 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid where owner_id is null;
+alter table public.signal_history alter column owner_id set not null;
+alter table public.trace_journal add column if not exists owner_id uuid default 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid;
+update public.trace_journal set owner_id = 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid where owner_id is null;
+alter table public.trace_journal alter column owner_id set not null;
 alter table public.signal_history add column if not exists model_route text;
