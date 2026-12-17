@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const selectedPair = typeof body?.pair === 'string' ? body.pair.trim() : '';
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
-    const selectedModel = body?.selectedModel === 'PR' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    const selectedModel = body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
     const requestedTimestamp = Number(body?.timestampUtcMs);
     if ((!eventId || eventId.length > 180) && (!requestedCurrency || !requestedTitle || !Number.isFinite(requestedTimestamp))) {
       return NextResponse.json({ error: 'A valid calendar event reference is required.' }, { status: 400 });
@@ -142,8 +142,8 @@ export async function POST(req: NextRequest) {
     }
 
     const fingerprint = `${getNewsEventFingerprint(event)}:${selectedPair}`;
-    const providerReady = selectedModel === 'PR' ? hasOpenAIApiKey() : hasGeminiApiKey();
-    if (!providerReady) return NextResponse.json({ error: (selectedModel === 'PR' ? 'OpenAI' : 'Google AI Studio') + ' is not configured for the selected model.' }, { status: 503 });
+    const providerReady = (selectedModel === 'GA' || selectedModel === 'GS') ? hasOpenAIApiKey() : hasGeminiApiKey();
+    if (!providerReady) return NextResponse.json({ error: ((selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio') + ' is not configured for the selected model.' }, { status: 503 });
 
     // Reuse the app's existing live macro and instrument OHLC feeds. All fetches
     // are bounded and run in parallel so manual prediction remains responsive.
@@ -199,8 +199,8 @@ export async function POST(req: NextRequest) {
       'Assess the likely directional reaction for this instrument only. Avoid certainty when evidence is weak.',
     ].join('\n');
 
-    const response = selectedModel === 'PR'
-      ? await createOpenAIResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal })
+    const response = selectedModel === 'GA' || selectedModel === 'GS'
+      ? await createOpenAIResponse({ model: selectedModel === 'GA' ? 'gpt-6.3-astra' : 'gpt-6.1-sol', instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal })
       : await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, selectedModel === 'HY' ? GEMINI_HYDROGEN_MODEL : GEMINI_FALLBACK_MODEL);
     const raw = extractJson(extractOpenAIOutputText(response));
     const signalValue = raw?.signal;
@@ -253,7 +253,7 @@ export async function POST(req: NextRequest) {
         quality: evidence.quality,
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
-      modelVersion: selectedModel === 'PR' ? 'gpt-6.1-sol-single-instrument' : selectedModel === 'HY' ? 'gemini-4-hydrogen-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
+      modelVersion: selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : selectedModel === 'HY' ? 'gemini-4-hydrogen-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
     const saved = await createNewsPredictionVersion({
