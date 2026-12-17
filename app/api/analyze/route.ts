@@ -131,6 +131,7 @@ function formatCleanErrorMessage(err: unknown): string {
   // Preserve the upstream provider's actual message and status. Only redact
   // credential-shaped strings in case an upstream error echoes request headers.
   return (raw.trim() || 'Provider returned an empty error message.')
+    .replace(/^GROQ_[A-Z_]+:\\s*/i, '')
     .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [REDACTED]')
     .replace(/(sk-or-v1-|sk-)[A-Za-z0-9_-]{12,}/gi, '[REDACTED_API_KEY]');
 }
@@ -741,6 +742,11 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
   const systemInstruction = isTopDownCrt
     ? topDownCrtSystemInstruction
     : singleChartSystemInstruction;
+  const modelSystemInstruction = selectedModel === 'QW'
+    ? systemInstruction
+        .replace('You MUST stream your real-time chart inspection', 'You MUST return your complete chart inspection')
+        .replace('You MUST stream your real-time dual-chart inspection', 'You MUST return your complete dual-chart inspection')
+    : systemInstruction;
 
   const encoder = new TextEncoder();
   let clientCancelled = false;
@@ -1310,7 +1316,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                     })
                   : candidate.provider === 'groq'
                   ? createGroqChatCompletionStream({
-                      instructions: systemInstruction,
+                      instructions: modelSystemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
                     })
