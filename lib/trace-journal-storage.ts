@@ -68,7 +68,7 @@ export async function loadCachedJournalRecords(): Promise<TraceJournalRecord[]> 
     });
   } catch { /* Use localStorage fallback. */ }
   if (!records.length) records = readLocal();
-  return records.map((record) => ({ ...record, modelRoute: (record.modelRoute as string) === 'PR' ? 'GS' : record.modelRoute })).filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
+  return records.map((record) => ({ ...record, modelRoute: (record.modelRoute as string) === 'PR' ? 'GS' : record.modelRoute, payload: record.payload?.modelRoute === 'PR' ? { ...record.payload, modelRoute: 'GS' } : record.payload })).filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
 }
 export async function loadCachedJournalRecord(id: string): Promise<TraceJournalRecord | null> {
   if ((await getTombstoneIds()).has(id)) return null;
