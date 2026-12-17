@@ -877,7 +877,7 @@ export function SignalResult({
 
             <div className="mt-4 border-l-2 border-sky-400/40 pl-3 sm:pl-4">
               <p className="max-w-none text-[14px] leading-[1.85] text-slate-200 whitespace-pre-line sm:text-[15px]">
-                {renderTechnicalAnalysis(signal.technicalRationale.filter(Boolean).join('\\n\\n'), signal.signalType)}
+                {renderTechnicalAnalysis(signal.technicalRationale.filter(Boolean).join('\n\n'), signal.signalType)}
               </p>
             </div>
           </div>
