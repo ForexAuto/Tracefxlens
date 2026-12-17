@@ -41,6 +41,8 @@ export function VoiceNarationWorkspace() {
   const [audioUrl, setAudioUrl] = useState('');
   const audioRef = useRef<HTMLAudioElement>(null);
 
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+
   const stopPlayback = useCallback(() => {
     if (audioRef.current) audioRef.current.pause();
     setPlaying(false);
@@ -95,7 +97,7 @@ export function VoiceNarationWorkspace() {
         <header className="mb-8">
           <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300"><Mic2 className="h-4 w-4" /> Voice workspace</div>
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl">Voice Naration</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">A fresh narration workspace. Enter your own text, choose the voice engine, and control playback manually.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Enter your own text, generate narration with Gemini TTS, and control playback manually.</p>
         </header>
 
         <section className="space-y-3">
