@@ -31,6 +31,7 @@ import {
   TradingSignalResponse,
 } from '@/lib/trading-data';
 import {
+  clearVoiceBriefing,
   loadWorkspaceState,
   saveWorkspaceState,
 } from '@/lib/workspace-storage';
@@ -1522,6 +1523,7 @@ Trigger & Tight Stop
         icon={<RotateCcw className="h-4 w-4 text-sky-400" />}
         onConfirm={() => {
           setNewScanConfirmOpen(false);
+          void clearVoiceBriefing();
           handleReset();
         }}
         onCancel={() => setNewScanConfirmOpen(false)}
@@ -1538,6 +1540,7 @@ Trigger & Tight Stop
         icon={<ScanLine className="h-4 w-4 text-sky-400" />}
         onConfirm={() => {
           setReanalyzeConfirmOpen(false);
+          void clearVoiceBriefing();
           handleAnalyze();
         }}
         onCancel={() => setReanalyzeConfirmOpen(false)}
