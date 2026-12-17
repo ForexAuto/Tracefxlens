@@ -4,11 +4,14 @@ import {
   hasGeminiApiKey,
 } from '@/lib/gemini';
 
-export const OPENAI_TRADING_MODEL = 'gpt-6.1-sol';
+export const OPENAI_SOL_MODEL = 'gpt-6.1-sol';
+export const OPENAI_ASTRA_MODEL = 'gpt-6.3-astra';
+export const OPENAI_TRADING_MODEL = OPENAI_SOL_MODEL;
 const DEFAULT_GPT_FALLBACK_TIMEOUT_MS = 28000;
 
 type OpenAIRequestOptions = {
   input: unknown;
+  model?: string;
   instructions?: string;
   signal?: AbortSignal;
   reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -90,7 +93,7 @@ function ensureJsonInstruction(input: unknown): unknown {
 
 function requestBody(options: OpenAIRequestOptions) {
   return {
-    model: OPENAI_TRADING_MODEL,
+    model: options.model || OPENAI_TRADING_MODEL,
     input: options.responseFormat === 'json_object'
       ? ensureJsonInstruction(options.input)
       : options.input,
