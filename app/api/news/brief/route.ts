@@ -1,5 +1,5 @@
 import { createOpenAIResponse, extractOpenAIOutputText, hasOpenAIApiKey } from '@/lib/openai';
-import { createGoogleModelResponse, GOOGLE_GEMMA_MODEL, GEMINI_FALLBACK_MODEL, hasGeminiApiKey } from '@/lib/gemini';
+import { createGoogleModelResponse, GEMINI_FALLBACK_MODEL, GEMINI_HYDROGEN_MODEL, hasGeminiApiKey } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import type { EventAiMacroBrief, MacroCalendarEvent } from '@/lib/macro-news';
 
@@ -70,13 +70,13 @@ function extractFirstJson(raw: string): Record<string, unknown> | null {
 export async function POST(req: NextRequest) {
   let event: MacroCalendarEvent | null = null;
   let forceRefresh = false;
-  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
+  let selectedModel: 'FB' | 'PR' | 'HY' = 'FB';
 
   try {
     const body = await req.json();
     event = (body?.event as MacroCalendarEvent) || null;
     forceRefresh = Boolean(body?.forceRefresh);
-    selectedModel = body?.selectedModel === 'FB' || body?.selectedModel === 'PR' ? body.selectedModel : 'GM';
+    selectedModel = body?.selectedModel === 'PR' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }
@@ -138,7 +138,7 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
           input: prompt,
           responseFormat: 'json_object',
           signal: req.signal,
-        }, selectedModel === 'GM' ? GOOGLE_GEMMA_MODEL : GEMINI_FALLBACK_MODEL);
+        }, selectedModel === 'HY' ? GEMINI_HYDROGEN_MODEL : GEMINI_FALLBACK_MODEL);
 
     const parsed = extractFirstJson(extractOpenAIOutputText(response));
     if (!parsed || !parsed.headlineVerdict) {
@@ -151,7 +151,7 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
       bullishPrintPlaybook: String(parsed.bullishPrintPlaybook || '').trim(),
       bearishPrintPlaybook: String(parsed.bearishPrintPlaybook || '').trim(),
       crtExecutionTip: String(parsed.crtExecutionTip || '').trim(),
-      generatedBy: selectedModel === 'PR' ? 'openai' : selectedModel === 'FB' ? 'gemini' : 'gemma',
+      generatedBy: selectedModel === 'PR' ? 'openai' : 'gemini',
       generatedAtIso: new Date().toISOString(),
     };
     if (briefCache.size > 250) {
