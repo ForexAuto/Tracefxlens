@@ -23,9 +23,9 @@ export async function middleware(request: NextRequest) {
       );
     }
     if (isLogin) {
-      return NextResponse.next({
-        headers: { 'Cache-Control': 'private, no-store, max-age=0' },
-      });
+      const response = NextResponse.next();
+      response.headers.set('Cache-Control', 'private, no-store, max-age=0');
+      return response;
     }
     const url = request.nextUrl.clone();
     url.pathname = '/login';
@@ -69,10 +69,12 @@ export async function middleware(request: NextRequest) {
       return redirect;
     }
     response.headers.set('Cache-Control', 'private, no-store, max-age=0');
-    if (subject && !isOwner) {
+    if (subject && !isOwner && request.nextUrl.searchParams.get('error') !== 'not-authorized') {
       const url = request.nextUrl.clone();
       url.searchParams.set('error', 'not-authorized');
-      return NextResponse.rewrite(url, response);
+      const redirect = NextResponse.redirect(url);
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
     }
     return response;
   }
