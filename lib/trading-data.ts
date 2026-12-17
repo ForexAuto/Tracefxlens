@@ -323,7 +323,7 @@ export interface VisionVerificationMeta {
 
 export interface TradingSignalResponse {
   isValidChart: boolean;
-  modelRoute?: 'PR' | 'FB' | 'GM' | 'HY';
+  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY';
   validationMessage?: string;
   analysisMode?: AnalysisMode;
   crtContext?: CrtTopDownContext;
