@@ -14,6 +14,12 @@ function decodeBase64(value: string): Uint8Array {
   return bytes;
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 function makeWav(pcm: Uint8Array, sampleRate: number): Blob {
   const wav = new Uint8Array(44 + pcm.length);
   const view = new DataView(wav.buffer);
@@ -26,7 +32,7 @@ function makeWav(pcm: Uint8Array, sampleRate: number): Blob {
   view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data');
   view.setUint32(40, pcm.length, true);
   wav.set(pcm, 44);
-  return new Blob([wav], { type: 'audio/wav' });
+  return new Blob([toArrayBuffer(wav)], { type: 'audio/wav' });
 }
 
 export function VoiceNarationWorkspace() {
@@ -101,10 +107,10 @@ export function VoiceNarationWorkspace() {
       const audioBytes = decodeBase64(result.audio);
       const mimeType = result.mimeType || 'audio/pcm;rate=24000';
       const audioBlob = mimeType.toLowerCase().includes('wav')
-        ? new Blob([audioBytes], { type: 'audio/wav' })
+        ? new Blob([toArrayBuffer(audioBytes)], { type: 'audio/wav' })
         : mimeType.toLowerCase().includes('pcm') || mimeType.toLowerCase().includes('l16')
           ? makeWav(audioBytes, Number(mimeType.match(/rate=(\\d+)/i)?.[1] || 24000))
-          : new Blob([audioBytes], { type: mimeType });
+          : new Blob([toArrayBuffer(audioBytes)], { type: mimeType });
       const url = URL.createObjectURL(audioBlob);
       setAudioUrl(url);
       setStatus('Gemini narration is ready. Press Play when you are ready.');
