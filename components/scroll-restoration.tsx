@@ -21,14 +21,10 @@ function readPositions(): ScrollPositionMap {
 }
 
 function savePosition(path: string) {
+  if (!path) return;
   try {
     const positions = readPositions();
-    positions[path] = {
-      x: window.scrollX,
-      y: window.scrollY,
-      updatedAt: Date.now(),
-    };
-
+    positions[path] = { x: window.scrollX, y: window.scrollY, updatedAt: Date.now() };
     const trimmed = Object.entries(positions)
       .sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0))
       .slice(0, MAX_SAVED_ROUTES);
@@ -41,34 +37,47 @@ function savePosition(path: string) {
 export function ScrollRestoration() {
   const pathname = usePathname();
 
+  // Save before Next.js processes an internal navigation. Its default behavior
+  // may scroll to the top before the outgoing route's effect cleanup runs.
   useEffect(() => {
-    if ('scrollRestoration' in window.history) {
-      window.history.scrollRestoration = 'manual';
-    }
+    if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
 
-    let activePath = pathname;
     let saveFrame = 0;
+    const saveCurrent = () => savePosition(pathname);
 
-    const persistCurrentPosition = () => {
+    const onScroll = () => {
       if (saveFrame) return;
       saveFrame = window.requestAnimationFrame(() => {
         saveFrame = 0;
-        savePosition(activePath);
+        saveCurrent();
       });
     };
 
-    const persistImmediately = () => savePosition(activePath);
+    const onDocumentClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest('a[href]');
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target === '_blank' || anchor.hasAttribute('download')) return;
 
-    window.addEventListener('scroll', persistCurrentPosition, { passive: true });
-    window.addEventListener('pagehide', persistImmediately);
-    window.addEventListener('beforeunload', persistImmediately);
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin || destination.pathname === pathname) return;
+      saveCurrent();
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('click', onDocumentClick, true);
+    window.addEventListener('pagehide', saveCurrent);
+    window.addEventListener('beforeunload', saveCurrent);
 
     return () => {
-      persistImmediately();
+      // Do not save here: Next.js may already have reset scroll during navigation.
       if (saveFrame) window.cancelAnimationFrame(saveFrame);
-      window.removeEventListener('scroll', persistCurrentPosition);
-      window.removeEventListener('pagehide', persistImmediately);
-      window.removeEventListener('beforeunload', persistImmediately);
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('click', onDocumentClick, true);
+      window.removeEventListener('pagehide', saveCurrent);
+      window.removeEventListener('beforeunload', saveCurrent);
     };
   }, [pathname]);
 
@@ -78,58 +87,67 @@ export function ScrollRestoration() {
     let cancelled = false;
     let userMoved = false;
     let observer: ResizeObserver | null = null;
-    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-    let firstFrame = 0;
-    let secondFrame = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let frame = 0;
 
     const saved = readPositions()[pathname];
     if (!saved || (!saved.x && !saved.y)) return;
 
-    const markUserMovement = () => {
+    const cleanup = () => {
+      if (observer) observer.disconnect();
+      if (retryTimer) clearTimeout(retryTimer);
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('wheel', onUserInput);
+      window.removeEventListener('touchstart', onUserInput);
+      window.removeEventListener('pointerdown', onUserInput);
+      window.removeEventListener('keydown', onUserInput);
+    };
+
+    const onUserInput = () => {
       userMoved = true;
       cleanup();
     };
 
-    const cleanup = () => {
-      if (observer) observer.disconnect();
-      if (fallbackTimer) clearTimeout(fallbackTimer);
-      if (firstFrame) window.cancelAnimationFrame(firstFrame);
-      if (secondFrame) window.cancelAnimationFrame(secondFrame);
-      window.removeEventListener('wheel', markUserMovement);
-      window.removeEventListener('touchstart', markUserMovement);
-      window.removeEventListener('keydown', markUserMovement);
-    };
-
     const restore = () => {
       if (cancelled || userMoved) return;
-      window.scrollTo({ left: saved.x, top: saved.y, behavior: 'auto' });
+      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const maxX = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+      // Wait for asynchronously rendered page content instead of restoring to a
+      // clamped position near the top.
+      if (saved.y > maxY + 2 && retryTimer === null) {
+        observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
+          if (saved.y <= document.documentElement.scrollHeight - window.innerHeight + 2) {
+            if (observer) observer.disconnect();
+            observer = null;
+            if (retryTimer) clearTimeout(retryTimer);
+            retryTimer = null;
+            frame = window.requestAnimationFrame(() => window.scrollTo({ left: Math.min(saved.x, maxX), top: saved.y, behavior: 'auto' }));
+          }
+        }) : null;
+        if (observer) {
+          observer.observe(document.documentElement);
+          observer.observe(document.body);
+        }
+        retryTimer = setTimeout(() => {
+          if (observer) observer.disconnect();
+          observer = null;
+          retryTimer = null;
+          if (!cancelled && !userMoved) window.scrollTo({ left: saved.x, top: Math.min(saved.y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight)), behavior: 'auto' });
+          cleanup();
+        }, 2500);
+        return;
+      }
+      window.scrollTo({ left: Math.min(saved.x, maxX), top: Math.min(saved.y, maxY), behavior: 'auto' });
       cleanup();
     };
 
-    const canRestoreWithoutClamping = () =>
-      document.documentElement.scrollHeight >= saved.y + window.innerHeight - 2;
+    window.addEventListener('wheel', onUserInput, { passive: true });
+    window.addEventListener('touchstart', onUserInput, { passive: true });
+    window.addEventListener('pointerdown', onUserInput, { passive: true });
+    window.addEventListener('keydown', onUserInput);
 
-    window.addEventListener('wheel', markUserMovement, { passive: true });
-    window.addEventListener('touchstart', markUserMovement, { passive: true });
-    window.addEventListener('keydown', markUserMovement);
-
-    firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        if (canRestoreWithoutClamping()) {
-          restore();
-          return;
-        }
-
-        if (typeof ResizeObserver !== 'undefined') {
-          observer = new ResizeObserver(() => {
-            if (canRestoreWithoutClamping()) restore();
-          });
-          observer.observe(document.documentElement);
-          if (document.body) observer.observe(document.body);
-        }
-
-        fallbackTimer = setTimeout(restore, 1800);
-      });
+    frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(restore);
     });
 
     return () => {
