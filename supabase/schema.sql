@@ -205,40 +205,12 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 5. Row Level Security (RLS) & Policies
---    Supports server routes using either SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY
---    while blocking updates to already-locked rows and blocking unauthorized deletes.
+-- 5. Row Level Security (RLS)
+--    Data API access is intentionally closed to anon/authenticated. TraceFX Lens
+--    accesses these tables through trusted server routes using service_role.
+--    Per-user ownership policies will be introduced with the Auth owner account.
 -- -----------------------------------------------------------------------------
 alter table public.signal_history enable row level security;
-
-drop policy if exists "signal_history_select_policy" on public.signal_history;
-create policy "signal_history_select_policy"
-  on public.signal_history
-  for select
-  to anon, authenticated, service_role
-  using (true);
-
-drop policy if exists "signal_history_insert_policy" on public.signal_history;
-create policy "signal_history_insert_policy"
-  on public.signal_history
-  for insert
-  to anon, authenticated, service_role
-  with check (true);
-
-drop policy if exists "signal_history_lock_outcome_policy" on public.signal_history;
-create policy "signal_history_lock_outcome_policy"
-  on public.signal_history
-  for update
-  to anon, authenticated, service_role
-  using (outcome is null)
-  with check (outcome in ('WON', 'LOST'));
-
-drop policy if exists "signal_history_delete_policy" on public.signal_history;
-create policy "signal_history_delete_policy"
-  on public.signal_history
-  for delete
-  to anon, authenticated, service_role
-  using (true);
 
 -- -----------------------------------------------------------------------------
 -- 6. Institutional Performance & Analytics Views
@@ -286,10 +258,13 @@ from public.signal_history
 group by pair, timeframe
 order by last_signal_at desc;
 
-grant select, insert, update, delete on public.signal_history to anon, authenticated, service_role;
-grant select on public.signal_performance_summary to anon, authenticated, service_role;
-grant select on public.signal_pair_breakdown to anon, authenticated, service_role;
-grant execute on function public.lock_signal_outcome(text, text) to anon, authenticated, service_role;
+-- Only trusted server-side service_role may access the public data objects.
+revoke all privileges on all tables in schema public from anon, authenticated;
+revoke all privileges on all sequences in schema public from anon, authenticated;
+grant select, insert, update, delete on public.signal_history to service_role;
+grant select on public.signal_performance_summary, public.signal_pair_breakdown to service_role;
+revoke execute on function public.lock_signal_outcome(text, text) from public, anon, authenticated;
+grant execute on function public.lock_signal_outcome(text, text) to service_role;
 
 -- Trace Journal: only explicitly logged BUY/SELL signals become trade records.
 create table if not exists public.trace_journal (
@@ -305,15 +280,7 @@ create table if not exists public.trace_journal (
 );
 create index if not exists idx_trace_journal_created_at on public.trace_journal(created_at desc);
 alter table public.trace_journal enable row level security;
-drop policy if exists "trace_journal_select_policy" on public.trace_journal;
-create policy "trace_journal_select_policy" on public.trace_journal for select to anon, authenticated, service_role using (true);
-drop policy if exists "trace_journal_insert_policy" on public.trace_journal;
-create policy "trace_journal_insert_policy" on public.trace_journal for insert to anon, authenticated, service_role with check (true);
-drop policy if exists "trace_journal_update_policy" on public.trace_journal;
-create policy "trace_journal_update_policy" on public.trace_journal for update to anon, authenticated, service_role using (true) with check (true);
-drop policy if exists "trace_journal_delete_policy" on public.trace_journal;
-create policy "trace_journal_delete_policy" on public.trace_journal for delete to anon, authenticated, service_role using (true);
-grant select, insert, update, delete on public.trace_journal to anon, authenticated, service_role;
+-- No anon/authenticated policies are created. RLS defaults to deny.
 -- Retired model guard: preserve old GM attribution for historical rows, but block
 -- new GM signals. A pre-existing GM signal may still be logged into Trace Journal.
 create or replace function public.reject_retired_gm_model_route()
