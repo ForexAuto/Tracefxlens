@@ -70,13 +70,13 @@ function extractFirstJson(raw: string): Record<string, unknown> | null {
 export async function POST(req: NextRequest) {
   let event: MacroCalendarEvent | null = null;
   let forceRefresh = false;
-  let selectedModel: 'FB' | 'PR' | 'HY' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' = 'FB';
 
   try {
     const body = await req.json();
     event = (body?.event as MacroCalendarEvent) || null;
     forceRefresh = Boolean(body?.forceRefresh);
-    selectedModel = body?.selectedModel === 'PR' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    selectedModel = body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }
@@ -90,9 +90,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ brief: briefCache.get(cacheKey)! });
   }
 
-  const providerReady = selectedModel === 'PR' ? hasOpenAIApiKey() : hasGeminiApiKey();
+  const providerReady = (selectedModel === 'GA' || selectedModel === 'GS') ? hasOpenAIApiKey() : hasGeminiApiKey();
   if (!providerReady) {
-    const keyName = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const keyName = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
     return NextResponse.json({ error: keyName + ' is not configured for the selected model.' }, { status: 503 });
   }
 
@@ -124,8 +124,9 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
   ].join('\n');
 
   try {
-    const response = selectedModel === 'PR'
+    const response = selectedModel === 'GA' || selectedModel === 'GS'
       ? await createOpenAIResponse({
+          model: selectedModel === 'GA' ? 'gpt-6.3-astra' : 'gpt-6.1-sol',
           instructions: systemInstruction,
           input: prompt,
           responseFormat: 'json_object',
@@ -151,7 +152,7 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
       bullishPrintPlaybook: String(parsed.bullishPrintPlaybook || '').trim(),
       bearishPrintPlaybook: String(parsed.bearishPrintPlaybook || '').trim(),
       crtExecutionTip: String(parsed.crtExecutionTip || '').trim(),
-      generatedBy: selectedModel === 'PR' ? 'openai' : 'gemini',
+      generatedBy: (selectedModel === 'GA' || selectedModel === 'GS') ? 'openai' : 'gemini',
       generatedAtIso: new Date().toISOString(),
     };
     if (briefCache.size > 250) {
