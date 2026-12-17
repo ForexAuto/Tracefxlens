@@ -50,7 +50,6 @@ export async function POST(request: NextRequest) {
           }],
           config: {
             responseModalities: ['AUDIO'],
-            responseFormat: [{ audio: { mimeType: 'audio/l16', sampleRate: 24000 } }],
             speechConfig: { voiceConfig: { voice: 'Charon' } },
           },
         });
