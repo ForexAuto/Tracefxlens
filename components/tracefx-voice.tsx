@@ -21,30 +21,30 @@ function buildNarration(signal: TradingSignalResponse): string {
     ? `Confidence is ${signal.signalConfidence} percent.`
     : '';
   const rationale = (signal.technicalRationale || [])
-    .slice(0, 3)
-    .map((item) => String(item))
+    .slice(0, 2)
+    .map((item) => String(item).trim().replace(/[.!?]+$/g, ''))
     .join('. ');
   const preferredTarget = signal.preferredTakeProfit
-    ? `The AI recommended main target is take profit ${signal.preferredTakeProfit}. ${signal.preferredTakeProfitReason || ''}`
+    ? `The preferred main target is ${signal.preferredTakeProfit}. ${signal.preferredTakeProfitReason || ''}`
     : '';
   const crt = signal.crtContext
     ? `Top-down analysis. Macro timeframe ${signal.crtContext.macroTimeframe}, execution timeframe ${signal.crtContext.executionTimeframe}. Macro bias ${signal.crtContext.h1Bias}. CRT validity: ${signal.crtContext.h1CrtValid ? 'valid' : 'invalid'}.`
     : '';
 
   return [
-    `TraceFX Lens analysis for ${signal.detectedPair}, on the ${signal.detectedTimeframe} timeframe.`,
+    `TraceFX Lens. ${signal.detectedPair}, ${signal.detectedTimeframe} chart.`,
     side,
     confidence,
     crt,
-    `Execution plan. ${signal.executionCategory || signal.orderType || 'Market'} order. Current market price ${signal.currentMarketPrice}. Entry ${signal.entryPrice}. Stop loss ${signal.stopLoss}.`,
-    `Take profit one ${signal.takeProfit1}. Take profit two ${signal.takeProfit2}. Take profit three ${signal.takeProfit3}.`,
+    `Here is the execution plan. ${signal.executionCategory || signal.orderType || 'Market'} order. Market price: ${signal.currentMarketPrice}. Entry: ${signal.entryPrice}. Stop loss: ${signal.stopLoss}.`,
+    `Profit targets: ${signal.takeProfit1}, ${signal.takeProfit2}, and ${signal.takeProfit3}.`,
     preferredTarget,
-    `Risk to reward ratio ${signal.riskRewardRatio}.`,
-    signal.entryTriggerNote ? `Entry trigger: ${signal.entryTriggerNote}.` : '',
-    rationale ? `Technical reasoning. ${rationale}.` : '',
-    signal.invalidationCondition ? `The setup is invalidated if ${signal.invalidationCondition}.` : '',
-    'This is a technical chart assessment, not a guarantee of market direction. Confirm price action before execution.',
-  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 3200);
+    `Risk to reward: ${signal.riskRewardRatio}.`,
+    signal.entryTriggerNote ? `Wait for this entry confirmation: ${signal.entryTriggerNote}.` : '',
+    rationale ? `The reasoning is as follows. ${rationale}.` : '',
+    signal.invalidationCondition ? `The setup is invalid if ${signal.invalidationCondition}.` : '',
+    'That is the briefing. Stay disciplined, and confirm the price action before execution.',
+  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 2800);
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -117,6 +117,7 @@ export function TraceFxVoice({
   const pendingPcmChunksRef = useRef<Uint8Array[]>([]);
   const pendingPcmBytesRef = useRef(0);
   const streamStartedRef = useRef(false);
+  const pcmCarryByteRef = useRef<number | null>(null);
   const narration = useMemo(() => buildNarration(signal), [signal]);
 
   useEffect(() => {
@@ -153,18 +154,31 @@ export function TraceFxVoice({
         await context.resume();
       }
 
-      if (pcm.length >= 2) {
-        const usableLength = pcm.length - (pcm.length % 2);
-        const aligned = pcm.subarray(0, usableLength);
-        pendingPcmChunksRef.current.push(aligned);
-        pendingPcmBytesRef.current += aligned.length;
+      if (pcm.length > 0 || pcmCarryByteRef.current !== null) {
+        let incoming = pcm;
+        if (pcmCarryByteRef.current !== null) {
+          incoming = new Uint8Array(pcm.length + 1);
+          incoming[0] = pcmCarryByteRef.current;
+          incoming.set(pcm, 1);
+          pcmCarryByteRef.current = null;
+        }
+        const usableLength = incoming.length - (incoming.length % 2);
+        if (usableLength > 0) {
+          const aligned = incoming.subarray(0, usableLength);
+          pendingPcmChunksRef.current.push(aligned);
+          pendingPcmBytesRef.current += aligned.length;
+        }
+        if (usableLength < incoming.length) {
+          pcmCarryByteRef.current = incoming[incoming.length - 1];
+        }
       }
+      if (forceFlush) pcmCarryByteRef.current = null;
 
       const queuedSeconds = pendingPcmBytesRef.current / 48000;
       const underrun = streamStartedRef.current
         && nextAudioTimeRef.current <= context.currentTime + 0.18;
-      if (!forceFlush && !streamStartedRef.current && queuedSeconds < 0.85) return;
-      if (!forceFlush && underrun && queuedSeconds < 0.45) return;
+      if (!forceFlush && !streamStartedRef.current && queuedSeconds < 1.25) return;
+      if (!forceFlush && underrun && queuedSeconds < 0.9) return;
       if (pendingPcmBytesRef.current < 2) return;
 
       if (!streamStartedRef.current || underrun) {
@@ -204,7 +218,7 @@ export function TraceFxVoice({
       nextAudioTimeRef.current = startAt + buffer.duration;
       if (mountedRef.current) {
         setStreamingAudioAvailable(true);
-        setPlaying(true);
+        if (!userPausedRef.current) setPlaying(true);
       }
     } catch {
       streamPlaybackFailedRef.current = true;
@@ -226,6 +240,7 @@ export function TraceFxVoice({
     pendingPcmChunksRef.current = [];
     pendingPcmBytesRef.current = 0;
     streamStartedRef.current = false;
+    pcmCarryByteRef.current = null;
     nextAudioTimeRef.current = 0;
     void saveVoiceBriefing({ status: 'pending', narration });
 
@@ -270,7 +285,7 @@ export function TraceFxVoice({
         const { value, done } = await reader.read();
         if (done) break;
         pending += decoder.decode(value, { stream: true });
-        const lines = pending.split('\\n');
+        const lines = pending.split('\n');
         pending = lines.pop() || '';
         for (const line of lines) await processLine(line);
       }
