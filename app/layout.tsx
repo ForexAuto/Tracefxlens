@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Outfit, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import { PwaProvider } from '@/components/pwa-provider';
+import { ScrollRestoration } from '@/components/scroll-restoration';
 import { AppFooter } from '@/components/app-footer';
 import './globals.css';
 
@@ -87,6 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         className="min-h-screen bg-[#090D16] font-[family-name:var(--font-sans)] text-slate-100 antialiased selection:bg-sky-500/25 selection:text-sky-100"
       >
         <PwaProvider>
+          <ScrollRestoration />
           {children}
           <AppFooter />
         </PwaProvider>
