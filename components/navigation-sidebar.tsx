@@ -20,6 +20,7 @@ import {
 } from '@/lib/history-storage';
 import type { SignalHistoryRecord } from '@/lib/trading-data';
 import { usePWA } from '@/components/pwa-provider';
+import { AuthSignOut } from '@/components/auth-signout';
 
 interface AppHeaderWithSidebarProps {
   activeRoute: 'analyze' | 'news' | 'history' | 'trace-journal' | 'model-management' | 'voice-naration';
@@ -489,6 +490,9 @@ export function AppHeaderWithSidebar({
                     <div className="mt-0.5 text-[11px] text-slate-500">Open</div>
                   </div>
                 </div>
+              </div>
+              <div className="border-t border-slate-800/80 p-4">
+                <AuthSignOut />
               </div>
           </aside>
         </div>
