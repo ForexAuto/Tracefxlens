@@ -130,15 +130,11 @@ The current provider routing is:
 
 | Route label | Provider/model | Purpose |
 |---|---|---|
-| **GM** | OpenRouter — `google/gemma-4-26b-a4b-it:free` | Default free multimodal chart-analysis provider |
-| **FB** | Google Gemini — `gemini-3.1-flash-lite` | Free-provider fallback when Gemini is configured |
-| **PR** | OpenAI Responses API — `gpt-6.1-sol` | Paid fallback only when `ENABLE_PAID_OPENAI_FALLBACK=true` and `OPENAI_API_KEY` is configured |
+| **FB** | Google Gemini — `gemini-3.1-flash-lite` | Google AI Studio chart and news analysis |
+| **HY** | Google Gemini — `gemini-4-hydrogen` | Explicitly selected Hydrogen analysis route |
+| **PR** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected paid GPT analysis route |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. Paid GPT is deliberately excluded unless explicitly selected and configured. The UI records the provider that actually produced the signal: GM for Gemma, FB for Gemini, PR for GPT, 
-
-Gemma is called through OpenRouter's OpenAI-compatible Chat Completions streaming endpoint. The adapter forwards the original chart images as image inputs, alongside the existing analysis instructions. The same stream parser, signal schema, execution-strategy validation, CRT checks, history persistence, and journal workflow are retained.
-
-The free model endpoint has provider-side rate limits and availability constraints. OpenRouter currently documents a 20 requests/minute and 50 requests/day cap for free model variants on an unfunded account. Free access is not an uptime guarantee; Gemini can be used as a fallback when configured.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, and PR for GPT.
 
 ## Market data and trading sessions
 
@@ -208,9 +204,9 @@ Next.js App Router pages and React workspaces
    v
 Next.js API route handlers
    |                 |
-   |                 +----> Google Gemini API (direct Gemma 4 for Analyze; Gemini fallback remains disabled in GM-only mode)
+   |                 +----> Google Gemini API (FB or HY, explicitly selected)
    |                 |
-   |                 +----> OpenAI Responses API (disabled in GM-only mode)
+   |                 +----> OpenAI Responses API (PR, explicitly selected)
    |                 |
    |                 +----> Calendar / quote / session data sources
    |
@@ -239,7 +235,7 @@ The service worker uses `skipWaiting` and `clientsClaim` so an updated worker ca
 - **Framework:** Next.js 15 (App Router)
 - **Language:** TypeScript
 - **UI:** React 19, Tailwind CSS 4, Motion, Lucide React
-- **AI:** Google Gemini API via `@google/genai` (Analyze currently calls Gemma 4 26B A4B directly; PR/FB fallbacks are disabled)
+- **AI:** Google Gemini API via `@google/genai` and OpenAI Responses API, routed by explicit model selection
 - **Database:** Supabase PostgreSQL via `@supabase/supabase-js`
 - **PWA/offline:** Serwist
 - **Build tooling:** npm, ESLint, PostCSS
@@ -251,8 +247,7 @@ Create a local `.env.local` file for development. In Render, add the same variab
 
 | Variable | Required? | Description |
 |---|---|---|
-| `GEMINI_API_KEY` | Required for Analyze GM-only mode | Server-side Google AI Studio key used to call Gemma 4 26B A4B directly through the Gemini API. |
-| `OPENROUTER_API_KEY` | Legacy / unused by Analyze | Retained temporarily during the direct-Google migration; Analyze no longer calls OpenRouter. |
+| `GEMINI_API_KEY` | Required for FB/HY | Server-side Google AI Studio key for Gemini Flash Lite and Gemini Hydrogen. |
 | `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when PR is explicitly selected and paid access is enabled. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
@@ -263,7 +258,6 @@ Create a local `.env.local` file for development. In Render, add the same variab
 Example:
 
 ```dotenv
-OPENROUTER_API_KEY=your_openrouter_api_key
 GEMINI_API_KEY=your_gemini_api_key
 ENABLE_PAID_OPENAI_FALLBACK=false
 # Only add OPENAI_API_KEY if you intentionally enable paid GPT fallback.
