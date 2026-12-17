@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Volume2 } from 'lucide-react';
 import type { TradingSignalResponse } from '@/lib/trading-data';
+import { loadVoiceBriefing, saveVoiceBriefing } from '@/lib/workspace-storage';
 
 interface TraceFxVoiceProps {
   signal: TradingSignalResponse;
@@ -58,9 +59,34 @@ export function TraceFxVoice({
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioUrlRef = useRef('');
+  const mountedRef = useRef(false);
+  const [briefingLoaded, setBriefingLoaded] = useState(false);
   const autoTriggeredRef = useRef(false);
   const requestIdRef = useRef(0);
   const narration = useMemo(() => buildNarration(signal), [signal]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let cancelled = false;
+    void loadVoiceBriefing().then((saved) => {
+      if (cancelled) return;
+      if (saved?.status === 'ready' && saved.audio) {
+        const binary = atob(saved.audio);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: saved.mimeType || 'audio/wav' }));
+        audioUrlRef.current = url;
+        setAudioUrl(url);
+      }
+      setBriefingLoaded(true);
+    }).catch(() => {
+      if (!cancelled) setBriefingLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
+  }, []);
 
   const generateAndPlay = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -68,6 +94,7 @@ export function TraceFxVoice({
     setPlaybackBlocked(false);
     setLoading(true);
     setPlaying(false);
+    await saveVoiceBriefing({ status: 'pending', narration });
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -91,10 +118,17 @@ export function TraceFxVoice({
       const binary = atob(result.audio);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      await saveVoiceBriefing({
+        status: 'ready',
+        narration,
+        audio: result.audio,
+        mimeType: result.mimeType || 'audio/wav',
+      });
       const url = URL.createObjectURL(
         new Blob([bytes], { type: result.mimeType || 'audio/wav' })
       );
       audioUrlRef.current = url;
+      if (!mountedRef.current) return;
       setAudioUrl(url);
 
       if (audioRef.current) {
@@ -109,10 +143,10 @@ export function TraceFxVoice({
       }
     } catch (err) {
       if (requestId === requestIdRef.current) {
-        setError(err instanceof Error ? err.message : 'Voice generation failed.');
+        if (mountedRef.current) setError(err instanceof Error ? err.message : 'Voice generation failed.');
       }
     } finally {
-      if (requestId === requestIdRef.current) setLoading(false);
+      if (requestId === requestIdRef.current && mountedRef.current) setLoading(false);
     }
   }, [narration]);
 
@@ -128,6 +162,7 @@ export function TraceFxVoice({
   }, [audioUrl]);
 
   useEffect(() => {
+    if (!briefingLoaded) return;
     if (!autoPlay) {
       autoTriggeredRef.current = false;
       return;
@@ -136,10 +171,9 @@ export function TraceFxVoice({
     autoTriggeredRef.current = true;
     onAutoPlayHandled?.();
     void generateAndPlay();
-  }, [autoPlay, generateAndPlay, onAutoPlayHandled]);
+  }, [autoPlay, briefingLoaded, generateAndPlay, onAutoPlayHandled]);
 
   useEffect(() => () => {
-    requestIdRef.current += 1;
     if (audioRef.current) audioRef.current.pause();
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
   }, []);
