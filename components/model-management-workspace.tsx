@@ -31,6 +31,7 @@ export function ModelManagementWorkspace() {
     setSelected(code);
     try {
       window.localStorage.setItem(MODEL_KEY, code);
+      window.dispatchEvent(new CustomEvent('tracefxlens:analysis-model-changed', { detail: { model: code } }));
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1800);
     } catch {
