@@ -295,7 +295,7 @@ export function SignalResult({
           )}
         </div>
 
-        <div className="border-t border-slate-800/80 p-5 sm:p-6">
+        <div className="border-t border-slate-800/80 px-0 py-5 sm:p-6">
           <p className="text-xs font-medium text-slate-400">
             {isCrtReadyMode
               ? 'Top-Down CRT Dominance Law'
@@ -473,7 +473,7 @@ export function SignalResult({
       {/* Primary Execution Coordinates: Current Price · Entry · Stop Loss */}
       <div className="grid grid-cols-1 divide-y divide-slate-800/80 border-t border-slate-800/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {/* Current Price */}
-        <div className="flex flex-col justify-center gap-3 p-4 sm:col-span-1 sm:p-5">
+        <div className="flex flex-col justify-center gap-3 px-0 py-4 sm:col-span-1 sm:p-5">
           <div className="text-lg font-semibold text-slate-200">Current Market</div>
           {liveQuote ? (
             <div className="space-y-2">
@@ -500,7 +500,7 @@ export function SignalResult({
         </div>
 
         {/* Entry Point */}
-        <div className="flex items-center justify-between p-4 sm:p-5">
+        <div className="flex items-center justify-between px-0 py-4 sm:p-5">
           <div>
             <div className="text-xs font-medium text-sky-400">
               {signal.signalType === 'HOLD'
