@@ -839,19 +839,9 @@ export function SignalResult({
             <span>{signal.confidenceSummary}</span>
           </div>
 
-          <ul className="mt-3 space-y-2">
-            {signal.technicalRationale.map((point, index) => (
-              <li
-                key={index}
-                className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-300"
-              >
-                <span className="mt-0.5 font-[family-name:var(--font-mono)] text-xs text-slate-500 tabular-nums shrink-0">
-                  0{index + 1}.
-                </span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-3 max-w-none text-sm leading-7 text-slate-300 whitespace-pre-line">
+            {signal.technicalRationale.filter(Boolean).join(' ')}
+          </p>
         </div>
 
         {(signal.keyLevels.length > 0 || structureCounts.total > 0) && (
