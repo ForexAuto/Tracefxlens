@@ -157,7 +157,7 @@ export async function createOpenAIResponse(options: OpenAIRequestOptions): Promi
     const hasOutputText = Boolean(extractOpenAIOutputText(json).trim());
     const hasToolCalls = Array.isArray(json?.output) && json.output.some((item: any) => item?.type === 'function_call');
     if (!hasOutputText && !hasToolCalls) throw new Error('OpenAI returned an empty response.');
-    return { ...json, provider: 'openai', model: OPENAI_TRADING_MODEL };
+    return { ...json, provider: 'openai', model: options.model || OPENAI_TRADING_MODEL };
   } finally {
     linked.cleanup();
   }
