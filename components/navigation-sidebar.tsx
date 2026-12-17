@@ -11,7 +11,6 @@ import {
   BookOpen,
   Cpu,
   Mic2,
-  Download,
   ChevronRight,
 } from 'lucide-react';
 import {
@@ -433,31 +432,9 @@ export function AppHeaderWithSidebar({
                   <ChevronRight className="h-4 w-4 shrink-0" />
                 </Link>
 
-                {!isInstalled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSidebarOpen(false);
-                      void triggerInstallOrGuide();
-                    }}
-                    className="group flex w-full min-h-[52px] items-center justify-between rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 py-2.5 text-left text-white hover:bg-sky-500/15 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-500/40 bg-sky-500/20 text-sky-300">
-                        <Download className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold">Install App</div>
-                        <div className="truncate text-xs text-sky-200/80">
-                          {isInstallable
-                            ? 'Ready for one-tap install'
-                            : 'OPPO, Android & iOS setup'}
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-sky-400" />
-                  </button>
-                )}
+                <div className="pt-1">
+                  <AuthSignOut prominent />
+                </div>
                 </div>
               </div>
 
@@ -490,9 +467,6 @@ export function AppHeaderWithSidebar({
                     <div className="mt-0.5 text-[11px] text-slate-500">Open</div>
                   </div>
                 </div>
-              </div>
-              <div className="border-t border-slate-800/80 p-4">
-                <AuthSignOut />
               </div>
           </aside>
         </div>
