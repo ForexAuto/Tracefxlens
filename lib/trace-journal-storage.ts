@@ -26,7 +26,7 @@ export function isJournalCacheFresh(): boolean {
 }
 function readLocal(): TraceJournalRecord[] {
   if (typeof window === 'undefined') return [];
-  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.map((record) => ({ ...record, modelRoute: record?.modelRoute === 'PR' ? 'GS' : record?.modelRoute })) : []; } catch { return []; }
 }
 function readLocalTombstones(): string[] {
   if (typeof window === 'undefined') return [];
@@ -68,7 +68,7 @@ export async function loadCachedJournalRecords(): Promise<TraceJournalRecord[]> 
     });
   } catch { /* Use localStorage fallback. */ }
   if (!records.length) records = readLocal();
-  return records.filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
+  return records.map((record) => ({ ...record, modelRoute: record.modelRoute === 'PR' ? 'GS' : record.modelRoute })).filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
 }
 export async function loadCachedJournalRecord(id: string): Promise<TraceJournalRecord | null> {
   if ((await getTombstoneIds()).has(id)) return null;
