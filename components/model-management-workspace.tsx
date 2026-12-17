@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Cpu, Gauge, ShieldCheck } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
-type ModelCode = 'GM' | 'FB' | 'PR';
+type ModelCode = 'GM' | 'FB' | 'PR' | 'QW';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
@@ -12,6 +12,7 @@ const models: Array<{ code: ModelCode; name: string; provider: string; detail: s
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Google AI Studio', detail: 'Direct Google Gemini API connection' },
   { code: 'FB', name: 'Gemini 3.1 Flash Lite', provider: 'Google AI Studio', detail: 'Direct Gemini API route' },
   { code: 'PR', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
+  { code: 'QW', name: 'Qwen 3.8 27B', provider: 'Groq', detail: 'Vision-enabled Groq API · Preview model' },
 ];
 
 export function ModelManagementWorkspace() {
@@ -21,7 +22,7 @@ export function ModelManagementWorkspace() {
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
-      if (stored === 'GM' || stored === 'FB' || stored === 'PR') setSelected(stored);
+      if (stored === 'GM' || stored === 'FB' || stored === 'PR' || stored === 'QW') setSelected(stored);
     } catch {}
   }, []);
 
@@ -94,6 +95,10 @@ export function ModelManagementWorkspace() {
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-400" />
                 <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma and Gemini Flash use GEMINI_API_KEY. Google quota and model availability apply.</p></div>
+              </div>
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 h-4 w-4 text-sky-400" />
+                <div><p className="text-sm font-medium text-slate-200">Groq</p><p className="mt-1 text-xs text-slate-500">Qwen 3.8 27B uses GROQ_API_KEY. Supports chart-image input and structured JSON; preview availability and account limits apply.</p></div>
               </div>
               <div className="flex items-start gap-3">
                 <Gauge className="mt-0.5 h-4 w-4 text-slate-400" />
