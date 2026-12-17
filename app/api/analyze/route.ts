@@ -3,6 +3,7 @@ import {
   hasOpenAIApiKey,
   OPENAI_TRADING_MODEL,
 } from '@/lib/openai';
+import { createGroqChatCompletionStream, hasGroqApiKey, GROQ_QWEN_MODEL } from '@/lib/groq';
 import {
   createGeminiFallbackStream,
   GEMINI_FALLBACK_MODEL,
@@ -42,14 +43,14 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'google-gemma';
+  provider: 'openai' | 'gemini' | 'google-gemma' | 'groq';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR' | 'QW'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
   if (selectedModel === 'GM') {
@@ -70,6 +71,10 @@ function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate
       firstChunkTimeoutMs: 30000,
       stallTimeoutMs: 60000,
     }] : [];
+  }
+
+  if (selectedModel === 'QW') {
+    return hasGroqApiKey() ? [{ provider: 'groq', model: GROQ_QWEN_MODEL, label: 'Qwen 3.8 27B (QW · Groq)', firstChunkTimeoutMs: 45000, stallTimeoutMs: 60000 }] : [];
   }
 
   return hasOpenAIApiKey() ? [{
@@ -335,7 +340,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
+  let selectedModel: 'GM' | 'FB' | 'PR' | 'QW' = 'GM';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -350,7 +355,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' ? body.selectedModel : 'GM';
+    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' || body.selectedModel === 'QW' ? body.selectedModel : 'GM';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -389,8 +394,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'PR' ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : selectedModel === 'QW' ? 'GROQ_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'PR' ? 'OpenAI' : selectedModel === 'QW' ? 'Groq' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1199,7 +1204,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
+            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : activeCandidate?.provider === 'groq' ? 'QW' : 'PR',
             validationMessage: '',
             analysisMode,
             crtContext,
@@ -1299,6 +1304,12 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                     })
                   : candidate.provider === 'gemini'
                   ? createGeminiFallbackStream({
+                      instructions: systemInstruction,
+                      input: [{ role: 'user', content: multimodalParts }],
+                      signal: attemptController.signal,
+                    })
+                  : candidate.provider === 'groq'
+                  ? createGroqChatCompletionStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
