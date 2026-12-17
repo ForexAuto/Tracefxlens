@@ -32,14 +32,93 @@ function makeWav(pcm: Uint8Array, sampleRate: number): Blob {
   return new Blob([toArrayBuffer(wav)], { type: 'audio/wav' });
 }
 
+type SavedVoiceWorkspace = { text: string; audioBlob: Blob | null; updatedAt: number };
+
+const VOICE_DB_NAME = 'tracefx-voice-workspace';
+const VOICE_STORE_NAME = 'workspace';
+const VOICE_RECORD_KEY = 'current';
+
+function openVoiceDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(VOICE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(VOICE_STORE_NAME)) {
+        database.createObjectStore(VOICE_STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open voice workspace storage.'));
+  });
+}
+
+async function readVoiceWorkspace(): Promise<SavedVoiceWorkspace | null> {
+  const database = await openVoiceDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = database.transaction(VOICE_STORE_NAME, 'readonly');
+      const request = transaction.objectStore(VOICE_STORE_NAME).get(VOICE_RECORD_KEY);
+      request.onsuccess = () => resolve((request.result as SavedVoiceWorkspace | undefined) || null);
+      request.onerror = () => reject(request.error || new Error('Could not restore the voice workspace.'));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+async function writeVoiceWorkspace(value: SavedVoiceWorkspace): Promise<void> {
+  const database = await openVoiceDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(VOICE_STORE_NAME, 'readwrite');
+      transaction.objectStore(VOICE_STORE_NAME).put(value, VOICE_RECORD_KEY);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Could not save the voice workspace.'));
+      transaction.onabort = () => reject(transaction.error || new Error('Voice workspace save was interrupted.'));
+    });
+  } finally {
+    database.close();
+  }
+}
+
 export function VoiceNarationWorkspace() {
   const [text, setText] = useState('');
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void readVoiceWorkspace().then((saved) => {
+      if (!active) return;
+      if (saved) {
+        setText(saved.text || '');
+        if (saved.audioBlob instanceof Blob) {
+          setAudioBlob(saved.audioBlob);
+          setAudioUrl(URL.createObjectURL(saved.audioBlob));
+          setStatus('Your saved Gemini narration has been restored.');
+        }
+      }
+      setWorkspaceReady(true);
+    }).catch((cause) => {
+      if (!active) return;
+      setError(cause instanceof Error ? `Could not restore saved narration: ${cause.message}` : 'Could not restore saved narration.');
+      setWorkspaceReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceReady) return;
+    void writeVoiceWorkspace({ text, audioBlob, updatedAt: Date.now() }).catch((cause) => {
+      setError(cause instanceof Error ? `Could not save this workspace: ${cause.message}` : 'Could not save this workspace.');
+    });
+  }, [text, audioBlob, workspaceReady]);
 
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
 
@@ -52,6 +131,7 @@ export function VoiceNarationWorkspace() {
     stopPlayback();
     setError('');
     setStatus('');
+    setAudioBlob(null);
     setAudioUrl((current) => {
       if (current) URL.revokeObjectURL(current);
       return '';
@@ -80,6 +160,7 @@ export function VoiceNarationWorkspace() {
           ? makeWav(audioBytes, Number(mimeType.match(/rate=(\\d+)/i)?.[1] || 24000))
           : new Blob([toArrayBuffer(audioBytes)], { type: mimeType });
       const url = URL.createObjectURL(audioBlob);
+      setAudioBlob(audioBlob);
       setAudioUrl(url);
       setStatus('Gemini narration is ready. Press Play when you are ready.');
     } catch (cause) {
@@ -102,9 +183,9 @@ export function VoiceNarationWorkspace() {
 
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-3"><label htmlFor="narration-text" className="text-sm font-semibold text-white">Narration text</label><span className="text-[11px] tabular-nums text-slate-500">{text.length.toLocaleString()} characters</span></div>
-          <textarea id="narration-text" value={text} onChange={(event) => { setText(event.target.value); if (audioUrl) clearAudio(); }} placeholder="Paste or write the text you want narrated…" rows={11} className="w-full resize-y rounded-xl border border-slate-800 bg-[#0E1422] p-4 text-sm leading-7 text-slate-100 outline-none placeholder:text-slate-600 focus:border-cyan-400/50" />
+          <textarea id="narration-text" disabled={!workspaceReady} value={text} onChange={(event) => { setText(event.target.value); if (audioUrl) clearAudio(); }} placeholder={workspaceReady ? 'Paste or write the text you want narrated…' : 'Restoring your saved workspace…'} rows={11} className="w-full resize-y rounded-xl border border-slate-800 bg-[#0E1422] p-4 text-sm leading-7 text-slate-100 outline-none placeholder:text-slate-600 focus:border-cyan-400/50" />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void generateGemini()} disabled={loading || !text.trim()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"><WandSparkles className="h-4 w-4" />{loading ? 'Generating…' : 'Generate with Gemini'}</button>
+            <button type="button" onClick={() => void generateGemini()} disabled={!workspaceReady || loading || !text.trim()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"><WandSparkles className="h-4 w-4" />{loading ? 'Generating…' : 'Generate with Gemini'}</button>
             <button type="button" onClick={() => { stopPlayback(); setStatus('Narration stopped.'); }} disabled={!playing} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><Pause className="h-4 w-4" /> Stop</button>
             <button type="button" onClick={() => { setText(''); clearAudio(); }} disabled={!text && !audioUrl} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-400 hover:bg-slate-800 disabled:opacity-40"><RotateCcw className="h-4 w-4" /> Clear</button>
           </div>
