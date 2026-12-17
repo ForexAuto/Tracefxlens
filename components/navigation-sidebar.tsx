@@ -405,11 +405,6 @@ export function AppHeaderWithSidebar({
                     />
                   </Link>
 
-                <Link href="/voice-naration" onClick={() => setSidebarOpen(false)} className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${activeRoute === 'voice-naration' ? 'border-sky-500/35 bg-sky-500/10 text-white' : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'}`}>
-                  <div className="flex items-center gap-3 min-w-0"><div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${activeRoute === 'voice-naration' ? 'border-sky-500/40 bg-sky-500/15 text-sky-400' : 'border-slate-800 bg-[#111726] text-slate-400'}`}><Mic2 className="h-4 w-4" /></div><div className="text-sm font-semibold">Voice Naration</div></div>
-                  <ChevronRight className="h-4 w-4 shrink-0" />
-                </Link>
-
                 <Link
                   href="/model-management"
                   onClick={() => setSidebarOpen(false)}
@@ -429,6 +424,11 @@ export function AppHeaderWithSidebar({
                     </div>
                     <div className="text-sm font-semibold">Model Management</div>
                   </div>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                </Link>
+
+                <Link href="/voice-naration" onClick={() => setSidebarOpen(false)} className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${activeRoute === 'voice-naration' ? 'border-sky-500/35 bg-sky-500/10 text-white' : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'}`}>
+                  <div className="flex items-center gap-3 min-w-0"><div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${activeRoute === 'voice-naration' ? 'border-sky-500/40 bg-sky-500/15 text-sky-400' : 'border-slate-800 bg-[#111726] text-slate-400'}`}><Mic2 className="h-4 w-4" /></div><div className="text-sm font-semibold">Voice Naration</div></div>
                   <ChevronRight className="h-4 w-4 shrink-0" />
                 </Link>
 
