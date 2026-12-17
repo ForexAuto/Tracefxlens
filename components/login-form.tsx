@@ -61,7 +61,7 @@ export function LoginForm() {
   return (
     <main className="relative flex min-h-[78vh] items-center justify-center overflow-hidden px-4 py-12">
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/[0.07] blur-3xl" />
-      <section className="relative w-full max-w-md rounded-2xl border border-slate-700/70 bg-[#0E1422]/95 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.38)] backdrop-blur sm:p-8">
+      <section className="relative w-full max-w-md rounded-2xl bg-[#0E1422]/95 p-6 sm:p-8">
         <div className="mb-7 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-400/[0.08] text-cyan-300">
             <LockKeyhole className="h-5 w-5" />
@@ -137,9 +137,6 @@ export function LoginForm() {
           </button>
         </form>
 
-        <p className="mt-6 border-t border-slate-800 pt-5 text-center text-xs leading-5 text-slate-500">
-          Access is restricted to the authorized account. Public registration is disabled.
-        </p>
       </section>
     </main>
   );
