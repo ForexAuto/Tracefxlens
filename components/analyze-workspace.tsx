@@ -224,10 +224,11 @@ export function AnalyzeWorkspace() {
           )
         );
 
-        let selectedAnalysisModel: 'GM' | 'FB' | 'PR' | 'QW' = 'GM';
+        let selectedAnalysisModel: 'GM' | 'FB' | 'PR' = 'GM';
         try {
           const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
-          if (storedModel === 'FB' || storedModel === 'PR' || storedModel === 'QW') selectedAnalysisModel = storedModel;
+          if (storedModel === 'FB' || storedModel === 'PR') selectedAnalysisModel = storedModel;
+          else if (storedModel === 'QW') window.localStorage.setItem('tracefxlens.active-analysis-model', 'GM');
         } catch {
           // Keep the default GM route if device storage is unavailable.
         }
