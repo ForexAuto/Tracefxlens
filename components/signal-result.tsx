@@ -854,32 +854,29 @@ export function SignalResult({
 
       {/* Structural Rationale & Key Levels */}
       <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6 space-y-5">
-        <section className="relative overflow-hidden rounded-2xl border border-sky-400/20 bg-gradient-to-br from-sky-500/[0.08] via-[#111827]/80 to-[#0b1220]/90 p-4 shadow-[0_12px_36px_rgba(2,8,23,0.18)] sm:p-5">
-          <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-sky-400/[0.08] blur-3xl" />
-          <div className="relative">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-400/10 text-sky-300">
-                <ScanLine className="h-4 w-4" />
+        <section className="py-1">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-400/10 text-sky-300">
+              <ScanLine className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold tracking-wide text-slate-100 sm:text-base">Technical Confluence</h3>
+                <span className="rounded-full bg-sky-400/[0.08] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300">Integrated Analysis</span>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold tracking-wide text-slate-100 sm:text-base">Technical Confluence</h3>
-                  <span className="rounded-full border border-sky-400/20 bg-sky-400/[0.08] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300">Integrated Analysis</span>
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">How the market evidence supports — or challenges — this setup</p>
-              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">How the market evidence supports — or challenges — this setup</p>
             </div>
+          </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span className="rounded-lg border border-white/[0.08] bg-black/20 px-2.5 py-1.5 text-[10px] font-medium text-slate-300">{signal.marketStructure}</span>
-              <span className="rounded-lg border border-sky-400/15 bg-sky-400/[0.06] px-2.5 py-1.5 text-[10px] font-medium text-sky-200">{signal.confidenceSummary}</span>
-            </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-medium text-slate-300">{signal.marketStructure}</span>
+            <span className="rounded-lg bg-sky-400/[0.06] px-2.5 py-1.5 text-[10px] font-medium text-sky-200">{signal.confidenceSummary}</span>
+          </div>
 
-            <div className="mt-4 border-l-2 border-sky-400/40 pl-3 sm:pl-4">
-              <p className="max-w-none text-[14px] leading-[1.85] text-slate-200 whitespace-pre-line sm:text-[15px]">
-                {renderTechnicalAnalysis(signal.technicalRationale.filter(Boolean).join('\n\n'), signal.signalType)}
-              </p>
-            </div>
+          <div className="mt-4">
+            <p className="max-w-none text-[14px] leading-[1.85] text-slate-200 whitespace-pre-line sm:text-[15px]">
+              {renderTechnicalAnalysis(signal.technicalRationale.filter(Boolean).join('\n\n'), signal.signalType)}
+            </p>
           </div>
         </section>
 
