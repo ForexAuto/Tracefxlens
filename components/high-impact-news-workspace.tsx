@@ -427,7 +427,8 @@ export function HighImpactNewsWorkspace() {
 
   const fetchAiBriefForEvent = useCallback(
     async (ev: MacroCalendarEvent, forceRefresh = false) => {
-      const selectedModel = window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM';
+      const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
+      const selectedModel = storedModel === 'PR' || storedModel === 'HY' ? storedModel : 'FB';
       const cacheKey = `${ev.eventId}|${ev.actual || 'pending'}|${selectedModel}`;
       if (!forceRefresh && briefMapRef.current[cacheKey]) return;
 
@@ -474,9 +475,8 @@ export function HighImpactNewsWorkspace() {
     };
   }, []);
 
-  const activeBriefModel = typeof window !== 'undefined'
-    ? window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM'
-    : 'GM';
+  const storedBriefModel = typeof window !== 'undefined' ? window.localStorage.getItem('tracefxlens.active-analysis-model') : null;
+  const activeBriefModel = storedBriefModel === 'PR' || storedBriefModel === 'HY' ? storedBriefModel : 'FB';
   const activeBriefKey = selectedEvent
     ? `${selectedEvent.eventId}|${selectedEvent.actual || 'pending'}|${activeBriefModel}`
     : '';
