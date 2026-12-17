@@ -126,7 +126,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
-          selectedModel: (window.localStorage.getItem('tracefxlens.active-analysis-model') || 'GM'),
+          selectedModel: (window.localStorage.getItem('tracefxlens.active-analysis-model') === 'PR' || window.localStorage.getItem('tracefxlens.active-analysis-model') === 'HY' ? window.localStorage.getItem('tracefxlens.active-analysis-model') : 'FB'),
         }),
       });
       const responseText = await response.text();
