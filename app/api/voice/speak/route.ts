@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { audio, mimeType: audioPart.inlineData?.mimeType || 'audio/pcm;rate=24000', model: TTS_MODEL },
+      { audio, mimeType: audioPart?.inlineData?.mimeType || 'audio/pcm;rate=24000', model: TTS_MODEL },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
