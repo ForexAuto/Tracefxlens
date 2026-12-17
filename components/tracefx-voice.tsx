@@ -44,7 +44,7 @@ function buildNarration(signal: TradingSignalResponse): string {
     rationale ? `The reasoning is as follows. ${rationale}.` : '',
     signal.invalidationCondition ? `The setup is invalid if ${signal.invalidationCondition}.` : '',
     'That is the briefing. Stay disciplined, and confirm the price action before execution.',
-  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 2800);
+  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 2800);
 }
 
 function decodeBase64(value: string): Uint8Array {
