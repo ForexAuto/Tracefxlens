@@ -44,7 +44,51 @@ function buildNarration(signal: TradingSignalResponse): string {
     rationale ? `Technical reasoning. ${rationale}.` : '',
     signal.invalidationCondition ? `The setup is invalidated if ${signal.invalidationCondition}.` : '',
     'This is a technical chart assessment, not a guarantee of market direction. Confirm price action before execution.',
-  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 3200);
+  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 3200);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function makeWav(pcmChunks: Uint8Array[]): Uint8Array {
+  const dataLength = pcmChunks.reduce((total, chunk) => total + chunk.length, 0);
+  const wav = new Uint8Array(44 + dataLength);
+  const view = new DataView(wav.buffer);
+  const writeText = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) wav[offset + i] = value.charCodeAt(i);
+  };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + dataLength, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 24000, true);
+  view.setUint32(28, 48000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, dataLength, true);
+  let offset = 44;
+  for (const chunk of pcmChunks) {
+    wav.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return wav;
 }
 
 export function TraceFxVoice({
@@ -57,12 +101,17 @@ export function TraceFxVoice({
   const [audioUrl, setAudioUrl] = useState('');
   const [playing, setPlaying] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [briefingLoaded, setBriefingLoaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioUrlRef = useRef('');
   const mountedRef = useRef(false);
-  const [briefingLoaded, setBriefingLoaded] = useState(false);
   const autoTriggeredRef = useRef(false);
   const requestIdRef = useRef(0);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const nextAudioTimeRef = useRef(0);
+  const streamPlaybackFailedRef = useRef(false);
+  const streamFinishedRef = useRef(false);
+  const activeSourcesRef = useRef(0);
   const narration = useMemo(() => buildNarration(signal), [signal]);
 
   useEffect(() => {
@@ -71,9 +120,7 @@ export function TraceFxVoice({
     void loadVoiceBriefing().then((saved) => {
       if (cancelled) return;
       if (saved?.status === 'ready' && saved.audio) {
-        const binary = atob(saved.audio);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const bytes = decodeBase64(saved.audio);
         const url = URL.createObjectURL(new Blob([bytes], { type: saved.mimeType || 'audio/wav' }));
         audioUrlRef.current = url;
         setAudioUrl(url);
@@ -88,13 +135,58 @@ export function TraceFxVoice({
     };
   }, []);
 
+  const schedulePcmChunk = useCallback(async (pcm: Uint8Array) => {
+    if (streamPlaybackFailedRef.current || pcm.length < 2) return;
+    try {
+      let context = audioContextRef.current;
+      if (!context) {
+        context = new AudioContext();
+        audioContextRef.current = context;
+        await context.resume();
+        nextAudioTimeRef.current = context.currentTime + 0.06;
+      } else if (context.state !== 'running') {
+        await context.resume();
+      }
+
+      const usableLength = pcm.length - (pcm.length % 2);
+      const samples = new Float32Array(usableLength / 2);
+      const view = new DataView(pcm.buffer, pcm.byteOffset, usableLength);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = view.getInt16(i * 2, true) / 32768;
+      }
+      const buffer = context.createBuffer(1, samples.length, 24000);
+      buffer.copyToChannel(samples, 0);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      activeSourcesRef.current += 1;
+      source.onended = () => {
+        activeSourcesRef.current = Math.max(0, activeSourcesRef.current - 1);
+        if (streamFinishedRef.current && activeSourcesRef.current === 0 && mountedRef.current) {
+          setPlaying(false);
+        }
+      };
+      const startAt = Math.max(nextAudioTimeRef.current, context.currentTime + 0.015);
+      source.start(startAt);
+      nextAudioTimeRef.current = startAt + buffer.duration;
+      if (mountedRef.current) setPlaying(true);
+    } catch {
+      streamPlaybackFailedRef.current = true;
+      if (mountedRef.current) setPlaybackBlocked(true);
+    }
+  }, []);
+
   const generateAndPlay = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setError('');
     setPlaybackBlocked(false);
     setLoading(true);
     setPlaying(false);
-    await saveVoiceBriefing({ status: 'pending', narration });
+    streamPlaybackFailedRef.current = false;
+    streamFinishedRef.current = false;
+    activeSourcesRef.current = 0;
+    nextAudioTimeRef.current = 0;
+    void saveVoiceBriefing({ status: 'pending', narration });
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -105,50 +197,79 @@ export function TraceFxVoice({
     audioUrlRef.current = '';
     setAudioUrl('');
 
+    const pcmChunks: Uint8Array[] = [];
+    const decoder = new TextDecoder();
+    let pending = '';
+
     try {
       const response = await fetch('/api/voice/speak', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: narration }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Voice generation failed.');
-      if (requestId !== requestIdRef.current) return;
+      if (!response.ok || !response.body) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Voice generation failed.');
+      }
 
-      const binary = atob(result.audio);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      await saveVoiceBriefing({
+      const reader = response.body.getReader();
+      const processLine = async (line: string) => {
+        if (!line.trim()) return;
+        const item = JSON.parse(line) as { audio?: string; done?: boolean; error?: string };
+        if (item.error) throw new Error(item.error);
+        if (item.audio) {
+          const pcm = decodeBase64(item.audio);
+          pcmChunks.push(pcm);
+          await schedulePcmChunk(pcm);
+        }
+        if (item.done) streamFinishedRef.current = true;
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true });
+        const lines = pending.split('\\n');
+        pending = lines.pop() || '';
+        for (const line of lines) await processLine(line);
+      }
+      pending += decoder.decode();
+      if (pending.trim()) await processLine(pending);
+      if (requestId !== requestIdRef.current) return;
+      if (pcmChunks.length === 0) throw new Error('Gemini TTS returned no audio. Try again in a moment.');
+
+      const wav = makeWav(pcmChunks);
+      const wavBase64 = encodeBase64(wav);
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      audioUrlRef.current = url;
+      if (mountedRef.current) setAudioUrl(url);
+
+      // Playback begins on the first PCM chunk; persistence completes after streaming.
+      void saveVoiceBriefing({
         status: 'ready',
         narration,
-        audio: result.audio,
-        mimeType: result.mimeType || 'audio/wav',
+        audio: wavBase64,
+        mimeType: 'audio/wav',
+      }).catch(() => {
+        if (mountedRef.current) setError('Briefing is playing, but this recording could not be saved on this device.');
       });
-      const url = URL.createObjectURL(
-        new Blob([bytes], { type: result.mimeType || 'audio/wav' })
-      );
-      audioUrlRef.current = url;
-      if (!mountedRef.current) return;
-      setAudioUrl(url);
 
-      if (audioRef.current) {
-        audioRef.current.src = url;
-        audioRef.current.load();
-        try {
-          await audioRef.current.play();
-        } catch {
+      if (streamPlaybackFailedRef.current) {
+        if (mountedRef.current) {
           setPlaybackBlocked(true);
-          setError('Your browser blocked automatic audio. Tap Enable Voice to start this briefing. Future analyses will still attempt automatic playback.');
+          setError('Automatic streaming playback was blocked. Tap Replay to play the completed briefing.');
         }
       }
     } catch (err) {
-      if (requestId === requestIdRef.current) {
-        if (mountedRef.current) setError(err instanceof Error ? err.message : 'Voice generation failed.');
+      if (requestId === requestIdRef.current && mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Voice generation failed.');
       }
     } finally {
       if (requestId === requestIdRef.current && mountedRef.current) setLoading(false);
+      streamFinishedRef.current = true;
+      if (activeSourcesRef.current === 0 && mountedRef.current) setPlaying(false);
     }
-  }, [narration]);
+  }, [narration, schedulePcmChunk]);
 
   useEffect(() => {
     if (!audioUrl || !audioRef.current) return;
@@ -162,6 +283,9 @@ export function TraceFxVoice({
     if (!audioRef.current || !audioUrl) return;
     setError('');
     try {
+      const context = audioContextRef.current;
+      if (context && context.state !== 'closed') await context.close();
+      audioContextRef.current = null;
       await audioRef.current.play();
       setPlaybackBlocked(false);
     } catch {
@@ -184,6 +308,9 @@ export function TraceFxVoice({
   useEffect(() => () => {
     if (audioRef.current) audioRef.current.pause();
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      void audioContextRef.current.close();
+    }
   }, []);
 
   return (
@@ -193,14 +320,18 @@ export function TraceFxVoice({
         TraceFX Voice
       </span>
       <span className="text-[10px] text-slate-500">
-        {loading ? 'Preparing your briefing…' : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
+        {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
       {audioUrl && !loading && (
         <button
           type="button"
           onClick={() => {
-            if (playing && audioRef.current) {
+            if (playing && audioContextRef.current) {
+              void audioContextRef.current.close();
+              audioContextRef.current = null;
+              setPlaying(false);
+            } else if (playing && audioRef.current) {
               audioRef.current.pause();
             } else {
               void playReadyAudio();
@@ -215,7 +346,9 @@ export function TraceFxVoice({
       <audio
         ref={audioRef}
         onEnded={() => setPlaying(false)}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          if (audioContextRef.current?.state !== 'running') setPlaying(false);
+        }}
         onPlay={() => setPlaying(true)}
         onError={() => {
           if (audioUrlRef.current) setError('The generated audio could not be played by this browser.');
