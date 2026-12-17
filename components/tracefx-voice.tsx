@@ -123,7 +123,7 @@ export function TraceFxVoice({
       if (cancelled) return;
       if (saved?.status === 'ready' && saved.audio) {
         const bytes = decodeBase64(saved.audio);
-        const url = URL.createObjectURL(new Blob([bytes], { type: saved.mimeType || 'audio/wav' }));
+        const url = URL.createObjectURL(new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: saved.mimeType || 'audio/wav' }));
         audioUrlRef.current = url;
         setAudioUrl(url);
       }
@@ -248,7 +248,7 @@ export function TraceFxVoice({
 
       const wav = makeWav(pcmChunks);
       const wavBase64 = encodeBase64(wav);
-      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      const url = URL.createObjectURL(new Blob([wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer], { type: 'audio/wav' }));
       audioUrlRef.current = url;
       if (mountedRef.current) setAudioUrl(url);
 
