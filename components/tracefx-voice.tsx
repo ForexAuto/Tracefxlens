@@ -100,6 +100,7 @@ export function TraceFxVoice({
   const [error, setError] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [playing, setPlaying] = useState(false);
+  const [streamingAudioAvailable, setStreamingAudioAvailable] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [briefingLoaded, setBriefingLoaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -164,12 +165,16 @@ export function TraceFxVoice({
         activeSourcesRef.current = Math.max(0, activeSourcesRef.current - 1);
         if (streamFinishedRef.current && activeSourcesRef.current === 0 && mountedRef.current) {
           setPlaying(false);
+          setStreamingAudioAvailable(false);
         }
       };
       const startAt = Math.max(nextAudioTimeRef.current, context.currentTime + 0.015);
       source.start(startAt);
       nextAudioTimeRef.current = startAt + buffer.duration;
-      if (mountedRef.current) setPlaying(true);
+      if (mountedRef.current) {
+        setStreamingAudioAvailable(true);
+        setPlaying(true);
+      }
     } catch {
       streamPlaybackFailedRef.current = true;
       if (mountedRef.current) setPlaybackBlocked(true);
@@ -182,6 +187,7 @@ export function TraceFxVoice({
     setPlaybackBlocked(false);
     setLoading(true);
     setPlaying(false);
+    setStreamingAudioAvailable(false);
     streamPlaybackFailedRef.current = false;
     streamFinishedRef.current = false;
     activeSourcesRef.current = 0;
@@ -288,6 +294,7 @@ export function TraceFxVoice({
       const context = audioContextRef.current;
       if (context && context.state !== 'closed') await context.close();
       audioContextRef.current = null;
+      setStreamingAudioAvailable(false);
       await audioRef.current.play();
       setPlaybackBlocked(false);
     } catch {
@@ -325,7 +332,7 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
-      {(playing || (audioUrl && !loading)) && (
+      {(streamingAudioAvailable || (audioUrl && !loading)) && (
         <button
           type="button"
           onClick={() => {
