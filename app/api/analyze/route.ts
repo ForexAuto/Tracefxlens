@@ -5,6 +5,8 @@ import {
 } from '@/lib/openai';
 import {
   createGeminiFallbackStream,
+  createGeminiHydrogenStream,
+  GEMINI_HYDROGEN_MODEL,
   GEMINI_FALLBACK_MODEL,
   GOOGLE_GEMMA_MODEL,
   createGoogleGemmaStream,
@@ -42,14 +44,14 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'google-gemma';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'google-gemma';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR' | 'HY'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
   if (selectedModel === 'GM') {
@@ -69,6 +71,16 @@ function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate
       label: 'Gemini 3.1 Flash Lite (FB · Google AI Studio)',
       firstChunkTimeoutMs: 30000,
       stallTimeoutMs: 60000,
+    }] : [];
+  }
+
+  if (selectedModel === 'HY') {
+    return hasGeminiApiKey() ? [{
+      provider: 'gemini-hydrogen',
+      model: GEMINI_HYDROGEN_MODEL,
+      label: 'Gemini 4 Hydrogen (HY · Google AI Studio)',
+      firstChunkTimeoutMs: 60000,
+      stallTimeoutMs: 90000,
     }] : [];
   }
 
@@ -335,7 +347,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
+  let selectedModel: 'GM' | 'FB' | 'PR' | 'HY' = 'GM';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -350,7 +362,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' ? body.selectedModel : 'GM';
+    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' || body.selectedModel === 'HY' ? body.selectedModel : 'GM';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -1200,7 +1212,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
+            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini-hydrogen' ? 'HY' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
             validationMessage: '',
             analysisMode,
             crtContext,
@@ -1294,6 +1306,12 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               const streamPromise =
                 candidate.provider === 'google-gemma'
                   ? createGoogleGemmaStream({
+                      instructions: systemInstruction,
+                      input: [{ role: 'user', content: multimodalParts }],
+                      signal: attemptController.signal,
+                    })
+                  : candidate.provider === 'gemini-hydrogen'
+                  ? createGeminiHydrogenStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
