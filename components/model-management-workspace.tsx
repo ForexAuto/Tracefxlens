@@ -11,7 +11,7 @@ const MODEL_KEY = 'tracefxlens.active-analysis-model';
 const models: Array<{ code: ModelCode; name: string; provider: string; detail: string }> = [
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Google AI Studio', detail: 'Direct Google Gemini API connection' },
   { code: 'FB', name: 'Gemini 3.1 Flash Lite', provider: 'Google AI Studio', detail: 'Direct Gemini API route' },
-  { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Vision analysis · medium thinking · higher quota/cost sensitivity' },
+  { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Multimodal chart analysis · MEDIUM thinking · Google API quota applies' },
   { code: 'PR', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
 ];
 
@@ -102,7 +102,7 @@ export function ModelManagementWorkspace() {
                 <div><p className="text-sm font-medium text-slate-200">OpenAI</p><p className="mt-1 text-xs text-slate-500">GPT uses OPENAI_API_KEY. Requests go directly to OpenAI; no Google fallback is used.</p></div>
               </div>
             </div>
-            <p className="mt-4 text-xs leading-relaxed text-amber-300/80">Hydrogen is selected only when explicitly chosen. It runs at MEDIUM thinking and does not fall back to another provider if access, capacity or quota is unavailable.</p>
+            <p className="mt-4 text-xs leading-relaxed text-amber-300/80">Hydrogen is selected only when explicitly chosen. It runs at MEDIUM thinking and never falls back. Free-tier quota and capacity are limited; paid Gemini API usage is currently priced at $1.50 per 1M input tokens and $7.50 per 1M output tokens.</p>
           </div>
         </section>
       </main>
