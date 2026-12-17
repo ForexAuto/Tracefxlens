@@ -1,5 +1,5 @@
 import { createOpenAIResponse, extractOpenAIOutputText, hasOpenAIApiKey } from '@/lib/openai';
-import { createGoogleModelResponse, GOOGLE_GEMMA_MODEL, GEMINI_FALLBACK_MODEL, hasGeminiApiKey } from '@/lib/gemini';
+import { createGoogleModelResponse, GEMINI_FALLBACK_MODEL, GEMINI_HYDROGEN_MODEL, hasGeminiApiKey } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchNormalizedMacroCalendar } from '@/lib/forex-factory-adapter';
 import { fetchMacroCorrelationFeed } from '@/lib/macro-correlation';
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const selectedPair = typeof body?.pair === 'string' ? body.pair.trim() : '';
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
-    const selectedModel = body?.selectedModel === 'FB' || body?.selectedModel === 'PR' ? body.selectedModel : 'GM';
+    const selectedModel = body?.selectedModel === 'PR' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
     const requestedTimestamp = Number(body?.timestampUtcMs);
     if ((!eventId || eventId.length > 180) && (!requestedCurrency || !requestedTitle || !Number.isFinite(requestedTimestamp))) {
       return NextResponse.json({ error: 'A valid calendar event reference is required.' }, { status: 400 });
@@ -199,7 +199,9 @@ export async function POST(req: NextRequest) {
       'Assess the likely directional reaction for this instrument only. Avoid certainty when evidence is weak.',
     ].join('\n');
 
-    const response = selectedModel === 'PR' ? await createOpenAIResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal }) : await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, selectedModel === 'GM' ? GOOGLE_GEMMA_MODEL : GEMINI_FALLBACK_MODEL);
+    const response = selectedModel === 'PR'
+      ? await createOpenAIResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal })
+      : await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, selectedModel === 'HY' ? GEMINI_HYDROGEN_MODEL : GEMINI_FALLBACK_MODEL);
     const raw = extractJson(extractOpenAIOutputText(response));
     const signalValue = raw?.signal;
     const confidence = Number(raw?.confidence);
@@ -251,7 +253,7 @@ export async function POST(req: NextRequest) {
         quality: evidence.quality,
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
-      modelVersion: selectedModel === 'PR' ? 'gpt-6.1-sol-single-instrument' : selectedModel === 'FB' ? 'gemini-3.1-flash-lite-single-instrument' : 'gemma-4-26b-a4b-it-single-instrument',
+      modelVersion: selectedModel === 'PR' ? 'gpt-6.1-sol-single-instrument' : selectedModel === 'HY' ? 'gemini-4-hydrogen-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
     const saved = await createNewsPredictionVersion({
