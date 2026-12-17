@@ -65,7 +65,12 @@ export function AnalyzeWorkspace() {
   const [reanalyzeConfirmOpen, setReanalyzeConfirmOpen] = useState<boolean>(false);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoNarrationPending, setAutoNarrationPending] = useState<boolean>(false);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
+
+  const handleAutoNarrationHandled = useCallback(() => {
+    setAutoNarrationPending(false);
+  }, []);
 
   const activeTopDownPair = useMemo(
     () => resolveTopDownTimeframePair(topDownPairId),
@@ -175,6 +180,7 @@ export function AnalyzeWorkspace() {
       const effectiveTimeframe = isCrtMode ? crtPair.label : timeframe;
 
       setIsAnalyzing(true);
+      setAutoNarrationPending(false);
       setIsCompletingScan(false);
       setStopConfirmOpen(false);
       setIsRejected(false);
@@ -498,6 +504,7 @@ export function AnalyzeWorkspace() {
             setActiveCrtSlot('m5');
           }
           setSignal(verifiedSignal);
+          setAutoNarrationPending(true);
           setIsCompletingScan(false);
         } else {
           throw new Error('Analysis stream ended without a final signal ticket.');
@@ -1473,6 +1480,8 @@ Trigger & Tight Stop
           >
             <SignalResult
               signal={signal}
+              autoNarrationPending={autoNarrationPending}
+              onAutoNarrationHandled={handleAutoNarrationHandled}
               analysisMode={analysisMode}
               stages={stages}
               progressPct={progressPct}
