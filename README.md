@@ -133,9 +133,8 @@ The current provider routing is:
 | **GM** | OpenRouter — `google/gemma-4-26b-a4b-it:free` | Default free multimodal chart-analysis provider |
 | **FB** | Google Gemini — `gemini-3.1-flash-lite` | Free-provider fallback when Gemini is configured |
 | **PR** | OpenAI Responses API — `gpt-6.1-sol` | Paid fallback only when `ENABLE_PAID_OPENAI_FALLBACK=true` and `OPENAI_API_KEY` is configured |
-| **QW** | Groq — `qwen/qwen3.8-27b` | Explicitly selected Groq vision model; supports chart images and JSON mode |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. Paid GPT is deliberately excluded unless explicitly selected and configured. The UI records the provider that actually produced the signal: GM for Gemma, FB for Gemini, PR for GPT, and QW for Qwen via Groq. QW uses the Groq Chat Completions streaming endpoint and forwards the original chart images. Groq currently limits Qwen 3.8 requests to three images, so Top-Down CRT sends the macro chart, execution chart, and execution zoom while omitting the optional ruler-image attachments.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. Paid GPT is deliberately excluded unless explicitly selected and configured. The UI records the provider that actually produced the signal: GM for Gemma, FB for Gemini, PR for GPT, 
 
 Gemma is called through OpenRouter's OpenAI-compatible Chat Completions streaming endpoint. The adapter forwards the original chart images as image inputs, alongside the existing analysis instructions. The same stream parser, signal schema, execution-strategy validation, CRT checks, history persistence, and journal workflow are retained.
 
@@ -255,7 +254,6 @@ Create a local `.env.local` file for development. In Render, add the same variab
 | `GEMINI_API_KEY` | Required for Analyze GM-only mode | Server-side Google AI Studio key used to call Gemma 4 26B A4B directly through the Gemini API. |
 | `OPENROUTER_API_KEY` | Legacy / unused by Analyze | Retained temporarily during the direct-Google migration; Analyze no longer calls OpenRouter. |
 | `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when PR is explicitly selected and paid access is enabled. |
-| `GROQ_API_KEY` | Optional | Server-side Groq key for the QW Qwen 3.8 27B vision model. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Recommended for server persistence | Server-only Supabase service-role key. Never expose it to the browser. |
