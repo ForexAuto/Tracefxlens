@@ -488,11 +488,11 @@ export async function POST(req: NextRequest) {
     const h1CleanIdx = imagePartsWithLabels.length + 1;
     imagePartsWithLabels.push({
       part: { inlineData: macroImagePart },
-      essential: !macroRulerPart,
+      essential: selectedModel === 'QW' || !macroRulerPart,
       guideLine: `- Image ${h1CleanIdx} is the DOMINATING ${macroTf} MACRO CHART (used for Candle Range Theory [CRT High, CRT Low, 50% Equilibrium], liquidity purge validation, macro bias, and TP1–TP3 target projection).`,
     });
 
-    if (macroRulerPart) {
+    if (macroRulerPart && selectedModel !== 'QW') {
       const h1RulerIdx = imagePartsWithLabels.length + 1;
       imagePartsWithLabels.push({
         part: { inlineData: macroRulerPart },
@@ -513,11 +513,11 @@ export async function POST(req: NextRequest) {
     const m5CleanIdx = imagePartsWithLabels.length + 1;
     imagePartsWithLabels.push({
       part: { inlineData: mainImagePart },
-      essential: !rulerImagePart,
+      essential: selectedModel === 'QW' || !rulerImagePart,
       guideLine: `- Image ${m5CleanIdx} is the ${executionTf} EXECUTION CHART (used ONLY as an execution microscope for entry timing, ${executionTf} CHoCH/MSS + FVG trigger, and tight Stop-Loss risk compression — NEVER allowed to override ${macroTf} macro bias).`,
     });
 
-    if (rulerImagePart) {
+    if (rulerImagePart && selectedModel !== 'QW') {
       const m5RulerIdx = imagePartsWithLabels.length + 1;
       imagePartsWithLabels.push({
         part: { inlineData: rulerImagePart },
