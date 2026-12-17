@@ -37,48 +37,36 @@ export async function POST(request: NextRequest) {
   if (!text) return NextResponse.json({ error: 'There is no analysis text to narrate.' }, { status: 400 });
   if (text.length > 3200) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      try {
-        const ai = new GoogleGenAI({ apiKey });
-        const response = await ai.models.generateContentStream({
-          model: TTS_MODEL,
-          contents: [{
-            role: 'user',
-            parts: [{ text, speechMetadata: { style: VOICE_STYLE } }],
-          }],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { voice: 'Charon' } },
-          },
-        });
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: TTS_MODEL,
+      contents: [{
+        role: 'user',
+        parts: [{ text, speechMetadata: { style: VOICE_STYLE } }],
+      }],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { voice: 'Charon' } },
+      },
+    });
 
-        for await (const chunk of response) {
-          const parts = chunk.candidates?.[0]?.content?.parts || [];
-          for (const part of parts) {
-            const audio = part.inlineData?.data;
-            if (audio) {
-              controller.enqueue(encoder.encode(JSON.stringify({ audio }) + '\n'));
-            }
-          }
-        }
-        controller.enqueue(encoder.encode(JSON.stringify({ done: true, model: TTS_MODEL }) + '\n'));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Voice generation failed.';
-        const status = errorStatus(message);
-        controller.enqueue(encoder.encode(JSON.stringify({ error: errorMessage(message, status), status }) + '\n'));
-      } finally {
-        controller.close();
-      }
-    },
-  });
+    const audioPart = response.candidates?.[0]?.content?.parts?.find((part) => Boolean(part.inlineData?.data));
+    const audio = audioPart?.inlineData?.data;
+    if (!audio) {
+      return NextResponse.json({ error: 'Gemini TTS returned no audio.' }, { status: 502 });
+    }
 
-  return new Response(stream, {
-    headers: {
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-store, no-transform',
-      'X-Accel-Buffering': 'no',
-    },
-  });
+    return NextResponse.json(
+      { audio, mimeType: audioPart.inlineData?.mimeType || 'audio/pcm;rate=24000', model: TTS_MODEL },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Voice generation failed.';
+    const status = errorStatus(message);
+    return NextResponse.json(
+      { error: errorMessage(message, status) },
+      { status, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
 }
