@@ -22,7 +22,7 @@ export function ModelManagementWorkspace() {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
       if (stored === 'GM' || stored === 'FB' || stored === 'PR') setSelected(stored);
-      else if (stored === 'QW') window.localStorage.setItem(MODEL_KEY, 'GM');
+      else window.localStorage.setItem(MODEL_KEY, 'GM');
     } catch {}
   }, []);
 
