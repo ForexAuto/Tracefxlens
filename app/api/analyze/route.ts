@@ -1,7 +1,8 @@
 import {
   createOpenAIResponseStream,
   hasOpenAIApiKey,
-  OPENAI_TRADING_MODEL,
+  OPENAI_SOL_MODEL,
+  OPENAI_ASTRA_MODEL,
 } from '@/lib/openai';
 import {
   createGeminiFallbackStream,
@@ -49,7 +50,7 @@ interface ModelCandidate {
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'PR' | 'HY'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
   if (selectedModel === 'FB') {
@@ -72,13 +73,17 @@ function buildModelCandidates(selectedModel: 'FB' | 'PR' | 'HY'): ModelCandidate
     }] : [];
   }
 
-  return hasOpenAIApiKey() ? [{
-    provider: 'openai',
-    model: OPENAI_TRADING_MODEL,
-    label: 'GPT 6.1 Sol (PR · OpenAI)',
-    firstChunkTimeoutMs: 40000,
-    stallTimeoutMs: 60000,
-  }] : [];
+  if (selectedModel === 'GA' || selectedModel === 'GS') {
+    const isAstra = selectedModel === 'GA';
+    return hasOpenAIApiKey() ? [{
+      provider: 'openai',
+      model: isAstra ? OPENAI_ASTRA_MODEL : OPENAI_SOL_MODEL,
+      label: isAstra ? 'GPT 6.3 Astra (GA · OpenAI)' : 'GPT 6.1 Sol (GS · OpenAI)',
+      firstChunkTimeoutMs: isAstra ? 60000 : 40000,
+      stallTimeoutMs: 90000,
+    }] : [];
+  }
+  return [];
 }
 
 function isRetryableModelError(err: unknown): boolean {
@@ -335,7 +340,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'PR' | 'HY' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -350,7 +355,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' || body.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'GA' || body.selectedModel === 'GS' || body.selectedModel === 'HY' ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -389,8 +394,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'PR' ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1200,7 +1205,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'gemini-hydrogen' ? 'HY' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
+            modelRoute: activeCandidate?.provider === 'gemini-hydrogen' ? 'HY' : activeCandidate?.provider === 'gemini' ? 'FB' : selectedModel,
             validationMessage: '',
             analysisMode,
             crtContext,
@@ -1305,6 +1310,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                       signal: attemptController.signal,
                     })
                   : createOpenAIResponseStream({
+                      model: candidate.model,
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
                       reasoningEffort: 'medium',
