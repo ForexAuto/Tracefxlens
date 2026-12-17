@@ -8,6 +8,7 @@ import {
 } from '@google/genai';
 
 export const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+export const GEMINI_HYDROGEN_MODEL = 'gemini-4-hydrogen';
 export const GOOGLE_GEMMA_MODEL = 'gemma-4-26b-a4b-it';
 
 let cachedGeminiClient: GoogleGenAI | null = null;
@@ -357,6 +358,71 @@ export async function createGoogleGemmaStream(
     }
     if (!options.signal?.aborted && !yieldedText) {
       throw new Error('Google Gemma stream ended without returning analysis text.');
+    }
+  })();
+}
+
+export async function createGeminiHydrogenStream(
+  options: GeminiFallbackOptions
+): Promise<AsyncIterable<string>> {
+  const ai = getGeminiClient();
+  const contents = convertOpenAIInputToGeminiContents(options.input);
+
+  let responseStream: Awaited<ReturnType<typeof ai.models.generateContentStream>>;
+  try {
+    responseStream = await ai.models.generateContentStream({
+      model: GEMINI_HYDROGEN_MODEL,
+      contents,
+      config: {
+        ...(options.instructions ? { systemInstruction: options.instructions } : {}),
+        // Medium thinking balances chart reasoning depth, latency and token use.
+        thinkingConfig: { thinkingLevel: 'MEDIUM' },
+        maxOutputTokens: 12000,
+        ...(options.signal ? { abortSignal: options.signal } : {}),
+      },
+    });
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error ?? '');
+    const status = raw.match(/(?:HTTP|status|code)[^0-9]*(401|403|404|408|429|500|502|503|504)/i)?.[1];
+    if (status === '401' || status === '403') {
+      throw new Error('GEMINI_HYDROGEN_ACCESS_DENIED: Google rejected access to Gemini 4 Hydrogen. Check this project’s model eligibility and GEMINI_API_KEY permissions.');
+    }
+    if (status === '429' || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(raw)) {
+      throw new Error('GEMINI_HYDROGEN_QUOTA: Gemini 4 Hydrogen request quota or rate limit has been reached. Check Google AI Studio usage and retry after the limit resets.');
+    }
+    if (status === '503' || /high demand|overloaded|unavailable/i.test(raw)) {
+      throw new Error('GEMINI_HYDROGEN_CAPACITY: Gemini 4 Hydrogen is temporarily at capacity. No other model was called; please retry later.');
+    }
+    if (status === '404' || /not found|not supported/i.test(raw)) {
+      throw new Error('GEMINI_HYDROGEN_UNAVAILABLE: Gemini 4 Hydrogen is not available to this API project or endpoint.');
+    }
+    throw error;
+  }
+
+  return (async function* () {
+    let yieldedText = false;
+    try {
+      for await (const chunk of responseStream) {
+        if (options.signal?.aborted) break;
+        const text = chunk.text;
+        if (typeof text === 'string' && text.length > 0) {
+          yieldedText = true;
+          yield text;
+        }
+      }
+    } catch (error) {
+      if (options.signal?.aborted) return;
+      const raw = error instanceof Error ? error.message : String(error ?? '');
+      if (/RESOURCE_EXHAUSTED|429|quota|rate.?limit/i.test(raw)) {
+        throw new Error('GEMINI_HYDROGEN_QUOTA: Gemini 4 Hydrogen request quota or rate limit has been reached. Check Google AI Studio usage and retry after the limit resets.');
+      }
+      if (/503|high demand|overloaded|unavailable/i.test(raw)) {
+        throw new Error('GEMINI_HYDROGEN_CAPACITY: Gemini 4 Hydrogen is temporarily at capacity. No other model was called; please retry later.');
+      }
+      throw new Error(`GEMINI_HYDROGEN_STREAM_INTERRUPTED: Gemini 4 Hydrogen stopped before completing its response. ${raw.slice(0, 500)}`);
+    }
+    if (!options.signal?.aborted && !yieldedText) {
+      throw new Error('GEMINI_HYDROGEN_EMPTY_RESPONSE: Gemini 4 Hydrogen returned no analysis text.');
     }
   })();
 }
