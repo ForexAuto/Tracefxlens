@@ -14,7 +14,7 @@ create table if not exists public.signal_history (
   fingerprint            text not null,
   pair                   text not null,
   timeframe              text not null,
-  model_route            text check (model_route is null or model_route in ('PR', 'FB', 'GM', 'HY')),
+  model_route            text check (model_route is null or model_route in ('GS', 'GA', 'FB', 'GM', 'HY')),
   signal_type            text not null,
   order_type             text,
   execution_category     text not null default 'Market Execution',
@@ -298,7 +298,7 @@ create table if not exists public.trace_journal (
   pair text not null,
   signal_type text not null check (signal_type in ('BUY','SELL')),
   timeframe text not null,
-  model_route text check (model_route is null or model_route in ('PR','FB','GM','HY')),
+  model_route text check (model_route is null or model_route in ('GS','GA','FB','GM','HY')),
   payload jsonb not null,
   status text not null default 'OPEN' check (status in ('OPEN','WON','LOST','CLOSED')),
   created_at timestamptz not null default now()
