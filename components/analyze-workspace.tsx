@@ -41,6 +41,9 @@ import {
 } from '@/lib/history-storage';
 
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
+const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
+type AnalysisModelCode = 'GM' | 'FB' | 'PR' | 'HY';
+const MODEL_CHANGE_EVENT = 'tracefxlens:analysis-model-changed';
 
 export function AnalyzeWorkspace() {
   const [selectedPair, setSelectedPair] = useState<string>('XAU/USD');
@@ -68,6 +71,30 @@ export function AnalyzeWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [autoNarrationPending, setAutoNarrationPending] = useState<boolean>(false);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
+  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('GM');
+
+  useEffect(() => {
+    const syncSelectedModel = () => {
+      try {
+        const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
+        setSelectedAnalysisModel(
+          stored === 'FB' || stored === 'PR' || stored === 'HY' ? stored : 'GM'
+        );
+      } catch {
+        setSelectedAnalysisModel('GM');
+      }
+    };
+
+    syncSelectedModel();
+    window.addEventListener('storage', syncSelectedModel);
+    window.addEventListener(MODEL_CHANGE_EVENT, syncSelectedModel);
+    window.addEventListener('focus', syncSelectedModel);
+    return () => {
+      window.removeEventListener('storage', syncSelectedModel);
+      window.removeEventListener(MODEL_CHANGE_EVENT, syncSelectedModel);
+      window.removeEventListener('focus', syncSelectedModel);
+    };
+  }, []);
 
   const handleAutoNarrationHandled = useCallback(() => {
     setAutoNarrationPending(false);
@@ -224,14 +251,16 @@ export function AnalyzeWorkspace() {
           )
         );
 
-        let selectedAnalysisModel: 'GM' | 'FB' | 'PR' | 'HY' = 'GM';
-        try {
-          const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
-          if (storedModel === 'FB' || storedModel === 'PR' || storedModel === 'HY') selectedAnalysisModel = storedModel;
-          else window.localStorage.setItem('tracefxlens.active-analysis-model', 'GM');
-        } catch {
-          // Keep the default GM route if device storage is unavailable.
-        }
+        const selectedAnalysisModel = (() => {
+          try {
+            const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
+            return storedModel === 'FB' || storedModel === 'PR' || storedModel === 'HY'
+              ? storedModel
+              : 'GM';
+          } catch {
+            return 'GM';
+          }
+        })();
 
         const response = await fetch('/api/analyze', {
           method: 'POST',
@@ -1469,6 +1498,13 @@ Trigger & Tight Stop
                       : signal
                       ? 'Re-Analyze Chart'
                       : 'Generate Trading Signal'}
+                  </span>
+                  <span
+                    aria-label={`Selected model ${selectedAnalysisModel}`}
+                    title={`Selected model: ${selectedAnalysisModel}`}
+                    className="inline-flex h-6 min-w-8 items-center justify-center rounded-md border border-slate-950/20 bg-slate-950/15 px-2 text-[11px] font-extrabold tracking-wide text-slate-950"
+                  >
+                    {selectedAnalysisModel}
                   </span>
                 </button>
               )}
