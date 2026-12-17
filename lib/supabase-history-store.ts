@@ -112,7 +112,7 @@ function rowToRecord(row: SupabaseHistoryRow): SignalHistoryRecord {
     fingerprint: String(row.fingerprint || ''),
     pair: String(row.pair || 'XAU/USD'),
     timeframe: String(row.timeframe || 'H1'),
-    modelRoute: row.model_route === 'PR' || row.model_route === 'FB' || row.model_route === 'GM' || row.model_route === 'HY' ? row.model_route : undefined,
+    modelRoute: row.model_route === 'PR' || row.model_route === 'GS' ? 'GS' : row.model_route === 'GA' || row.model_route === 'FB' || row.model_route === 'GM' || row.model_route === 'HY' ? row.model_route : undefined,
     signalType,
     orderType,
     executionCategory,
