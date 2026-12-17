@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Cpu, Gauge, ShieldCheck } from 'lucide-react';
+import { Check, Cpu } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
 type ModelCode = 'FB' | 'GS' | 'GA' | 'HY';
@@ -94,21 +94,7 @@ export function ModelManagementWorkspace() {
             })}
           </div>
 
-          <div className="mt-8 border-t border-slate-800/80 pt-6">
-            <h2 className="text-sm font-semibold text-white">Provider and usage monitoring</h2>
-            <p className="mt-1 text-xs text-slate-500">Foundation for connection checks, token accounting and credit estimates.</p>
-            <div className="mt-4 grid gap-5 sm:grid-cols-2">
-              <div className="flex items-start gap-3">
-                <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-400" />
-                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemini Flash and Gemini 4 Hydrogen use GEMINI_API_KEY. Hydrogen has its own model availability, quota and billing limits.</p></div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Gauge className="mt-0.5 h-4 w-4 text-slate-400" />
-                <div><p className="text-sm font-medium text-slate-200">OpenAI</p><p className="mt-1 text-xs text-slate-500">GPT uses OPENAI_API_KEY. Requests go directly to OpenAI; no Google fallback is used.</p></div>
-              </div>
-            </div>
-            <p className="mt-4 text-xs leading-relaxed text-amber-300/80">Hydrogen is selected only when explicitly chosen. It runs at MEDIUM thinking and never falls back. Free-tier quota and capacity are limited; paid Gemini API usage is currently priced at $1.50 per 1M input tokens and $7.50 per 1M output tokens.</p>
-          </div>
+
         </section>
       </main>
     </div>
