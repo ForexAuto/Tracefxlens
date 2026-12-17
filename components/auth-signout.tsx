@@ -35,6 +35,7 @@ export function AuthSignOut() {
   };
 
   return (
+    <>
     <button
       type="button"
       onClick={() => setConfirmOpen(true)}
@@ -55,5 +56,6 @@ export function AuthSignOut() {
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void signOut()}
       />
+    </>
   );
 }
