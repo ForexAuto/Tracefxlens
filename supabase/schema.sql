@@ -263,7 +263,12 @@ revoke all privileges on all tables in schema public from anon, authenticated;
 revoke all privileges on all sequences in schema public from anon, authenticated;
 grant select, insert, update, delete on public.signal_history to service_role;
 grant select on public.signal_performance_summary, public.signal_pair_breakdown to service_role;
-revoke execute on function public.lock_signal_outcome(text, text) from public, anon, authenticated;
+revoke execute on all functions in schema public from public, anon, authenticated;
+revoke execute on function public.rls_auto_enable() from public, anon, authenticated, service_role;
+alter function public.lock_signal_outcome(text, text) security invoker;
+alter function public.lock_signal_outcome(text, text) set search_path = pg_catalog;
+alter function public.enforce_immutable_signal_history() set search_path = pg_catalog;
+alter function public.reject_retired_gm_model_route() set search_path = pg_catalog;
 grant execute on function public.lock_signal_outcome(text, text) to service_role;
 
 -- Trace Journal: only explicitly logged BUY/SELL signals become trade records.
@@ -313,6 +318,20 @@ create trigger trg_reject_retired_gm_trace_journal
   before insert or update of model_route on public.trace_journal
   for each row execute function public.reject_retired_gm_model_route();
 
+
+-- Default-deny future public objects created by postgres.
+alter default privileges for role postgres in schema public
+  revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke execute on functions from public, anon, authenticated;
+alter default privileges for role postgres in schema public
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges for role postgres in schema public
+  grant usage, select, update on sequences to service_role;
+alter default privileges for role postgres in schema public
+  grant execute on functions to service_role;
 
 commit;
 
