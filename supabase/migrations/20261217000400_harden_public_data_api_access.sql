@@ -32,11 +32,21 @@ grant usage, select, update on all sequences in schema public to service_role;
 alter view public.signal_performance_summary set (security_invoker = true);
 alter view public.signal_pair_breakdown set (security_invoker = true);
 
--- Remove public RPC execution. Outcome locking remains available only to the
--- trusted service role; the event-trigger helper is not an API endpoint.
+-- Remove public RPC execution. Trigger helpers are not API endpoints.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.lock_signal_outcome(text, text) to service_role;
 revoke execute on function public.rls_auto_enable() from public, anon, authenticated, service_role;
+
+-- The outcome helper does not need SECURITY DEFINER: service_role bypasses RLS.
+alter function public.lock_signal_outcome(text, text) security invoker;
+alter function public.lock_signal_outcome(text, text) set search_path = pg_catalog;
+
+-- Pin trigger function search paths to prevent object-shadowing attacks.
+alter function public.enforce_immutable_signal_history() set search_path = pg_catalog;
+alter function public.guard_news_prediction_mutation() set search_path = pg_catalog;
+alter function public.normalize_news_prediction_insert() set search_path = pg_catalog;
+alter function public.reject_news_prediction_evaluation_mutation() set search_path = pg_catalog;
+alter function public.reject_retired_gm_model_route() set search_path = pg_catalog;
 
 -- Future public-schema objects created by postgres must not regain public access.
 alter default privileges for role postgres in schema public
