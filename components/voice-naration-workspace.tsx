@@ -14,20 +14,18 @@ function decodeBase64(value: string): Uint8Array {
   return bytes;
 }
 
-function makeWav(chunks: Uint8Array[]): Blob {
-  const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  const wav = new Uint8Array(44 + length);
+function makeWav(pcm: Uint8Array, sampleRate: number): Blob {
+  const wav = new Uint8Array(44 + pcm.length);
   const view = new DataView(wav.buffer);
   const write = (offset: number, value: string) => {
     for (let i = 0; i < value.length; i++) wav[offset + i] = value.charCodeAt(i);
   };
-  write(0, 'RIFF'); view.setUint32(4, 36 + length, true); write(8, 'WAVE');
+  write(0, 'RIFF'); view.setUint32(4, 36 + pcm.length, true); write(8, 'WAVE');
   write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true); view.setUint32(24, 24000, true); view.setUint32(28, 48000, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data');
-  view.setUint32(40, length, true);
-  let offset = 44;
-  for (const chunk of chunks) { wav.set(chunk, offset); offset += chunk.length; }
+  view.setUint32(40, pcm.length, true);
+  wav.set(pcm, 44);
   return new Blob([wav], { type: 'audio/wav' });
 }
 
@@ -92,37 +90,22 @@ export function VoiceNarationWorkspace() {
     clearAudio();
     setLoading(true);
     setError('');
-    setStatus('Generating with Gemini TTS…');
+    setStatus('Generating complete audio with Gemini TTS…');
     try {
       const response = await fetch('/api/voice/speak', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: narration }),
       });
-      if (!response.body) throw new Error('Could not connect to Gemini TTS.');
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      const chunks: Uint8Array[] = [];
-      let pending = '';
-      let streamError = '';
-      const consume = (line: string) => {
-        if (!line.trim()) return;
-        const item = JSON.parse(line) as { audio?: string; error?: string };
-        if (item.error) streamError = item.error;
-        if (item.audio) chunks.push(decodeBase64(item.audio));
-      };
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        pending += decoder.decode(value, { stream: true });
-        const lines = pending.split('\n');
-        pending = lines.pop() || '';
-        lines.forEach(consume);
-      }
-      pending += decoder.decode();
-      consume(pending);
-      if (streamError) throw new Error(streamError);
-      if (!response.ok) throw new Error('Gemini TTS request failed.');
-      if (!chunks.length) throw new Error('Gemini TTS returned no audio.');
-      const url = URL.createObjectURL(makeWav(chunks));
+      const result = await response.json() as { audio?: string; mimeType?: string; error?: string };
+      if (!response.ok) throw new Error(result.error || 'Gemini TTS request failed.');
+      if (!result.audio) throw new Error('Gemini TTS returned no audio.');
+      const audioBytes = decodeBase64(result.audio);
+      const mimeType = result.mimeType || 'audio/pcm;rate=24000';
+      const audioBlob = mimeType.toLowerCase().includes('wav')
+        ? new Blob([audioBytes], { type: 'audio/wav' })
+        : mimeType.toLowerCase().includes('pcm') || mimeType.toLowerCase().includes('l16')
+          ? makeWav(audioBytes, Number(mimeType.match(/rate=(\\d+)/i)?.[1] || 24000))
+          : new Blob([audioBytes], { type: mimeType });
+      const url = URL.createObjectURL(audioBlob);
       setAudioUrl(url);
       setStatus('Gemini narration is ready. Press Play when you are ready.');
     } catch (cause) {
