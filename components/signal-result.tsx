@@ -136,6 +136,32 @@ function formatPctDelta(from: number | null, to: number | null): string | null {
   return `${sign}${pct.toFixed(2)}%`;
 }
 
+function renderTechnicalAnalysis(text: string, signalType: SignalType): React.ReactNode[] {
+  const emphasisPattern = /(invalidation|invalidated|veto(?:ed)?|unconfirmed|uncertain(?:ty)?|conflict(?:ing)?|risk|bearish|bullish|liquidity(?: sweep)?|sweep(?:ed)?|BOS|CHoCH|MSS|FVG|fair value gap|order block|support|resistance|displacement|rejection|retracement|breakout|breakdown|HOLD|BUY|SELL)/gi;
+  const directionTerms = signalType === 'BUY'
+    ? /^(bullish|buy)$/i
+    : signalType === 'SELL'
+    ? /^(bearish|sell)$/i
+    : /^(hold)$/i;
+
+  return text.split(emphasisPattern).map((part, index) => {
+    if (!part || !emphasisPattern.test(part)) return part;
+    emphasisPattern.lastIndex = 0;
+    const isRisk = /^(invalidation|invalidated|veto(?:ed)?|unconfirmed|uncertain(?:ty)?|conflict(?:ing)?|risk)$/i.test(part);
+    const isDirection = directionTerms.test(part);
+    const tone = isRisk
+      ? 'rounded bg-amber-400/10 px-1 font-semibold text-amber-300'
+      : isDirection
+      ? signalType === 'BUY'
+        ? 'font-semibold text-emerald-300'
+        : signalType === 'SELL'
+        ? 'font-semibold text-rose-300'
+        : 'font-semibold text-amber-300'
+      : 'font-medium text-sky-200';
+    return <span key={index} className={tone}>{part}</span>;
+  });
+}
+
 export function SignalResult({
   signal,
   autoNarrationPending = false,
@@ -828,21 +854,34 @@ export function SignalResult({
 
       {/* Structural Rationale & Key Levels */}
       <div className="border-t border-slate-800/80 px-0 py-5 sm:px-0 sm:py-6 space-y-5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            <span className="font-semibold text-slate-200">
-              Technical Confluence
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{signal.marketStructure}</span>
-            <span aria-hidden="true">·</span>
-            <span>{signal.confidenceSummary}</span>
-          </div>
+        <section className="relative overflow-hidden rounded-2xl border border-sky-400/20 bg-gradient-to-br from-sky-500/[0.08] via-[#111827]/80 to-[#0b1220]/90 p-4 shadow-[0_12px_36px_rgba(2,8,23,0.18)] sm:p-5">
+          <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-sky-400/[0.08] blur-3xl" />
+          <div className="relative">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-400/10 text-sky-300">
+                <ScanLine className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold tracking-wide text-slate-100 sm:text-base">Technical Confluence</h3>
+                  <span className="rounded-full border border-sky-400/20 bg-sky-400/[0.08] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300">Integrated Analysis</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">How the market evidence supports — or challenges — this setup</p>
+              </div>
+            </div>
 
-          <p className="mt-3 max-w-none text-sm leading-7 text-slate-300 whitespace-pre-line">
-            {signal.technicalRationale.filter(Boolean).join(' ')}
-          </p>
-        </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <span className="rounded-lg border border-white/[0.08] bg-black/20 px-2.5 py-1.5 text-[10px] font-medium text-slate-300">{signal.marketStructure}</span>
+              <span className="rounded-lg border border-sky-400/15 bg-sky-400/[0.06] px-2.5 py-1.5 text-[10px] font-medium text-sky-200">{signal.confidenceSummary}</span>
+            </div>
+
+            <div className="mt-4 border-l-2 border-sky-400/40 pl-3 sm:pl-4">
+              <p className="max-w-none text-[14px] leading-[1.85] text-slate-200 whitespace-pre-line sm:text-[15px]">
+                {renderTechnicalAnalysis(signal.technicalRationale.filter(Boolean).join('\\n\\n'), signal.signalType)}
+              </p>
+            </div>
+          </div>
+        </section>
 
         {(signal.keyLevels.length > 0 || structureCounts.total > 0) && (
           <div className="border-t border-slate-800/70 pt-4">
@@ -932,11 +971,14 @@ export function SignalResult({
         )}
 
         {signal.invalidationCondition && (
-          <div className="border-t border-slate-800/70 pt-4 text-xs leading-relaxed text-slate-400">
-            <span className="font-semibold text-slate-200">
-              Setup Invalidation:{' '}
-            </span>
-            {signal.invalidationCondition}
+          <div className="flex items-start gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3.5 py-3">
+            <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">What invalidates this setup</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">{signal.invalidationCondition}</p>
+            </div>
           </div>
         )}
 
