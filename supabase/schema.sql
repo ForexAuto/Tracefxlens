@@ -283,7 +283,7 @@ alter function public.lock_signal_outcome(text, text) security invoker;
 alter function public.lock_signal_outcome(text, text) set search_path = pg_catalog;
 alter function public.enforce_immutable_signal_history() set search_path = pg_catalog;
 alter function public.reject_retired_gm_model_route() set search_path = pg_catalog;
-grant execute on function public.lock_signal_outcome(text, text) to service_role;
+grant execute on function public.lock_signal_outcome(text, text) to service_role, authenticated;
 
 -- Trace Journal: only explicitly logged BUY/SELL signals become trade records.
 create table if not exists public.trace_journal (
@@ -314,6 +314,7 @@ drop policy if exists trace_journal_owner_delete on public.trace_journal;
 create policy trace_journal_owner_delete on public.trace_journal
   for delete to authenticated using ((select auth.uid()) = owner_id);
 grant select, insert, update, delete on public.trace_journal to service_role, authenticated;
+grant usage, select on sequence public.trace_journal_journal_number_seq to authenticated;
 -- Retired model guard: preserve old GM attribution for historical rows, but block
 -- new GM signals. A pre-existing GM signal may still be logged into Trace Journal.
 create or replace function public.reject_retired_gm_model_route()
@@ -368,4 +369,15 @@ alter table public.signal_history alter column owner_id set not null;
 alter table public.trace_journal add column if not exists owner_id uuid default 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid;
 update public.trace_journal set owner_id = 'ad5bd25e-84c3-4161-b878-0d1b3c123f2c'::uuid where owner_id is null;
 alter table public.trace_journal alter column owner_id set not null;
+do $
+begin
+  if not exists (select 1 from pg_constraint where conname = 'signal_history_owner_id_fkey') then
+    alter table public.signal_history add constraint signal_history_owner_id_fkey
+      foreign key (owner_id) references auth.users(id) on delete restrict;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'trace_journal_owner_id_fkey') then
+    alter table public.trace_journal add constraint trace_journal_owner_id_fkey
+      foreign key (owner_id) references auth.users(id) on delete restrict;
+  end if;
+end $;
 alter table public.signal_history add column if not exists model_route text;
