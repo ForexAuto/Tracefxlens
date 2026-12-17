@@ -21,16 +21,9 @@ const serwist = new Serwist({
   navigationPreload: true,
   runtimeCaching: [
     {
-      matcher: ({ sameOrigin, url, request }) =>
-        sameOrigin && url.pathname === '/api/trace-journal' && request.method === 'GET',
-      handler: new NetworkFirst({
-        cacheName: 'tracefx-journal-api-v1',
-        networkTimeoutSeconds: 3,
-      }),
-    },
-    {
+      // Never cache authenticated API responses or private trading records.
       matcher: ({ sameOrigin, url: { pathname } }) =>
-        sameOrigin && pathname.startsWith('/api/analyze'),
+        sameOrigin && pathname.startsWith('/api/'),
       handler: new NetworkOnly(),
     },
     ...defaultCache,
