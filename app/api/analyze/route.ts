@@ -3,7 +3,6 @@ import {
   hasOpenAIApiKey,
   OPENAI_TRADING_MODEL,
 } from '@/lib/openai';
-import { createGroqChatCompletionStream, hasGroqApiKey, GROQ_QWEN_MODEL } from '@/lib/groq';
 import {
   createGeminiFallbackStream,
   GEMINI_FALLBACK_MODEL,
@@ -43,14 +42,14 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'google-gemma' | 'groq';
+  provider: 'openai' | 'gemini' | 'google-gemma';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR' | 'QW'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
   if (selectedModel === 'GM') {
@@ -71,10 +70,6 @@ function buildModelCandidates(selectedModel: 'GM' | 'FB' | 'PR' | 'QW'): ModelCa
       firstChunkTimeoutMs: 30000,
       stallTimeoutMs: 60000,
     }] : [];
-  }
-
-  if (selectedModel === 'QW') {
-    return hasGroqApiKey() ? [{ provider: 'groq', model: GROQ_QWEN_MODEL, label: 'Qwen 3.8 27B (QW · Groq)', firstChunkTimeoutMs: 120000, stallTimeoutMs: 60000 }] : [];
   }
 
   return hasOpenAIApiKey() ? [{
@@ -131,7 +126,6 @@ function formatCleanErrorMessage(err: unknown): string {
   // Preserve the upstream provider's actual message and status. Only redact
   // credential-shaped strings in case an upstream error echoes request headers.
   return (raw.trim() || 'Provider returned an empty error message.')
-    .replace(/^GROQ_[A-Z_]+:\\s*/i, '')
     .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [REDACTED]')
     .replace(/(sk-or-v1-|sk-)[A-Za-z0-9_-]{12,}/gi, '[REDACTED_API_KEY]');
 }
@@ -341,7 +335,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'GM' | 'FB' | 'PR' | 'QW' = 'GM';
+  let selectedModel: 'GM' | 'FB' | 'PR' = 'GM';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -356,7 +350,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' || body.selectedModel === 'QW' ? body.selectedModel : 'GM';
+    selectedModel = body.selectedModel === 'FB' || body.selectedModel === 'PR' ? body.selectedModel : 'GM';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -395,8 +389,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : selectedModel === 'QW' ? 'GROQ_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'PR' ? 'OpenAI' : selectedModel === 'QW' ? 'Groq' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'PR' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'PR' ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -489,11 +483,11 @@ export async function POST(req: NextRequest) {
     const h1CleanIdx = imagePartsWithLabels.length + 1;
     imagePartsWithLabels.push({
       part: { inlineData: macroImagePart },
-      essential: selectedModel === 'QW' || !macroRulerPart,
+      essential: !macroRulerPart,
       guideLine: `- Image ${h1CleanIdx} is the DOMINATING ${macroTf} MACRO CHART (used for Candle Range Theory [CRT High, CRT Low, 50% Equilibrium], liquidity purge validation, macro bias, and TP1–TP3 target projection).`,
     });
 
-    if (macroRulerPart && selectedModel !== 'QW') {
+    if (macroRulerPart) {
       const h1RulerIdx = imagePartsWithLabels.length + 1;
       imagePartsWithLabels.push({
         part: { inlineData: macroRulerPart },
@@ -514,11 +508,11 @@ export async function POST(req: NextRequest) {
     const m5CleanIdx = imagePartsWithLabels.length + 1;
     imagePartsWithLabels.push({
       part: { inlineData: mainImagePart },
-      essential: selectedModel === 'QW' || !rulerImagePart,
+      essential: !rulerImagePart,
       guideLine: `- Image ${m5CleanIdx} is the ${executionTf} EXECUTION CHART (used ONLY as an execution microscope for entry timing, ${executionTf} CHoCH/MSS + FVG trigger, and tight Stop-Loss risk compression — NEVER allowed to override ${macroTf} macro bias).`,
     });
 
-    if (rulerImagePart && selectedModel !== 'QW') {
+    if (rulerImagePart) {
       const m5RulerIdx = imagePartsWithLabels.length + 1;
       imagePartsWithLabels.push({
         part: { inlineData: rulerImagePart },
@@ -742,11 +736,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
   const systemInstruction = isTopDownCrt
     ? topDownCrtSystemInstruction
     : singleChartSystemInstruction;
-  const modelSystemInstruction = selectedModel === 'QW'
-    ? systemInstruction
-        .replace('You MUST stream your real-time chart inspection', 'You MUST return your complete chart inspection')
-        .replace('You MUST stream your real-time dual-chart inspection', 'You MUST return your complete dual-chart inspection')
-    : systemInstruction;
+  const modelSystemInstruction = systemInstruction;
 
   const encoder = new TextEncoder();
   let clientCancelled = false;
@@ -811,7 +801,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               : '',
             topDownOhlc ? `\n${topDownOhlc.promptBlock}` : '',
             macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then ${selectedModel === 'QW' ? 'provide Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line in a single complete response' : 'stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line'}.`,
+            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
           ]
             .filter(Boolean)
             .join('\n')
@@ -824,7 +814,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               : '',
             hybridOhlc ? `\n${hybridOhlc.promptBlock}` : '',
             macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then ${selectedModel === 'QW' ? 'provide Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line in a single complete response' : 'stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line'}.`,
+            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
           ]
             .filter(Boolean)
             .join('\n');
@@ -1210,7 +1200,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : activeCandidate?.provider === 'groq' ? 'QW' : 'PR',
+            modelRoute: activeCandidate?.provider === 'google-gemma' ? 'GM' : activeCandidate?.provider === 'gemini' ? 'FB' : 'PR',
             validationMessage: '',
             analysisMode,
             crtContext,
@@ -1314,12 +1304,6 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                       input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
                     })
-                  : candidate.provider === 'groq'
-                  ? createGroqChatCompletionStream({
-                      instructions: modelSystemInstruction,
-                      input: [{ role: 'user', content: multimodalParts }],
-                      signal: attemptController.signal,
-                    })
                   : createOpenAIResponseStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
@@ -1399,9 +1383,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               break;
             }
 
-            const detail = candidate.provider === 'groq'
-              ? `[GROQ · ${candidate.model}] GROQ_INVALID_SIGNAL_OUTPUT: Qwen returned a complete response, but it did not contain a valid final signal object. Retry the analysis; if it repeats, use a clearer chart screenshot.`
-              : `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
+            const detail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
             providerErrors.push(detail);
             lastError = new Error(detail);
             if (attempt < MODEL_CANDIDATES.length - 1) {
