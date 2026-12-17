@@ -12,20 +12,11 @@ interface TraceFxVoiceProps {
 }
 
 function buildNarration(signal: TradingSignalResponse): string {
-  const side = signal.signalType === 'BUY'
-    ? 'Buy setup.'
-    : signal.signalType === 'SELL'
-    ? 'Sell setup.'
-    : 'No trade recommendation. Hold.';
-  const confidence = typeof signal.signalConfidence === 'number'
-    ? `Confidence is ${signal.signalConfidence} percent.`
-    : '';
-
   const rationale = (signal.technicalRationale || [])
     .map((item) => String(item).trim())
     .filter(Boolean)
     .join(' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 
   const targetIndex = signal.preferredTakeProfit;
@@ -41,8 +32,6 @@ function buildNarration(signal: TradingSignalResponse): string {
     : 'An AI recommended main target has not been specified.';
 
   return [
-    `TraceFX Lens. Signal summary for ${signal.detectedPair}, ${signal.detectedTimeframe} chart.`,
-    `${side} ${confidence}`,
     rationale
       ? `Technical confluence. ${rationale}`
       : 'Technical confluence details are not available for this signal.',
@@ -50,8 +39,7 @@ function buildNarration(signal: TradingSignalResponse): string {
     signal.invalidationCondition
       ? `What invalidates this setup. The setup is invalidated if ${signal.invalidationCondition}.`
       : 'What invalidates this setup. No invalidation condition was provided.',
-    'Stay disciplined, and confirm the price action before execution.',
-  ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').slice(0, 2800);
+  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 2800);
 }
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
