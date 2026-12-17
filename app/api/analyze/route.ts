@@ -1399,7 +1399,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               break;
             }
 
-            const detail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
+            const detail = candidate.provider === 'groq'
+              ? `[GROQ · ${candidate.model}] GROQ_INVALID_SIGNAL_OUTPUT: Qwen returned a complete response, but it did not contain a valid final signal object. Retry the analysis; if it repeats, use a clearer chart screenshot.`
+              : `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
             providerErrors.push(detail);
             lastError = new Error(detail);
             if (attempt < MODEL_CANDIDATES.length - 1) {
