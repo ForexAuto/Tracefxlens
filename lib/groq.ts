@@ -46,8 +46,11 @@ function friendlyGroqError(status: number, message: string): Error {
   if (status === 401 || status === 403) {
     return new Error('GROQ_AUTH_ERROR: Groq rejected the API key. Check GROQ_API_KEY in Render Environment.');
   }
+  if (status === 429 && /quota|insufficient_quota|daily limit|billing/i.test(detail)) {
+    return new Error('GROQ_QUOTA_EXCEEDED: Your Groq account has reached its available quota. Check Groq Console usage and limits before retrying.');
+  }
   if (status === 429) {
-    return new Error('GROQ_RATE_LIMIT: Groq rate limit or quota reached. Wait for the limit to reset, then retry.');
+    return new Error('GROQ_RATE_LIMIT: Groq is rate-limiting requests. Wait briefly, then retry.');
   }
   if (status === 413 || /20 ?MB|payload too large|image.*too large/i.test(detail)) {
     return new Error('GROQ_IMAGE_TOO_LARGE: One of the chart images exceeds Groq’s 20 MB request limit. Reduce the image size and retry.');
@@ -83,6 +86,18 @@ export async function createGroqChatCompletionStream(options: {
   const messages: Array<Record<string, unknown>> = [];
   if (options.instructions) messages.push({ role: 'system', content: options.instructions });
   messages.push({ role: 'user', content: userContent });
+  const requestBody = JSON.stringify({
+    model: GROQ_QWEN_MODEL,
+    messages,
+    temperature: 0.2,
+    reasoning_effort: 'none',
+    max_completion_tokens: 16384,
+    stream: false,
+  });
+  const requestBytes = new TextEncoder().encode(requestBody).byteLength;
+  if (requestBytes > 19 * 1024 * 1024) {
+    throw new Error('GROQ_IMAGE_PAYLOAD_TOO_LARGE: Combined chart images exceed the safe 19 MB request size. Use smaller screenshots or remove optional ruler images.');
+  }
 
   // Qwen's non-streaming response avoids partial SSE termination. The route still
   // consumes an AsyncIterable, but receives the complete model response as one chunk.
@@ -96,21 +111,15 @@ export async function createGroqChatCompletionStream(options: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          model: GROQ_QWEN_MODEL,
-          messages,
-          temperature: 0.2,
-          reasoning_effort: 'none',
-          max_completion_tokens: 16384,
-          stream: false,
-        }),
+        body: requestBody,
         signal: options.signal,
         cache: 'no-store',
       });
       if (response.ok) break;
 
       const body = await response.text();
-      if (attempt === 0 && [429, 500, 502, 503, 504].includes(response.status)) {
+      const rateLimited = response.status === 429 && !/quota|insufficient_quota|daily limit|billing/i.test(body);
+      if (attempt === 0 && (rateLimited || [500, 502, 503, 504].includes(response.status))) {
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(resolve, retryDelay(response as Response, attempt));
           if (options.signal) {
