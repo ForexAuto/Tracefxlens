@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { Mic2, Pause, RotateCcw, Volume2, WandSparkles } from 'lucide-react';
+import { Download, Mic2, Pause, RotateCcw, Volume2, WandSparkles } from 'lucide-react';
 
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
@@ -15,6 +15,79 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return buffer;
+}
+
+type LameEncoder = { encodeBuffer(samples: Int16Array): Int8Array; flush(): Int8Array };
+type LameJsGlobal = { Mp3Encoder: new (channels: number, sampleRate: number, bitRate: number) => LameEncoder };
+declare global { interface Window { lamejs?: LameJsGlobal } }
+
+let lameJsLoadPromise: Promise<LameJsGlobal> | null = null;
+
+function loadLameJs(): Promise<LameJsGlobal> {
+  if (window.lamejs) return Promise.resolve(window.lamejs);
+  if (lameJsLoadPromise) return lameJsLoadPromise;
+  lameJsLoadPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-tracefx-lamejs]');
+    const script = existing || document.createElement('script');
+    const onLoad = () => window.lamejs
+      ? resolve(window.lamejs)
+      : reject(new Error('The MP3 encoder loaded but was unavailable.'));
+    const onError = () => reject(new Error('Could not load the MP3 encoder. Check your internet connection and try again.'));
+    script.addEventListener('load', onLoad, { once: true });
+    script.addEventListener('error', onError, { once: true });
+    if (!existing) {
+      script.src = 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+      script.async = true;
+      script.dataset.tracefxLamejs = 'true';
+      document.head.appendChild(script);
+    } else if (window.lamejs) {
+      resolve(window.lamejs);
+    }
+  }).catch((error) => {
+    lameJsLoadPromise = null;
+    throw error;
+  });
+  return lameJsLoadPromise;
+}
+
+async function encodeWavToMp3(wavBlob: Blob): Promise<Blob> {
+  const lamejs = await loadLameJs();
+  const audioContext = new AudioContext();
+  try {
+    const audioBuffer = await audioContext.decodeAudioData(await wavBlob.arrayBuffer());
+    const supportedRates = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
+    const sampleRate = supportedRates.includes(audioBuffer.sampleRate) ? audioBuffer.sampleRate : 24000;
+    let channelData = audioBuffer.getChannelData(0);
+    if (audioBuffer.sampleRate !== sampleRate) {
+      const frameCount = Math.ceil(audioBuffer.duration * sampleRate);
+      const offline = new OfflineAudioContext(1, frameCount, sampleRate);
+      const source = offline.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(offline.destination);
+      source.start();
+      channelData = (await offline.startRendering()).getChannelData(0);
+    }
+
+    const samples = new Int16Array(channelData.length);
+    for (let i = 0; i < channelData.length; i++) {
+      const sample = Math.max(-1, Math.min(1, channelData[i]));
+      samples[i] = sample < 0 ? sample * 32768 : sample * 32767;
+    }
+
+    const encoder = new lamejs.Mp3Encoder(1, sampleRate, 128);
+    const chunks: BlobPart[] = [];
+    const blockSize = 1152;
+    for (let offset = 0; offset < samples.length; offset += blockSize) {
+      const encoded = encoder.encodeBuffer(samples.subarray(offset, offset + blockSize));
+      if (encoded.length) chunks.push(new Uint8Array(encoded));
+    }
+    const finalChunk = encoder.flush();
+    if (finalChunk.length) chunks.push(new Uint8Array(finalChunk));
+    if (!chunks.length) throw new Error('The MP3 encoder returned an empty file.');
+    return new Blob(chunks, { type: 'audio/mpeg' });
+  } finally {
+    await audioContext.close();
+  }
 }
 
 function makeWav(pcm: Uint8Array, sampleRate: number): Blob {
@@ -86,6 +159,7 @@ export function VoiceNarationWorkspace() {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [downloadingMp3, setDownloadingMp3] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -138,6 +212,30 @@ export function VoiceNarationWorkspace() {
     });
   }, [stopPlayback]);
 
+  const downloadMp3 = useCallback(async () => {
+    if (!audioBlob) return;
+    setDownloadingMp3(true);
+    setError('');
+    setStatus('Converting narration to MP3…');
+    try {
+      const mp3Blob = await encodeWavToMp3(audioBlob);
+      const downloadUrl = URL.createObjectURL(mp3Blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = 'tracefx-narration.mp3';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1500);
+      setStatus('MP3 download is ready.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not convert narration to MP3.');
+      setStatus('');
+    } finally {
+      setDownloadingMp3(false);
+    }
+  }, [audioBlob]);
+
   const generateGemini = useCallback(async () => {
     const narration = text.trim();
     if (!narration) { setError('Enter the text you want Gemini to narrate.'); return; }
@@ -189,7 +287,8 @@ export function VoiceNarationWorkspace() {
             <button type="button" onClick={() => { stopPlayback(); setStatus('Narration stopped.'); }} disabled={!playing} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40"><Pause className="h-4 w-4" /> Stop</button>
             <button type="button" onClick={() => { setText(''); clearAudio(); }} disabled={!text && !audioUrl} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-400 hover:bg-slate-800 disabled:opacity-40"><RotateCcw className="h-4 w-4" /> Clear</button>
           </div>
-          {audioUrl && <div className="rounded-xl border border-slate-800 bg-[#0E1422] p-4"><div className="mb-3 flex items-center gap-2 text-sm font-medium text-cyan-200"><Volume2 className="h-4 w-4" /> Gemini audio</div><audio ref={audioRef} src={audioUrl} controls onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} className="w-full" /></div>}
+          {audioUrl && <div className="rounded-xl border border-slate-800 bg-[#0E1422] p-4"><div className="mb-3 flex items-center gap-2 text-sm font-medium text-cyan-200"><Volume2 className="h-4 w-4" /> Gemini audio</div><audio ref={audioRef} src={audioUrl} controls onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} className="w-full" />
+            <button type="button" onClick={() => void downloadMp3()} disabled={downloadingMp3 || !audioBlob} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-sm font-semibold text-cyan-200 hover:bg-cyan-400/15 disabled:cursor-wait disabled:opacity-50"><Download className="h-4 w-4" />{downloadingMp3 ? 'Preparing MP3…' : 'Download MP3'}</button></div>}
           {status && <p role="status" className="text-xs text-slate-400">{status}</p>}
           {error && <p role="alert" className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-200">{error}</p>}
         </section>
