@@ -12,6 +12,7 @@ import {
   Cpu,
   Mic2,
   ChevronRight,
+  Download,
 } from 'lucide-react';
 import {
   HISTORY_UPDATED_EVENT,
