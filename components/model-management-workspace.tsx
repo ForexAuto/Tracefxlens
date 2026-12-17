@@ -4,26 +4,28 @@ import { useEffect, useState } from 'react';
 import { Check, Cpu, Gauge, ShieldCheck } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
-type ModelCode = 'GM' | 'FB' | 'PR' | 'HY';
+type ModelCode = 'FB' | 'PR' | 'HY';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
 const models: Array<{ code: ModelCode; name: string; provider: string; detail: string }> = [
-  { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Google AI Studio', detail: 'Direct Google Gemini API connection' },
   { code: 'FB', name: 'Gemini 3.1 Flash Lite', provider: 'Google AI Studio', detail: 'Direct Gemini API route' },
   { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Multimodal chart analysis · MEDIUM thinking · Google API quota applies' },
   { code: 'PR', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
 ];
 
 export function ModelManagementWorkspace() {
-  const [selected, setSelected] = useState<ModelCode>('GM');
+  const [selected, setSelected] = useState<ModelCode>('FB');
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
-      if (stored === 'GM' || stored === 'FB' || stored === 'PR' || stored === 'HY') setSelected(stored);
-      else window.localStorage.setItem(MODEL_KEY, 'GM');
+      if (stored === 'PR' || stored === 'HY') setSelected(stored);
+      else {
+        setSelected('FB');
+        if (stored !== 'FB') window.localStorage.setItem(MODEL_KEY, 'FB');
+      }
     } catch {}
   }, []);
 
@@ -96,7 +98,7 @@ export function ModelManagementWorkspace() {
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-400" />
-                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma, Gemini Flash and Gemini 4 Hydrogen use GEMINI_API_KEY. Hydrogen has its own model availability, quota and billing limits.</p></div>
+                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemini Flash and Gemini 4 Hydrogen use GEMINI_API_KEY. Hydrogen has its own model availability, quota and billing limits.</p></div>
               </div>
               <div className="flex items-start gap-3">
                 <Gauge className="mt-0.5 h-4 w-4 text-slate-400" />
