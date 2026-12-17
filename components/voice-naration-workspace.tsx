@@ -26,7 +26,7 @@ let lameJsLoadPromise: Promise<LameJsGlobal> | null = null;
 function loadLameJs(): Promise<LameJsGlobal> {
   if (window.lamejs) return Promise.resolve(window.lamejs);
   if (lameJsLoadPromise) return lameJsLoadPromise;
-  lameJsLoadPromise = new Promise((resolve, reject) => {
+  lameJsLoadPromise = new Promise<LameJsGlobal>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-tracefx-lamejs]');
     const script = existing || document.createElement('script');
     const onLoad = () => window.lamejs
