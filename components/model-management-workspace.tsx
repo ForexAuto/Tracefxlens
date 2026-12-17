@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import { Check, Cpu, Gauge, ShieldCheck } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
-type ModelCode = 'GM' | 'FB' | 'PR';
+type ModelCode = 'GM' | 'FB' | 'PR' | 'HY';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
 const models: Array<{ code: ModelCode; name: string; provider: string; detail: string }> = [
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Google AI Studio', detail: 'Direct Google Gemini API connection' },
   { code: 'FB', name: 'Gemini 3.1 Flash Lite', provider: 'Google AI Studio', detail: 'Direct Gemini API route' },
+  { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Vision analysis · medium thinking · higher quota/cost sensitivity' },
   { code: 'PR', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
 ];
 
@@ -21,7 +22,7 @@ export function ModelManagementWorkspace() {
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
-      if (stored === 'GM' || stored === 'FB' || stored === 'PR') setSelected(stored);
+      if (stored === 'GM' || stored === 'FB' || stored === 'PR' || stored === 'HY') setSelected(stored);
       else window.localStorage.setItem(MODEL_KEY, 'GM');
     } catch {}
   }, []);
@@ -94,13 +95,14 @@ export function ModelManagementWorkspace() {
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
               <div className="flex items-start gap-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 text-emerald-400" />
-                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma and Gemini Flash use GEMINI_API_KEY. Google quota and model availability apply.</p></div>
+                <div><p className="text-sm font-medium text-slate-200">Google AI Studio</p><p className="mt-1 text-xs text-slate-500">Gemma, Gemini Flash and Gemini 4 Hydrogen use GEMINI_API_KEY. Hydrogen has its own model availability, quota and billing limits.</p></div>
               </div>
               <div className="flex items-start gap-3">
                 <Gauge className="mt-0.5 h-4 w-4 text-slate-400" />
                 <div><p className="text-sm font-medium text-slate-200">OpenAI</p><p className="mt-1 text-xs text-slate-500">GPT uses OPENAI_API_KEY. Requests go directly to OpenAI; no Google fallback is used.</p></div>
               </div>
             </div>
+            <p className="mt-4 text-xs leading-relaxed text-amber-300/80">Hydrogen is selected only when explicitly chosen. It runs at MEDIUM thinking and does not fall back to another provider if access, capacity or quota is unavailable.</p>
           </div>
         </section>
       </main>
