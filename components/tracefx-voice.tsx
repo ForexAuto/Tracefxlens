@@ -112,6 +112,7 @@ export function TraceFxVoice({
   const nextAudioTimeRef = useRef(0);
   const streamPlaybackFailedRef = useRef(false);
   const streamFinishedRef = useRef(false);
+  const userPausedRef = useRef(false);
   const activeSourcesRef = useRef(0);
   const narration = useMemo(() => buildNarration(signal), [signal]);
 
@@ -145,7 +146,7 @@ export function TraceFxVoice({
         audioContextRef.current = context;
         await context.resume();
         nextAudioTimeRef.current = context.currentTime + 0.06;
-      } else if (context.state !== 'running') {
+      } else if (context.state !== 'running' && !userPausedRef.current) {
         await context.resume();
       }
 
@@ -190,6 +191,7 @@ export function TraceFxVoice({
     setStreamingAudioAvailable(false);
     streamPlaybackFailedRef.current = false;
     streamFinishedRef.current = false;
+    userPausedRef.current = false;
     activeSourcesRef.current = 0;
     nextAudioTimeRef.current = 0;
     void saveVoiceBriefing({ status: 'pending', narration });
@@ -275,7 +277,10 @@ export function TraceFxVoice({
     } finally {
       if (requestId === requestIdRef.current && mountedRef.current) setLoading(false);
       streamFinishedRef.current = true;
-      if (activeSourcesRef.current === 0 && mountedRef.current) setPlaying(false);
+      if (activeSourcesRef.current === 0 && mountedRef.current) {
+        setPlaying(false);
+        setStreamingAudioAvailable(false);
+      }
     }
   }, [narration, schedulePcmChunk]);
 
@@ -337,9 +342,11 @@ export function TraceFxVoice({
           type="button"
           onClick={() => {
             if (playing && audioContextRef.current?.state === 'running') {
+              userPausedRef.current = true;
               void audioContextRef.current.suspend();
               setPlaying(false);
             } else if (audioContextRef.current?.state === 'suspended') {
+              userPausedRef.current = false;
               void audioContextRef.current.resume().then(() => setPlaying(true));
             } else if (playing && audioRef.current) {
               audioRef.current.pause();
