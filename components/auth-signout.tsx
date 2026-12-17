@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { createClient } from '@/lib/supabase/client';
 
 export function AuthSignOut() {
   const pathname = usePathname();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (pathname === '/login' || pathname === '/offline') return null;
 
@@ -35,12 +37,23 @@ export function AuthSignOut() {
   return (
     <button
       type="button"
-      onClick={() => void signOut()}
+      onClick={() => setConfirmOpen(true)}
       disabled={loading}
       className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-700/70 px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-400/40 hover:bg-rose-400/[0.06] hover:text-rose-200 disabled:opacity-50"
     >
       <LogOut className="h-3.5 w-3.5" />
-      {loading ? 'Signing out…' : 'Sign out'}
+      Sign out
     </button>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Sign out of TraceFX Lens?"
+        description="You will need to sign in again to access your workspace."
+        confirmLabel="Sign out"
+        cancelLabel="Stay signed in"
+        variant="danger"
+        isLoading={loading}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void signOut()}
+      />
   );
 }
