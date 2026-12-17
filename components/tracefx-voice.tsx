@@ -32,14 +32,13 @@ function buildNarration(signal: TradingSignalResponse): string {
     : 'An AI recommended main target has not been specified.';
 
   return [
-    rationale
-      ? `Technical confluence. ${rationale}`
-      : 'Technical confluence details are not available for this signal.',
+    'Sir, here is the technical confluence behind this setup.',
+    rationale || 'The technical confluence details are not available for this signal.',
     `Execution levels. Entry at ${signal.entryPrice}. Stop loss at ${signal.stopLoss}. ${target}`,
     signal.invalidationCondition
       ? `What invalidates this setup. The setup is invalidated if ${signal.invalidationCondition}.`
       : 'What invalidates this setup. No invalidation condition was provided.',
-  ].filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 2800);
+  ].filter(Boolean).join('\n\n').slice(0, 2800);
 }
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
