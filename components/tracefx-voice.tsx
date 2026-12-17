@@ -150,6 +150,14 @@ export function TraceFxVoice({
     }
   }, [narration]);
 
+  useEffect(() => {
+    if (!audioUrl || !audioRef.current) return;
+    if (audioRef.current.src !== audioUrl) {
+      audioRef.current.src = audioUrl;
+      audioRef.current.load();
+    }
+  }, [audioUrl]);
+
   const playReadyAudio = useCallback(async () => {
     if (!audioRef.current || !audioUrl) return;
     setError('');
