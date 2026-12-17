@@ -1,6 +1,7 @@
 import {
   GoogleGenAI,
   Type,
+  ThinkingLevel,
   type Content,
   type FunctionDeclaration,
   type Part,
@@ -376,7 +377,7 @@ export async function createGeminiHydrogenStream(
       config: {
         ...(options.instructions ? { systemInstruction: options.instructions } : {}),
         // Medium thinking balances chart reasoning depth, latency and token use.
-        thinkingConfig: { thinkingLevel: 'medium' },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
         maxOutputTokens: 12000,
         ...(options.signal ? { abortSignal: options.signal } : {}),
       },
