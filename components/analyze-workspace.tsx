@@ -42,7 +42,7 @@ import {
 
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
 const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
-type AnalysisModelCode = 'GM' | 'FB' | 'PR' | 'HY';
+type AnalysisModelCode = 'FB' | 'PR' | 'HY';
 const MODEL_CHANGE_EVENT = 'tracefxlens:analysis-model-changed';
 
 export function AnalyzeWorkspace() {
@@ -71,17 +71,17 @@ export function AnalyzeWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [autoNarrationPending, setAutoNarrationPending] = useState<boolean>(false);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
-  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('GM');
+  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('FB');
 
   useEffect(() => {
     const syncSelectedModel = () => {
       try {
         const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
         setSelectedAnalysisModel(
-          stored === 'FB' || stored === 'PR' || stored === 'HY' ? stored : 'GM'
+          stored === 'PR' || stored === 'HY' ? stored : 'FB'
         );
       } catch {
-        setSelectedAnalysisModel('GM');
+        setSelectedAnalysisModel('FB');
       }
     };
 
@@ -254,11 +254,11 @@ export function AnalyzeWorkspace() {
         const selectedAnalysisModel = (() => {
           try {
             const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
-            return storedModel === 'FB' || storedModel === 'PR' || storedModel === 'HY'
+            return storedModel === 'PR' || storedModel === 'HY'
               ? storedModel
-              : 'GM';
+              : 'FB';
           } catch {
-            return 'GM';
+            return 'FB';
           }
         })();
 
