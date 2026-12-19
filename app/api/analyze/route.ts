@@ -1,3 +1,4 @@
+import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import {
   createOpenAIResponseStream,
   hasOpenAIApiKey,
@@ -43,14 +44,23 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2'): ModelCandidate[] {
+  if (selectedModel === 'CF1' || selectedModel === 'CF2') {
+    const isGemma = selectedModel === 'CF1';
+    return hasCloudflareCredentials() ? [{
+      provider: 'cloudflare',
+      model: isGemma ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/qwen/qwen3.8-27b',
+      label: isGemma ? 'Gemma 4 26B A4B (CF1 · Cloudflare Workers AI)' : 'Qwen 3.8 27B (CF2 · Cloudflare Workers AI)',
+      firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000,
+    }] : [];
+  }
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
   if (selectedModel === 'FB') {
@@ -340,7 +350,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -355,7 +365,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','CF1','CF2'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -394,8 +404,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'CF1' || selectedModel === 'CF2' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'CF1' || selectedModel === 'CF2' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1297,7 +1307,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               multimodalParts.push({ type: 'input_text', text: promptText });
 
               const streamPromise =
-                candidate.provider === 'gemini-hydrogen'
+                candidate.provider === 'cloudflare'
+                  ? createCloudflareVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
+                  : candidate.provider === 'gemini-hydrogen'
                   ? createGeminiHydrogenStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
