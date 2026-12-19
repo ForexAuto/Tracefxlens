@@ -52,7 +52,15 @@ interface ModelCandidate {
 }
 
 function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'MD'): ModelCandidate[] {
-  if (selectedModel === 'MD') {\n    return hasCloudflareCredentials() ? [{\n      provider: 'moondream',\n      model: '@cf/moondream/moondream3.1-9B-A2B',\n      label: 'Moondream 3.1 (MD · Cloudflare Workers AI)',\n      firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000,\n    }] : [];\n  }\n  if (selectedModel === 'GM' || selectedModel === 'QW') {
+  if (selectedModel === 'MD') {
+    return hasCloudflareCredentials() ? [{
+      provider: 'moondream',
+      model: '@cf/moondream/moondream3.1-9B-A2B',
+      label: 'Moondream 3.1 (MD · Cloudflare Workers AI)',
+      firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000,
+    }] : [];
+  }
+  if (selectedModel === 'GM' || selectedModel === 'QW') {
     const isGemma = selectedModel === 'GM';
     return hasCloudflareCredentials() ? [{
       provider: 'cloudflare',
@@ -772,7 +780,8 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
       const sendEvent = (payload: AnalyzeStreamEvent) => {
         if (isAborted()) return;
         try {
-          controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+          controller.enqueue(encoder.encode(`${JSON.stringify(payload)}
+`));
         } catch {
           clientCancelled = true;
         }
@@ -818,27 +827,41 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             `Selected Top-Down Fractal: ${topDownLabel} (${topDownPair.style})`,
             `Workflow Mode: Top-Down CRT (${macroTf} sets What to Trade & Targets; ${executionTf} sets When to Pull the Trigger & Tight Risk; ${executionTf} NEVER overrides ${macroTf}).`,
             visionGuideLines.length > 0
-              ? `\nATTACHED DUAL-TIMEFRAME IMAGES & PRECISION RULERS:\n${visionGuideLines.join('\n')}`
+              ? `
+ATTACHED DUAL-TIMEFRAME IMAGES & PRECISION RULERS:
+${visionGuideLines.join('
+')}`
               : '',
-            topDownOhlc ? `\n${topDownOhlc.promptBlock}` : '',
-            macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
+            topDownOhlc ? `
+${topDownOhlc.promptBlock}` : '',
+            macroFeed ? `
+${macroFeed.promptBlock}` : '',
+            `
+First verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
           ]
             .filter(Boolean)
-            .join('\n')
+            .join('
+')
         : [
             `Inspect and analyze this uploaded screenshot across its full visible width from left to right.`,
             `Selected pair context: ${selectedPair}`,
             `Selected timeframe context: ${selectedTimeframe}`,
             visionGuideLines.length > 0
-              ? `\nPRECISION VISION CALIBRATION AIDS ATTACHED:\n${visionGuideLines.join('\n')}`
+              ? `
+PRECISION VISION CALIBRATION AIDS ATTACHED:
+${visionGuideLines.join('
+')}`
               : '',
-            hybridOhlc ? `\n${hybridOhlc.promptBlock}` : '',
-            macroFeed ? `\n${macroFeed.promptBlock}` : '',
-            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
+            hybridOhlc ? `
+${hybridOhlc.promptBlock}` : '',
+            macroFeed ? `
+${macroFeed.promptBlock}` : '',
+            `
+First verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
           ]
             .filter(Boolean)
-            .join('\n');
+            .join('
+');
 
       let rejected = false;
       let sentResult = false;
@@ -1204,7 +1227,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             rawRationale.unshift(vetoReason);
           }
 
-          const rationaleText = rawRationale.join('\\n\\n').trim();
+          const rationaleText = rawRationale.join('\
+\
+').trim();
           const minimumRationaleChars = signalType === 'HOLD' ? 30 : 100;
           const rationaleComplete =
             rationaleText.length >= minimumRationaleChars &&
@@ -1520,7 +1545,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
           sendEvent({
             event: 'error',
             message: providerErrors.length > 0
-              ? providerErrors.join("\\n\\n")
+              ? providerErrors.join("\
+\
+")
               : formatCleanErrorMessage(lastError),
           });
         }
