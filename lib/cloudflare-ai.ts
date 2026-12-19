@@ -142,6 +142,11 @@ export async function createMoondreamVisionStream(options: {
     );
   }
   const resolvedModel = selected.model_id as string;
+  console.info('[TraceFX Moondream] Catalogue match confirmed', {
+    requestedModel: options.model,
+    resolvedModel,
+    catalogueMatches: models.length,
+  });
 
   const parts = options.input.flatMap((message) => message.content);
   const image = parts.find((part) => part.type === 'input_image' && part.image_url)?.image_url;
@@ -182,7 +187,27 @@ export async function createMoondreamVisionStream(options: {
         if (!data || data === '[DONE]') return [];
         let parsed: any;
         try { parsed = JSON.parse(data); } catch { return []; }
-        if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
+        if (parsed?.error || parsed?.success === false || (Array.isArray(parsed?.errors) && parsed.errors.length > 0)) {
+          const errorDetail = {
+            error: parsed?.error ?? null,
+            errors: parsed?.errors ?? [],
+            messages: parsed?.messages ?? [],
+            success: parsed?.success,
+            result: parsed?.result && typeof parsed.result === 'object' ? {
+              error: parsed.result.error ?? null,
+              errors: parsed.result.errors ?? [],
+              messages: parsed.result.messages ?? [],
+            } : undefined,
+          };
+          console.error('[TraceFX Moondream] Cloudflare inference rejected request', {
+            model: resolvedModel,
+            endpoint: 'accounts/{account_id}/ai/run',
+            httpStatus: response.status,
+            contentType: response.headers.get('content-type'),
+            detail: errorDetail,
+          });
+          throw new Error(`Cloudflare Moondream inference rejected model ${resolvedModel}: ${JSON.stringify(errorDetail).slice(0, 1600)}`);
+        }
         const chunk = parsed?.chunk ?? parsed?.result?.chunk ?? parsed?.response ?? parsed?.result?.response ?? parsed?.answer ?? parsed?.result?.answer;
         return typeof chunk === 'string' && chunk ? [chunk] : [];
       };
