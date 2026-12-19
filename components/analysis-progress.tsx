@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Loader2, X, Lock, ImagePlus, Square, ScanLine, ShieldCheck, Clock3 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Check, Loader2, X, ImagePlus, Square, ScanLine, ShieldCheck, Clock3, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AnalysisStageItem } from '@/lib/trading-data';
 
 interface AnalysisProgressProps {
@@ -39,15 +39,39 @@ export function AnalysisProgress({
     return () => clearInterval(timer);
   }, [isRejected, isStopped, isCompleting]);
 
-  const elapsedSeconds = elapsedMs / 1000;
-  const formattedElapsed = elapsedSeconds >= 60
-    ? `${Math.floor(elapsedSeconds / 60)}m ${String(Math.floor(elapsedSeconds % 60)).padStart(2, '0')}s`
-    : `${elapsedSeconds.toFixed(1)}s`;
-  const stepOneApproved = stages[0]?.status === 'approved';
+  const elapsedSeconds = Math.floor(elapsedMs / 1000);
+  const elapsedHours = Math.floor(elapsedSeconds / 3600);
+  const elapsedMinutes = Math.floor((elapsedSeconds % 3600) / 60);
+  const remainingSeconds = elapsedSeconds % 60;
+  const formattedElapsed = elapsedHours > 0
+    ? `${String(elapsedHours).padStart(2, '0')}:${String(elapsedMinutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
+    : `${String(elapsedMinutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+
+  const stepOneApproved = stages[0]?.status === 'approved' || stages[0]?.status === 'completed';
   const isActivelyRunning = !isRejected && !isStopped && !isCompleting;
   const completedCount = stages.filter((stage) => stage.status === 'approved' || stage.status === 'completed').length;
-  const activeStep = Math.min(stages.length, Math.max(1, completedCount + (stages.some((stage) => stage.status === 'active') ? 1 : 0)));
+  const activeIndex = stages.findIndex((stage) => stage.status === 'active');
+  const firstUnfinishedIndex = stages.findIndex((stage) => stage.status !== 'approved' && stage.status !== 'completed');
+  const currentStageIndex = isCompleting
+    ? Math.max(0, stages.length - 1)
+    : activeIndex >= 0
+      ? activeIndex
+      : firstUnfinishedIndex >= 0
+        ? firstUnfinishedIndex
+        : Math.max(0, stages.length - 1);
+  const currentStage = stages[currentStageIndex];
   const safeProgress = Math.max(0, Math.min(100, progressPct));
+  const currentIsDone = currentStage?.status === 'approved' || currentStage?.status === 'completed';
+  const currentIsRejected = currentStage?.status === 'rejected' || isRejected;
+  const currentIsStopped = currentStage?.status === 'stopped' || isStopped;
+
+  const stageTone = currentIsRejected
+    ? 'rose'
+    : currentIsStopped
+      ? 'amber'
+      : currentIsDone
+        ? 'emerald'
+        : 'sky';
 
   return (
     <motion.div
@@ -56,10 +80,10 @@ export function AnalysisProgress({
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
       aria-busy={isActivelyRunning}
       aria-live="polite"
-      className="space-y-4 bg-transparent"
+      className="w-full min-w-0 space-y-4 bg-transparent"
     >
       {/* Compact scan overview — app-native navy and cyan, intentionally borderless */}
-      <section className="rounded-2xl bg-[#111726] p-4 sm:p-5">
+      <section className="w-full rounded-2xl bg-[#111726] p-4 sm:p-5">
         <div className="flex items-center gap-4">
           <div
             className="relative grid h-[76px] w-[76px] shrink-0 place-items-center rounded-full"
@@ -115,9 +139,9 @@ export function AnalysisProgress({
         </div>
       </section>
 
-      {/* Borderless analysis timeline */}
-      <section className="rounded-2xl bg-[#111726]/75 px-4 py-4 sm:px-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
+      {/* Full-width horizontal stage carousel. It advances only when stage state changes. */}
+      <section className="w-full min-w-0 rounded-2xl bg-[#111726]/75 py-4">
+        <div className="mb-4 flex items-center justify-between gap-3 px-4 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-400">
               <ShieldCheck className="h-5 w-5" />
@@ -125,87 +149,91 @@ export function AnalysisProgress({
             <h3 className="text-sm font-semibold text-slate-100 sm:text-base">Verification &amp; Analysis Steps</h3>
           </div>
           <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums text-sky-400">
-            {isCompleting ? stages.length : activeStep} of {stages.length}
+            {isCompleting ? stages.length : Math.min(stages.length, currentStageIndex + 1)} of {stages.length}
           </span>
         </div>
 
-        <div className="relative">
-          {stages.length > 1 && (
-            <div className="absolute bottom-7 left-[15px] top-7 w-px bg-slate-700/80" aria-hidden="true" />
-          )}
-          <div className="space-y-1">
-            {stages.map((stage) => {
-              const isApprovedOrDone = stage.status === 'approved' || stage.status === 'completed';
-              const isActive = stage.status === 'active';
-              const isDeclined = stage.status === 'rejected';
-              const isStageStopped = stage.status === 'stopped';
+        <div className="mb-4 flex w-full items-center gap-1.5 px-4 sm:px-5" aria-label="Verification stage progress">
+          {stages.map((stage, index) => {
+            const done = stage.status === 'approved' || stage.status === 'completed';
+            const active = index === currentStageIndex && !done;
+            return (
+              <div key={stage.step} className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#263246]">
+                <div className={`h-full rounded-full transition-all duration-300 ${done ? 'w-full bg-emerald-400' : active ? 'w-2/3 bg-sky-400' : 'w-0'}`} />
+              </div>
+            );
+          })}
+        </div>
 
-              return (
-                <div key={stage.step} className="relative flex items-start gap-3 py-1.5">
-                  <div className="relative z-10 mt-3 grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full bg-[#111726]">
-                    {isApprovedOrDone ? (
-                      <div className="grid h-6 w-6 place-items-center rounded-full bg-emerald-400 text-[#07111d]">
-                        <Check className="h-3.5 w-3.5 stroke-[3]" />
-                      </div>
-                    ) : isDeclined ? (
-                      <div className="grid h-6 w-6 place-items-center rounded-full bg-rose-500/15 text-rose-400">
-                        <X className="h-3.5 w-3.5" />
-                      </div>
-                    ) : isStageStopped ? (
-                      <div className="grid h-6 w-6 place-items-center rounded-full bg-amber-500/15 text-amber-400">
-                        <Square className="h-2.5 w-2.5 fill-current" />
-                      </div>
-                    ) : isActive ? (
-                      <div className="grid h-6 w-6 place-items-center rounded-full bg-sky-400 text-[#07111d]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      </div>
-                    ) : (
-                      <div className="grid h-6 w-6 place-items-center rounded-full bg-slate-800 text-slate-500">
-                        <Lock className="h-3 w-3" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className={`min-w-0 flex-1 rounded-xl px-3 py-3 transition-colors ${
-                    isActive
-                      ? 'bg-sky-500/10'
-                      : isApprovedOrDone
-                      ? 'bg-emerald-500/[0.045]'
-                      : isDeclined
-                      ? 'bg-rose-500/[0.06]'
-                      : isStageStopped
-                      ? 'bg-amber-500/[0.06]'
-                      : 'bg-[#0D1320]/55'
-                  }`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className={`text-sm font-semibold leading-snug ${
-                          isApprovedOrDone ? 'text-slate-100' : isDeclined ? 'text-rose-300' : isStageStopped ? 'text-amber-200' : isActive ? 'text-white' : 'text-slate-400'
-                        }`}>
-                          {stage.title}
-                        </div>
-                        <p className={`mt-1 text-xs leading-relaxed ${
-                          stage.finding ? (isDeclined ? 'text-rose-200/90' : isStageStopped ? 'text-amber-200/80' : 'text-slate-300') : isActive ? 'text-slate-400' : 'text-slate-500'
-                        }`}>
-                          {stage.finding
-                            ? stage.finding
-                            : isRejected
-                            ? 'Halted — chart verification was not approved'
-                            : isStopped
-                            ? 'Cancelled before reaching this stage'
-                            : stage.waitingText}
-                        </p>
-                      </div>
-                      <span className={`mt-0.5 shrink-0 font-[family-name:var(--font-mono)] text-[10px] tabular-nums ${
-                        isApprovedOrDone ? 'text-emerald-400' : isDeclined ? 'text-rose-400' : isStageStopped ? 'text-amber-400' : isActive ? 'text-sky-400' : 'text-slate-600'
-                      }`}>
-                        {stage.status === 'approved' ? 'Approved' : stage.status === 'completed' ? 'Verified' : isDeclined ? 'Declined' : isStageStopped ? 'Stopped' : isActive ? (stage.step === 1 ? 'Verifying' : 'Streaming') : isRejected || isStopped ? 'Halted' : 'Locked'}
-                      </span>
+        <div className="relative w-full overflow-hidden" aria-live="polite">
+          <AnimatePresence mode="wait" initial={false}>
+            {currentStage && (
+              <motion.article
+                key={currentStage.step}
+                initial={{ x: '100%', opacity: 0.45 }}
+                animate={{ x: '0%', opacity: 1 }}
+                exit={{ x: '-100%', opacity: 0.35 }}
+                transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                className={`w-full min-w-0 px-4 py-5 sm:px-5 ${
+                  stageTone === 'rose'
+                    ? 'bg-rose-500/[0.07]'
+                    : stageTone === 'amber'
+                      ? 'bg-amber-500/[0.07]'
+                      : stageTone === 'emerald'
+                        ? 'bg-emerald-500/[0.06]'
+                        : 'bg-sky-500/[0.10]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-2 flex items-center gap-2">
+                      {currentIsDone ? (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-400 text-[#07111d]"><Check className="h-4 w-4 stroke-[3]" /></span>
+                      ) : currentIsRejected ? (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-rose-500/15 text-rose-400"><X className="h-4 w-4" /></span>
+                      ) : currentIsStopped ? (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-400"><Square className="h-3 w-3 fill-current" /></span>
+                      ) : currentStage.status === 'active' ? (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sky-400 text-[#07111d]"><Loader2 className="h-4 w-4 animate-spin" /></span>
+                      ) : (
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-800 text-slate-500"><Clock3 className="h-4 w-4" /></span>
+                      )}
+                      <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold tracking-wide text-sky-400">STAGE {currentStage.step}</span>
                     </div>
+                    <h4 className={`text-lg font-semibold leading-snug sm:text-xl ${
+                      currentIsRejected ? 'text-rose-300' : currentIsStopped ? 'text-amber-200' : 'text-slate-100'
+                    }`}>{currentStage.title}</h4>
                   </div>
+                  <span className={`mt-1 shrink-0 font-[family-name:var(--font-mono)] text-[11px] font-semibold tabular-nums ${
+                    currentIsDone ? 'text-emerald-400' : currentIsRejected ? 'text-rose-400' : currentIsStopped ? 'text-amber-400' : currentStage.status === 'active' ? 'text-sky-400' : 'text-slate-500'
+                  }`}>
+                    {currentStage.status === 'approved' ? 'Approved' : currentStage.status === 'completed' ? 'Verified' : currentIsRejected ? 'Declined' : currentIsStopped ? 'Stopped' : currentStage.status === 'active' ? (currentStage.step === 1 ? 'Verifying' : 'Scanning') : 'Queued'}
+                  </span>
                 </div>
-              );
-            })}
+                <p className="mt-3 max-w-none text-sm leading-relaxed text-slate-300 sm:text-base">
+                  {currentStage.finding
+                    ? currentStage.finding
+                    : isRejected
+                      ? 'Halted — chart verification was not approved.'
+                      : isStopped
+                        ? 'Scan stopped before this stage could run.'
+                        : currentStage.waitingText}
+                </p>
+                <div className="mt-5 flex items-center justify-between gap-3 text-xs text-slate-500">
+                  <span className="font-[family-name:var(--font-mono)] tabular-nums">{completedCount} of {stages.length} verified</span>
+                  <span>{currentStage.status === 'active' ? 'Live stage updates' : currentIsDone ? 'Stage complete' : 'Waiting for previous stage'}</span>
+                </div>
+              </motion.article>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between px-4 sm:px-5">
+          <span className="text-[11px] text-slate-500">Automatic stage progression</span>
+          <div className="flex items-center gap-1.5 text-[11px] font-[family-name:var(--font-mono)] text-slate-500">
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span>{Math.min(stages.length, currentStageIndex + 1)} / {stages.length}</span>
+            <ChevronRight className="h-3.5 w-3.5 text-sky-400" />
           </div>
         </div>
       </section>
