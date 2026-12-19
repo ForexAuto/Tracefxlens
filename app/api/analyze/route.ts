@@ -51,13 +51,13 @@ interface ModelCandidate {
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2'): ModelCandidate[] {
-  if (selectedModel === 'CF1' || selectedModel === 'CF2') {
-    const isGemma = selectedModel === 'CF1';
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW'): ModelCandidate[] {
+  if (selectedModel === 'GM' || selectedModel === 'QW') {
+    const isGemma = selectedModel === 'GM';
     return hasCloudflareCredentials() ? [{
       provider: 'cloudflare',
       model: isGemma ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/qwen/qwen3.8-27b',
-      label: isGemma ? 'Gemma 4 26B A4B (CF1 · Cloudflare Workers AI)' : 'Qwen 3.8 27B (CF2 · Cloudflare Workers AI)',
+      label: isGemma ? 'Gemma 4 26B A4B (GM · Cloudflare Workers AI)' : 'Qwen 3.8 27B (QW · Cloudflare Workers AI)',
       firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000,
     }] : [];
   }
@@ -350,7 +350,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -365,7 +365,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','CF1','CF2'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -404,8 +404,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'CF1' || selectedModel === 'CF2' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'CF1' || selectedModel === 'CF2' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'GM' || selectedModel === 'QW' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'GM' || selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
