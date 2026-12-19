@@ -112,7 +112,7 @@ export async function createMoondreamVisionStream(options: {
   const question = parts.filter((part) => part.type === 'input_text' || part.type === 'text')
     .map((part) => part.text || '').join('\n\n');
   if (!image) throw new Error('Moondream requires a chart image.');
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${encodeURIComponent(options.model)}`, {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${options.model}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify({
