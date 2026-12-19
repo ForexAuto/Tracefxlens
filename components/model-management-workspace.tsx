@@ -13,7 +13,7 @@ const models: Array<{ code: ModelCode; name: string; provider: string; detail: s
   { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Multimodal chart analysis · MEDIUM thinking · Google API quota applies' },
   { code: 'GS', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
   { code: 'GA', name: 'GPT 6.3 Astra', provider: 'OpenAI', detail: 'Flagship reasoning model · Direct OpenAI Responses API route' },
-  { code: 'NV1', name: 'Nemotron 3.5 Super VL 120B A12B', provider: 'NVIDIA Build', detail: 'Free trial endpoint · Vision + reasoning · Requires NVIDIA_API_KEY' },
+  { code: 'NV1', name: 'Nemotron 3.5 Super VL 120B A12B', provider: 'OpenRouter · NVIDIA', detail: 'Free endpoint · Vision + reasoning · Uses existing OPENROUTER_API_KEY' },
   { code: 'NV2', name: 'Nemotron 3 Nano Omni 30B A3B Reasoning', provider: 'NVIDIA Build', detail: 'Free trial endpoint · Image, video, audio + text · Requires NVIDIA_API_KEY' },
 ];
 
