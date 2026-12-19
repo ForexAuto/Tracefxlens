@@ -112,17 +112,20 @@ export async function createMoondreamVisionStream(options: {
   const question = parts.filter((part) => part.type === 'input_text' || part.type === 'text')
     .map((part) => part.text || '').join('\n\n');
   if (!image) throw new Error('Moondream requires a chart image.');
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${options.model}`, {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify({
-      task: 'query',
-      image,
-      question: `${options.instructions}\n\n${question}\n\nReturn the complete analysis in the exact staged JSON format requested. Do not omit the final signal JSON object.`,
-      reasoning: true,
-      temperature: 0.2,
-      max_tokens: Math.min(options.maxOutputTokens ?? 12000, 28672),
-      stream: true,
+      model: options.model,
+      input: {
+        task: 'query',
+        image,
+        question: `${options.instructions}\n\n${question}\n\nReturn the complete analysis in the exact staged JSON format requested. Do not omit the final signal JSON object.`,
+        reasoning: true,
+        temperature: 0.2,
+        max_tokens: Math.min(options.maxOutputTokens ?? 12000, 28672),
+        stream: true,
+      },
     }),
     signal: options.signal,
   });
@@ -144,7 +147,7 @@ export async function createMoondreamVisionStream(options: {
         let parsed: any;
         try { parsed = JSON.parse(data); } catch { return []; }
         if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
-        const chunk = parsed?.chunk ?? parsed?.result?.chunk ?? parsed?.response ?? parsed?.result?.response ?? parsed?.answer;
+        const chunk = parsed?.chunk ?? parsed?.result?.chunk ?? parsed?.response ?? parsed?.result?.response ?? parsed?.answer ?? parsed?.result?.answer;
         return typeof chunk === 'string' && chunk ? [chunk] : [];
       };
       try {
