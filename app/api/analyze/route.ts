@@ -780,8 +780,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
       const sendEvent = (payload: AnalyzeStreamEvent) => {
         if (isAborted()) return;
         try {
-          controller.enqueue(encoder.encode(`${JSON.stringify(payload)}
-`));
+          controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
         } catch {
           clientCancelled = true;
         }
@@ -827,41 +826,27 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             `Selected Top-Down Fractal: ${topDownLabel} (${topDownPair.style})`,
             `Workflow Mode: Top-Down CRT (${macroTf} sets What to Trade & Targets; ${executionTf} sets When to Pull the Trigger & Tight Risk; ${executionTf} NEVER overrides ${macroTf}).`,
             visionGuideLines.length > 0
-              ? `
-ATTACHED DUAL-TIMEFRAME IMAGES & PRECISION RULERS:
-${visionGuideLines.join('
-')}`
+              ? `\nATTACHED DUAL-TIMEFRAME IMAGES & PRECISION RULERS:\n${visionGuideLines.join('\n')}`
               : '',
-            topDownOhlc ? `
-${topDownOhlc.promptBlock}` : '',
-            macroFeed ? `
-${macroFeed.promptBlock}` : '',
-            `
-First verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
+            topDownOhlc ? `\n${topDownOhlc.promptBlock}` : '',
+            macroFeed ? `\n${macroFeed.promptBlock}` : '',
+            `\nFirst verify both ${macroTf} and ${executionTf} screenshots on Line 1, then stream Steps 2–5 and the final result JSON object (including crtContext and the validated trade levels) one per line.`,
           ]
             .filter(Boolean)
-            .join('
-')
+            .join('\n')
         : [
             `Inspect and analyze this uploaded screenshot across its full visible width from left to right.`,
             `Selected pair context: ${selectedPair}`,
             `Selected timeframe context: ${selectedTimeframe}`,
             visionGuideLines.length > 0
-              ? `
-PRECISION VISION CALIBRATION AIDS ATTACHED:
-${visionGuideLines.join('
-')}`
+              ? `\nPRECISION VISION CALIBRATION AIDS ATTACHED:\n${visionGuideLines.join('\n')}`
               : '',
-            hybridOhlc ? `
-${hybridOhlc.promptBlock}` : '',
-            macroFeed ? `
-${macroFeed.promptBlock}` : '',
-            `
-First verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
+            hybridOhlc ? `\n${hybridOhlc.promptBlock}` : '',
+            macroFeed ? `\n${macroFeed.promptBlock}` : '',
+            `\nFirst verify and approve whether Image 1 is a valid trading chart on Line 1, then stream Steps 2–5 and the final result JSON object (including full left-to-right zones, Order Blocks, FVGs, BOS/CHoCH breaks, liquidity pools/sweeps, trendlines/channels, and swing points) one per line.`,
           ]
             .filter(Boolean)
-            .join('
-');
+            .join('\n');
 
       let rejected = false;
       let sentResult = false;
@@ -1227,9 +1212,7 @@ First verify and approve whether Image 1 is a valid trading chart on Line 1, the
             rawRationale.unshift(vetoReason);
           }
 
-          const rationaleText = rawRationale.join('\
-\
-').trim();
+          const rationaleText = rawRationale.join('\\n\\n').trim();
           const minimumRationaleChars = signalType === 'HOLD' ? 30 : 100;
           const rationaleComplete =
             rationaleText.length >= minimumRationaleChars &&
@@ -1545,9 +1528,7 @@ First verify and approve whether Image 1 is a valid trading chart on Line 1, the
           sendEvent({
             event: 'error',
             message: providerErrors.length > 0
-              ? providerErrors.join("\
-\
-")
+              ? providerErrors.join("\\n\\n")
               : formatCleanErrorMessage(lastError),
           });
         }
