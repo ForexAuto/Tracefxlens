@@ -88,3 +88,78 @@ export async function createCloudflareVisionStream(options: {
     },
   };
 }
+
+
+/**
+ * Moondream 3.1 uses Workers AI's task-based /ai/run endpoint rather than
+ * the OpenAI-compatible chat-completions endpoint used by GM and QW.
+ */
+export async function createMoondreamVisionStream(options: {
+  model: string;
+  instructions: string;
+  input: Array<{ role: 'user'; content: Array<Record<string, string>> }>;
+  signal: AbortSignal;
+  maxOutputTokens?: number;
+}): Promise<AsyncIterable<string>> {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (!accountId || !apiToken) {
+    throw new Error('Cloudflare Workers AI is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Render.');
+  }
+
+  const parts = options.input.flatMap((message) => message.content);
+  const image = parts.find((part) => part.type === 'input_image' && part.image_url)?.image_url;
+  const question = parts.filter((part) => part.type === 'input_text' || part.type === 'text')
+    .map((part) => part.text || '').join('\n\n');
+  if (!image) throw new Error('Moondream requires a chart image.');
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${encodeURIComponent(options.model)}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify({
+      task: 'query',
+      image,
+      question: `${options.instructions}\n\n${question}\n\nReturn the complete analysis in the exact staged JSON format requested. Do not omit the final signal JSON object.`,
+      reasoning: true,
+      temperature: 0.2,
+      max_tokens: Math.min(options.maxOutputTokens ?? 12000, 28672),
+      stream: true,
+    }),
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Cloudflare Moondream request failed (${response.status}): ${detail.slice(0, 1200) || response.statusText}`);
+  }
+  if (!response.body) throw new Error('Cloudflare Moondream returned an empty stream.');
+
+  return {
+    async *[Symbol.asyncIterator]() {
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const parseFrame = (frame: string): string[] => {
+        const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim()).join('');
+        if (!data || data === '[DONE]') return [];
+        let parsed: any;
+        try { parsed = JSON.parse(data); } catch { return []; }
+        if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
+        const chunk = parsed?.chunk ?? parsed?.result?.chunk ?? parsed?.response ?? parsed?.result?.response ?? parsed?.answer;
+        return typeof chunk === 'string' && chunk ? [chunk] : [];
+      };
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() || '';
+          for (const frame of frames) for (const piece of parseFrame(frame)) yield piece;
+        }
+        if (buffer.trim()) for (const piece of parseFrame(buffer)) yield piece;
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  };
+}
