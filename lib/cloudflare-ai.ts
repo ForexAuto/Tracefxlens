@@ -118,14 +118,14 @@ export async function createMoondreamVisionStream(options: {
   });
 
   // Verify account visibility first, but retain diagnostics for every failure mode.
-  const catalogueUrl = new URL(\`https://api.cloudflare.com/client/v4/accounts/\${accountId}/ai/models/search\`);
+  const catalogueUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/models/search`);
   catalogueUrl.searchParams.set('search', 'moondream');
   catalogueUrl.searchParams.set('per_page', '100');
   let catalogueResponse: Response;
   try {
     catalogueResponse = await fetch(catalogueUrl, {
       method: 'GET',
-      headers: { Authorization: \`Bearer \${apiToken}\`, Accept: 'application/json' },
+      headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
       signal: options.signal,
     });
   } catch (error) {
@@ -133,10 +133,10 @@ export async function createMoondreamVisionStream(options: {
       name: error instanceof Error ? error.name : typeof error,
       message: error instanceof Error ? error.message : String(error),
     });
-    throw new Error(\`Moondream catalogue request could not reach Cloudflare: \${error instanceof Error ? error.message : String(error)}\`);
+    throw new Error(`Moondream catalogue request could not reach Cloudflare: ${error instanceof Error ? error.message : String(error)}`);
   }
   const catalogueText = await catalogueResponse.text().catch((error) =>
-    \`[catalogue body read failed: \${error instanceof Error ? error.message : String(error)}]\`
+    `[catalogue body read failed: ${error instanceof Error ? error.message : String(error)}]`
   );
   console.info('[TraceFX Moondream] Catalogue response', {
     httpStatus: catalogueResponse.status,
@@ -145,14 +145,14 @@ export async function createMoondreamVisionStream(options: {
     bodyPreview: catalogueText.slice(0, 5000),
   });
   if (!catalogueResponse.ok) {
-    throw new Error(\`Cloudflare model catalogue HTTP \${catalogueResponse.status}; headers=\${safeJson(responseHeaders(catalogueResponse.headers))}; body=\${catalogueText.slice(0, 3000) || catalogueResponse.statusText}\`);
+    throw new Error(`Cloudflare model catalogue HTTP ${catalogueResponse.status}; headers=${safeJson(responseHeaders(catalogueResponse.headers))}; body=${catalogueText.slice(0, 3000) || catalogueResponse.statusText}`);
   }
   let catalogue: any;
   try { catalogue = JSON.parse(catalogueText); } catch {
-    throw new Error(\`Cloudflare model catalogue returned non-JSON content (HTTP \${catalogueResponse.status}): \${catalogueText.slice(0, 3000)}\`);
+    throw new Error(`Cloudflare model catalogue returned non-JSON content (HTTP ${catalogueResponse.status}): ${catalogueText.slice(0, 3000)}`);
   }
   if (catalogue?.success === false || (Array.isArray(catalogue?.errors) && catalogue.errors.length)) {
-    throw new Error(\`Cloudflare model catalogue rejected the request: \${safeJson({ errors: catalogue.errors, messages: catalogue.messages, result: catalogue.result }, 3000)}\`);
+    throw new Error(`Cloudflare model catalogue rejected the request: ${safeJson({ errors: catalogue.errors, messages: catalogue.messages, result: catalogue.result }, 3000)}`);
   }
   const models = Array.isArray(catalogue?.result) ? catalogue.result : [];
   const selected = models.find((entry: any) =>
@@ -167,7 +167,7 @@ export async function createMoondreamVisionStream(options: {
       returnedModelIds: matches,
       resultInfo: safeJson(catalogue?.result_info, 2000),
     });
-    throw new Error(\`Cloudflare account catalogue does not contain requested model "\${options.model}". Returned \${models.length} model(s): \${matches.join(', ') || 'none'}.\`);
+    throw new Error(`Cloudflare account catalogue does not contain requested model "${options.model}". Returned ${models.length} model(s): ${matches.join(', ') || 'none'}.`);
   }
 
   const resolvedModel = selected.model_id as string;
@@ -184,13 +184,13 @@ export async function createMoondreamVisionStream(options: {
     .map((part) => part.text || '').join('\n\n');
   if (!image) throw new Error('Moondream requires a chart image.');
 
-  const endpoint = \`https://api.cloudflare.com/client/v4/accounts/\${accountId}/ai/run\`;
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`;
   const requestBody = {
     model: resolvedModel,
     input: {
       task: 'query',
       image,
-      question: \`\${options.instructions}\n\n\${question}\n\nReturn the complete analysis in the exact staged JSON format requested. Do not omit the final signal JSON object.\`,
+      question: `${options.instructions}\n\n${question}\n\nReturn the complete analysis in the exact staged JSON format requested. Do not omit the final signal JSON object.`,
       reasoning: true,
       temperature: 0.2,
       max_tokens: Math.min(options.maxOutputTokens ?? 12000, 28672),
@@ -214,7 +214,7 @@ export async function createMoondreamVisionStream(options: {
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: { Authorization: \`Bearer \${apiToken}\`, 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json, text/plain, */*' },
+      headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json, text/plain, */*' },
       body: JSON.stringify(requestBody),
       signal: options.signal,
     });
@@ -225,7 +225,7 @@ export async function createMoondreamVisionStream(options: {
       endpoint: '/client/v4/accounts/{account_id}/ai/run',
       model: resolvedModel,
     });
-    throw new Error(\`Cloudflare Moondream network request failed: \${error instanceof Error ? error.message : String(error)}\`);
+    throw new Error(`Cloudflare Moondream network request failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   const headers = responseHeaders(response.headers);
@@ -237,7 +237,7 @@ export async function createMoondreamVisionStream(options: {
   });
   if (!response.ok) {
     const detail = await response.text().catch((error) =>
-      \`[response body read failed: \${error instanceof Error ? error.message : String(error)}]\`
+      `[response body read failed: ${error instanceof Error ? error.message : String(error)}]`
     );
     console.error('[TraceFX Moondream] Inference HTTP rejection', {
       httpStatus: response.status,
@@ -245,10 +245,10 @@ export async function createMoondreamVisionStream(options: {
       body: detail.slice(0, 12000),
       model: resolvedModel,
     });
-    throw new Error(\`Cloudflare Moondream HTTP \${response.status}; headers=\${safeJson(headers)}; body=\${detail.slice(0, 6000) || response.statusText}\`);
+    throw new Error(`Cloudflare Moondream HTTP ${response.status}; headers=${safeJson(headers)}; body=${detail.slice(0, 6000) || response.statusText}`);
   }
   if (!response.body) {
-    throw new Error(\`Cloudflare Moondream returned HTTP \${response.status} without a response body; headers=\${safeJson(headers)}\`);
+    throw new Error(`Cloudflare Moondream returned HTTP ${response.status} without a response body; headers=${safeJson(headers)}`);
   }
 
   return {
@@ -292,7 +292,7 @@ export async function createMoondreamVisionStream(options: {
           // Plain text error responses were previously discarded by the SSE-only parser.
           if (/invalid model id|model.*not found|unauthorized|forbidden|error|failed/i.test(trimmed)) {
             streamError = trimmed.slice(0, 5000);
-            throw new Error(\`Cloudflare returned plain-text inference error: \${streamError}\`);
+            throw new Error(`Cloudflare returned plain-text inference error: ${streamError}`);
           }
           return trimmed ? [trimmed] : [];
         }
@@ -307,7 +307,7 @@ export async function createMoondreamVisionStream(options: {
             parsedEvent: safeJson(parsed, 10000),
             extractedError: providerError,
           });
-          throw new Error(\`Cloudflare rejected Moondream inference: \${providerError}\`);
+          throw new Error(`Cloudflare rejected Moondream inference: ${providerError}`);
         }
         const chunk = parsed?.chunk ?? parsed?.result?.chunk ??
           parsed?.response ?? parsed?.result?.response ??
@@ -370,7 +370,7 @@ export async function createMoondreamVisionStream(options: {
             lastFramePreview,
             rawResponsePreview: rawPreview,
           });
-          throw new Error(\`Cloudflare Moondream returned no model output. HTTP \${response.status}; content-type=\${headers.contentType || 'unknown'}; bytes=\${rawBytes}; frames=\${frameCount}; parsed JSON events=\${parsedCount}; response preview=\${raw.slice(0, 6000) || '[empty]'}\`);
+          throw new Error(`Cloudflare Moondream returned no model output. HTTP ${response.status}; content-type=${headers.contentType || 'unknown'}; bytes=${rawBytes}; frames=${frameCount}; parsed JSON events=${parsedCount}; response preview=${raw.slice(0, 6000) || '[empty]'}`);
         }
       } catch (error) {
         console.error('[TraceFX Moondream] Stream processing failed', {
