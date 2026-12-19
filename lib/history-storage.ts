@@ -129,6 +129,9 @@ function mergeClientServerRecord(
     chartMarkup: a.chartMarkup || b.chartMarkup,
     preferredTakeProfit: a.preferredTakeProfit || b.preferredTakeProfit,
     preferredTakeProfitReason: a.preferredTakeProfitReason || b.preferredTakeProfitReason,
+    // Confidence belongs to the original signal. Keep whichever copy has it,
+    // including fingerprint matches where the remote record is the first arg.
+    signalConfidence: a.signalConfidence ?? b.signalConfidence,
     outcome: lockedOutcome,
     outcomeLockedAt: lockedAt,
   };
