@@ -234,6 +234,9 @@ export function mergeImmutableRecord(
     chartMarkup: existing.chartMarkup || incoming.chartMarkup,
     preferredTakeProfit: existing.preferredTakeProfit || incoming.preferredTakeProfit,
     preferredTakeProfitReason: existing.preferredTakeProfitReason || incoming.preferredTakeProfitReason,
+    // Confidence is immutable once recorded, but backfill it when an older
+    // Supabase row has NULL and a synced local record contains the original score.
+    signalConfidence: existing.signalConfidence ?? incoming.signalConfidence,
     outcome: lockedOutcome,
     outcomeLockedAt: lockedAt,
   };
