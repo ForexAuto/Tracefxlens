@@ -355,6 +355,19 @@ export async function upsertServerHistoryRecords(
         if (legacyUpsertError) throw legacyUpsertError;
       }
 
+      // Backfill a missing original confidence score without overwriting an
+      // existing score. This repairs older rows that were saved before the
+      // confidence column was wired into history sync.
+      for (const item of toUpsertSupabase) {
+        if (typeof item.signalConfidence === 'number' && Number.isFinite(item.signalConfidence)) {
+          await supabase
+            .from(SUPABASE_TABLE)
+            .update({ signal_confidence: Math.max(1, Math.min(99, Math.round(item.signalConfidence))) })
+            .eq('id', item.id)
+            .is('signal_confidence', null);
+        }
+      }
+
       // If any incoming synced item already had a locked outcome from client, apply conditional lock where outcome IS NULL
       for (const item of toUpsertSupabase) {
         if (item.outcome === 'WON' || item.outcome === 'LOST') {
