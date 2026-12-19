@@ -58,7 +58,7 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' |
       provider: 'cloudflare',
       model: isGemma ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/qwen/qwen3.8-27b',
       label: isGemma ? 'Gemma 4 26B A4B (CF1 · Cloudflare Workers AI)' : 'Qwen 3.8 27B (CF2 · Cloudflare Workers AI)',
-      firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000,
+      firstChunkTimeoutMs: 180000, stallTimeoutMs: 180000,
     }] : [];
   }
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
