@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Cpu } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
-type ModelCode = 'FB' | 'GS' | 'GA' | 'HY';
+type ModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
@@ -13,6 +13,8 @@ const models: Array<{ code: ModelCode; name: string; provider: string; detail: s
   { code: 'HY', name: 'Gemini 4 Hydrogen', provider: 'Google AI Studio', detail: 'Multimodal chart analysis · MEDIUM thinking · Google API quota applies' },
   { code: 'GS', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
   { code: 'GA', name: 'GPT 6.3 Astra', provider: 'OpenAI', detail: 'Flagship reasoning model · Direct OpenAI Responses API route' },
+  { code: 'CF1', name: 'Gemma 4 26B A4B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 256K context · Workers AI allowance applies' },
+  { code: 'CF2', name: 'Qwen 3.8 27B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 262K context · Workers AI allowance applies' },
 ];
 
 export function ModelManagementWorkspace() {
@@ -23,7 +25,7 @@ export function ModelManagementWorkspace() {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
       if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
-      else if (stored === 'GS' || stored === 'GA' || stored === 'HY') setSelected(stored);
+      else if (stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'CF1' || stored === 'CF2') setSelected(stored);
       else {
         setSelected('FB');
         if (stored !== 'FB') window.localStorage.setItem(MODEL_KEY, 'FB');
