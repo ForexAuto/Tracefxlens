@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { deleteCachedJournalRecord, isJournalCacheFresh, loadCachedJournalRecords, saveCachedJournalRecords, type TraceJournalRecord } from '@/lib/trace-journal-storage';
+import { deleteCachedJournalRecord, loadCachedJournalRecords, saveCachedJournalRecords, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 
 type JournalRecord = TraceJournalRecord;
 function dateLabel(value: string) {
@@ -59,24 +59,31 @@ export function TraceJournalWorkspace() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      // Use the local journal snapshot immediately, regardless of its age.
       const cached = await loadCachedJournalRecords();
       if (cancelled) return;
-      const freshCache = isJournalCacheFresh();
-      if (cached.length || freshCache) {
+      if (cached.length) {
         setRecords(cached);
         setLoading(false);
       }
-      if (freshCache) return;
+
+      // Always revalidate quietly in the background; stale data remains visible
+      // while the server is contacted and is retained if the request fails.
       try {
         const response = await fetch('/api/trace-journal', { cache: 'no-store' });
         const json = await response.json();
-        if (!response.ok) throw new Error(json.error || 'Unable to load journal.');
+        if (!response.ok) throw new Error(json.error || 'Unable to refresh journal.');
         const fresh = Array.isArray(json.records) ? json.records as JournalRecord[] : [];
         await saveCachedJournalRecords(fresh);
-        if (!cancelled) { setRecords(fresh); setError(''); }
+        const reconciled = await loadCachedJournalRecords();
+        if (!cancelled) { setRecords(reconciled); setError(''); }
       } catch (err) {
-        if (!cancelled && !cached.length) setError(err instanceof Error ? err.message : 'Unable to load journal.');
-      } finally { if (!cancelled) setLoading(false); }
+        if (!cancelled && !cached.length) {
+          setError(err instanceof Error ? err.message : 'Unable to load journal.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
     return () => { cancelled = true; };
   }, []);
