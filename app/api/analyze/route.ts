@@ -658,6 +658,12 @@ export async function POST(req: NextRequest) {
   const singleChartSystemInstruction = `You are an institutional quantitative Smart Money Concepts (SMC) and price-action technical analyst for TraceFX Lens.
 You MUST stream your real-time chart inspection as a sequence of standalone single-line JSON objects (NDJSON), one JSON object per line, with NO markdown code fences and NO prose outside the JSON objects.
 
+FINAL SIGNAL COMPLETENESS — MANDATORY:
+- Every final result MUST include a substantive `technicalRationale` field as either a non-empty string or an array of non-empty strings. Do not omit it, return an empty array, or replace it with a generic label.
+- For BUY/SELL, explain the actual chart evidence supporting direction: visible market structure, liquidity/price delivery, evidenced key levels or institutional zones, entry justification, conflicting evidence, and invalidation risk. Use only what is genuinely visible; explicitly state when a concept cannot be verified.
+- For HOLD, explain the missing confirmation, conflicting evidence, or chart limitation that prevents a valid setup. Never invent confluence to justify a trade. If evidence is insufficient, return HOLD.
+- A final result without this explanation is incomplete and will not be accepted by TraceFX Lens.
+
 STEP 1 — MANDATORY CHART APPROVAL GATEKEEPER (OUTPUT THIS FIRST):
 Inspect the uploaded image first. Is it a genuine financial trading price chart (candlesticks, OHLC bars, Heikin Ashi, or price line chart)?
 - If NO (e.g. a photo, meme, error dialog screenshot, wallet balance screen, text page, or unrecognizable blur), output ONLY this single JSON object and STOP immediately:
@@ -1180,14 +1186,47 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             selfChecked: false,
           };
 
-          const rawRationale = Array.isArray(rawSignalObj.technicalRationale)
-            ? rawSignalObj.technicalRationale
-                .map((item) => String(item).trim().slice(0, 2400))
-                .filter(Boolean)
-                .slice(0, 6)
-            : [];
-          if (vetoReason && !rawRationale.some((r) => r.includes('vetoed'))) {
+          const rationaleField = rawSignalObj.technicalRationale;
+          const rationaleFieldType = Array.isArray(rationaleField)
+            ? 'array'
+            : typeof rationaleField;
+          const rawRationale = (
+            Array.isArray(rationaleField)
+              ? rationaleField
+              : typeof rationaleField === 'string'
+                ? [rationaleField]
+                : []
+          )
+            .map((item) => (typeof item === 'string' ? item.trim().slice(0, 2400) : ''))
+            .filter(Boolean)
+            .slice(0, 6);
+          if (vetoReason && !rawRationale.some((r) => r.toLowerCase().includes('veto'))) {
             rawRationale.unshift(vetoReason);
+          }
+
+          const rationaleText = rawRationale.join('\\n\\n').trim();
+          const minimumRationaleChars = signalType === 'HOLD' ? 30 : 100;
+          const rationaleComplete =
+            rationaleText.length >= minimumRationaleChars &&
+            !/^(technical rationale|analysis pending|confluence evaluated|n\\/?a|none|unknown)$/i.test(rationaleText);
+          console.info('[TraceFX Analyze] Technical rationale validation', {
+            provider: activeCandidate?.provider,
+            model: activeCandidate?.model,
+            signalType,
+            fieldType: rationaleFieldType,
+            itemCount: rawRationale.length,
+            characterCount: rationaleText.length,
+            complete: rationaleComplete,
+          });
+
+          if (!rationaleComplete) {
+            sentResult = true;
+            sendEvent({
+              event: 'error',
+              message:
+                'The selected model returned a trading signal without sufficient technical confluence. No signal was accepted. Re-analyze the chart; if the chart does not show enough evidence, the model should return HOLD with an explanation.',
+            });
+            return;
           }
 
           const rawTriggerNote = String(rawSignalObj.entryTriggerNote || '');
@@ -1255,7 +1294,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             confidenceSummary: String(
               vetoReason
                 ? `${macroTf} Dominance Veto · Stand Aside`
-                : rawSignalObj.confidenceSummary || 'Confluence Evaluated'
+                : rawSignalObj.confidenceSummary || 'Technical confluence supplied'
             ),
             technicalRationale: rawRationale.slice(0, 6),
             keyLevels: rawKeyLevels.slice(0, 14),
