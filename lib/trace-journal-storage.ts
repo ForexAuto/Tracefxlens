@@ -3,7 +3,7 @@ import { openAppDatabase, TRACE_JOURNAL_STORE_NAME, TRACE_JOURNAL_TOMBSTONE_STOR
 export interface TraceJournalRecord {
   id: string; publicId?: string; journalNumber?: number; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
   timeframe: string; modelRoute: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | null; payload: Record<string, any>;
-  status: 'OPEN' | 'WON' | 'LOST' | 'CLOSED'; createdAt: string;
+  status: 'PENDING' | 'OPEN' | 'WON' | 'LOST' | 'CLOSED' | 'CANCELLED' | 'EXPIRED'; createdAt: string;
 }
 const LOCAL_KEY = 'tracefx_lens_trace_journal_cache_v1';
 const CACHE_UPDATED_KEY = 'tracefx_lens_trace_journal_cache_updated_v2';
