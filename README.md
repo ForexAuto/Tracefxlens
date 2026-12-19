@@ -135,7 +135,7 @@ The current provider routing is:
 | **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
 | **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, CF1 for Gemma 4 26B A4B, CF2 for Qwen 3.8 27B, and GS or GA for GPT. Retired provider codes remain readable on older history records but cannot be selected for new analyses.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, GM for Gemma 4 26B A4B, QW for Qwen 3.8 27B, and GS or GA for GPT. Retired provider codes remain readable on older history records but cannot be selected for new analyses.
 
 ## Market data and trading sessions
 
@@ -249,8 +249,8 @@ Create a local `.env.local` file for development. In Render, add the same variab
 | Variable | Required? | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | Required for FB/HY | Server-side Google AI Studio key for Gemini Flash Lite and Gemini Hydrogen. |
-| `CLOUDFLARE_ACCOUNT_ID` | Required for CF1/CF2 | Cloudflare account ID for Workers AI. |
-| `CLOUDFLARE_API_TOKEN` | Required for CF1/CF2 | Cloudflare API token with Workers AI permission. |
+| `CLOUDFLARE_ACCOUNT_ID` | Required for GM/QW | Cloudflare account ID for Workers AI. |
+| `CLOUDFLARE_API_TOKEN` | Required for GM/QW | Cloudflare API token with Workers AI permission. |
 | `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when GS or GA is explicitly selected and paid access is enabled. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
