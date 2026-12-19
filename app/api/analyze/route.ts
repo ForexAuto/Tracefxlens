@@ -245,6 +245,16 @@ function parseJsonObjectsFromChunk(input: string): Record<string, unknown>[] {
  * across BOTH single-line NDJSON and multi-line pretty-printed streams (including ```json fences),
  * returning any unfinished trailing `{ ...` fragment in `remainder` until more tokens arrive.
  */
+function normalizeSignalConfidence(value: unknown): number | undefined {
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value.replace(/%$/, '').trim())
+      : Number.NaN;
+  if (!Number.isFinite(parsed)) return undefined;
+  return Math.min(99, Math.max(1, Math.round(parsed)));
+}
+
 function drainStreamBuffer(
   buffer: string,
   flushRemainder = false
@@ -687,7 +697,7 @@ Line 5 (Step 5 Entry, Stop-Loss & TP1-TP3 Validation):
 {"event":"step","step":5,"finding":"<1 specific sentence confirming exact Entry, SL, and TP1-TP3 price ordering invariants and calculated R:R ratio>"}
 
 Line 6 (Final Validated Trading Signal — market analysis and trade levels only):
-{"event":"result","signalType":"<BUY|SELL|HOLD>","orderType":"<MARKET|BUY_LIMIT|SELL_LIMIT|BUY_STOP|SELL_STOP|NONE>","detectedPair":"<string>","detectedTimeframe":"<string>","currentMarketPrice":"<exact price>","entryPrice":"<exact price>","entryTriggerNote":"<1 concise sentence>","stopLoss":"<exact price>","takeProfit1":"<exact price>","takeProfit2":"<exact price>","takeProfit3":"<exact price>","preferredTakeProfit":<1|2|3>,"preferredTakeProfitReason":"<one concise structure-based reason>","riskRewardRatio":"<1 : X.X>","marketStructure":"<short label>","confidenceSummary":"<short confluence label>","signalConfidence":<integer 1-99 estimating setup quality, not win probability>,"technicalRationale":["<one cohesive professional analysis of approximately 120–180 words, written as 2–3 connected natural-language paragraphs separated by blank lines (no headings, bullets, numbering, or checklist). Explain the visible market context and structure, relevant liquidity/price delivery, only the institutional zones or confluences actually evidenced, why the selected entry/order type is justified, any conflicting evidence or uncertainty, and the final BUY/SELL/HOLD reasoning plus the key invalidation risk. Do not use bullets, numbering, headings, or a checklist. Do not invent or infer unverified BOS/CHoCH, sweeps, OBs, FVGs, or levels; explicitly qualify uncertainty and omit unsupported concepts. In Top-Down CRT, explain how macro CRT bias and liquidity govern direction/targets while execution timeframe confirms or vetoes the entry."],"keyLevels":[{"label":"<zone/OB/FVG/liquidity name>","price":"<exact price>","role":"<Support|Resistance|Supply Zone|Demand Zone|Bullish OB|Bearish OB|Fair Value Gap|Liquidity|Structure Break>"}],"invalidationCondition":"<1 concise invalidation sentence>"}
+{"event":"result","signalType":"<BUY|SELL|HOLD>","orderType":"<MARKET|BUY_LIMIT|SELL_LIMIT|BUY_STOP|SELL_STOP|NONE>","detectedPair":"<string>","detectedTimeframe":"<string>","currentMarketPrice":"<exact price>","entryPrice":"<exact price>","entryTriggerNote":"<1 concise sentence>","stopLoss":"<exact price>","takeProfit1":"<exact price>","takeProfit2":"<exact price>","takeProfit3":"<exact price>","preferredTakeProfit":<1|2|3>,"preferredTakeProfitReason":"<one concise structure-based reason>","riskRewardRatio":"<1 : X.X>","marketStructure":"<short label>","confidenceSummary":"<short confluence label>","signalConfidence":<integer 1-99; ALWAYS REQUIRED for BUY, SELL, and HOLD; for BUY/SELL score the strength of the setup confluence, and for HOLD score how strongly the available evidence supports standing aside because confirmation is missing, evidence conflicts, or chart quality is insufficient; this is NOT win probability>,"technicalRationale":["<one cohesive professional analysis of approximately 120–180 words, written as 2–3 connected natural-language paragraphs separated by blank lines (no headings, bullets, numbering, or checklist). Explain the visible market context and structure, relevant liquidity/price delivery, only the institutional zones or confluences actually evidenced, why the selected entry/order type is justified, any conflicting evidence or uncertainty, and the final BUY/SELL/HOLD reasoning plus the key invalidation risk. Do not use bullets, numbering, headings, or a checklist. Do not invent or infer unverified BOS/CHoCH, sweeps, OBs, FVGs, or levels; explicitly qualify uncertainty and omit unsupported concepts. In Top-Down CRT, explain how macro CRT bias and liquidity govern direction/targets while execution timeframe confirms or vetoes the entry."],"keyLevels":[{"label":"<zone/OB/FVG/liquidity name>","price":"<exact price>","role":"<Support|Resistance|Supply Zone|Demand Zone|Bullish OB|Bearish OB|Fair Value Gap|Liquidity|Structure Break>"}],"invalidationCondition":"<1 concise invalidation sentence>"}
 
 MARKET ANALYSIS & ORDER TYPE RULES (CRITICAL — DO NOT DEFAULT TO PENDING ORDERS):
 - Do not generate chartMarkup, macroChartMarkup, pixel coordinates, drawing instructions, or visual annotations. Focus the response on interpreting price action, market structure, liquidity, macro context, entry quality, invalidation, and the three take-profit targets.
@@ -1286,11 +1296,12 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                   ? `${macroTf} CRT + ${executionTf} Structure`
                   : 'Price Structure')
             ),
-            signalConfidence:
-              typeof rawSignalObj.signalConfidence === 'number' &&
-              Number.isFinite(rawSignalObj.signalConfidence)
-                ? Math.min(99, Math.max(1, Math.round(rawSignalObj.signalConfidence)))
-                : undefined,
+            // Some model streams serialize numeric fields as strings. Accept the
+            // canonical field plus common confidence aliases so HOLD results keep
+            // their original score through history persistence as well.
+            signalConfidence: normalizeSignalConfidence(
+              rawSignalObj.signalConfidence ?? rawSignalObj.confidenceScore ?? rawSignalObj.confidence
+            ),
             confidenceSummary: String(
               vetoReason
                 ? `${macroTf} Dominance Veto · Stand Aside`
