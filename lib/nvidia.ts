@@ -113,33 +113,145 @@ export async function createNvidiaVisionStream(options: NvidiaRequestOptions): P
 }
 
 
+function getRetryDelayMs(response: Response, attempt: number): number {
+  const retryAfter = response.headers.get('retry-after');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const retryAt = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(retryAt) && retryAt > 0) return Math.min(10000, Math.max(250, retryAt));
+  }
+  return Math.min(6000, 1000 * 2 ** attempt);
+}
+
+function waitBeforeRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('OpenRouter request was cancelled.'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('OpenRouter request was cancelled.'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isRetryableOpenRouterStatus(status: number): boolean {
+  return [408, 409, 425, 429, 500, 502, 503, 504].includes(status);
+}
+
+async function readOpenRouterError(response: Response): Promise<string> {
+  let raw = '';
+  try {
+    raw = await response.text();
+  } catch {
+    return '';
+  }
+  if (!raw) return '';
+  try {
+    const body = JSON.parse(raw);
+    const error = body?.error;
+    const detail = error?.message || body?.message || body?.detail;
+    const code = error?.code || body?.code;
+    return [detail, code ? 'code ' + code : ''].filter(Boolean).join(' · ').slice(0, 700);
+  } catch {
+    return raw.replace(/\s+/g, ' ').slice(0, 500);
+  }
+}
+
 export async function createOpenRouterNemotronStream(options: NvidiaRequestOptions): Promise<AsyncIterable<string>> {
   if (!hasOpenRouterApiKey()) throw new Error('OPENROUTER_API_KEY is not configured on the server.');
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${getOpenRouterApiKey()}`, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'HTTP-Referer': 'https://tracefxlens.onrender.com', 'X-Title': 'TraceFX Lens' },
-    body: JSON.stringify({
-      model: NVIDIA_NEMOTRON_SUPER_VL,
-      messages: toNvidiaMessages(options.input, options.instructions),
-      stream: true,
-      max_tokens: options.maxOutputTokens ?? 12000,
-      temperature: 0.2,
-      top_p: 0.7,
-      reasoning: { enabled: true },
-    }),
-    signal: options.signal,
-    cache: 'no-store',
+
+  const requestBody = JSON.stringify({
+    model: NVIDIA_NEMOTRON_SUPER_VL,
+    messages: toNvidiaMessages(options.input, options.instructions),
+    stream: true,
+    max_tokens: options.maxOutputTokens ?? 12000,
+    temperature: 0.2,
+    top_p: 0.7,
+    reasoning: { enabled: true },
   });
-  if (!response.ok) {
-    let detail = '';
-    try { const body = await response.json(); detail = String(body?.error?.message || body?.message || ''); } catch {}
-    throw new Error(`OpenRouter Nemotron request failed (HTTP ${response.status}). ${detail}`.trim());
+
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (options.signal?.aborted) throw new Error('OpenRouter request was cancelled.');
+    try {
+      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + getOpenRouterApiKey(),
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          'HTTP-Referer': 'https://tracefxlens.onrender.com',
+          'X-Title': 'TraceFX Lens',
+        },
+        body: requestBody,
+        signal: options.signal,
+        cache: 'no-store',
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw new Error('OpenRouter request was cancelled.');
+      if (attempt >= 2) {
+        const message = error instanceof Error ? error.message : 'Network connection failed.';
+        throw new Error('OpenRouter connection failed after 3 attempts. ' + message);
+      }
+      await waitBeforeRetry(Math.min(6000, 1000 * 2 ** attempt), options.signal);
+      continue;
+    }
+
+    if (response.ok) break;
+
+    const status = response.status;
+    const detail = await readOpenRouterError(response);
+    if (!isRetryableOpenRouterStatus(status) || attempt >= 2) {
+      throw new Error(
+        'OpenRouter Nemotron request failed (HTTP ' + status + ')' +
+        (detail ? ': ' + detail : '.') +
+        (attempt > 0 ? ' Tried ' + (attempt + 1) + ' times.' : '')
+      );
+    }
+
+    await waitBeforeRetry(getRetryDelayMs(response, attempt), options.signal);
+  }
+
+  if (!response?.ok) {
+    throw new Error('OpenRouter Nemotron request failed after 3 attempts without a successful response.');
   }
   if (!response.body) throw new Error('OpenRouter returned an empty response stream.');
+
   return (async function* () {
-    const reader = response.body!.getReader();
+    const reader = response!.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+
+    const parseSseLine = (line: string): string[] => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) return [];
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === '[DONE]') return [];
+      let parsed: any;
+      try {
+        parsed = JSON.parse(payload);
+      } catch {
+        return [];
+      }
+      if (parsed?.error) {
+        const detail = parsed.error?.message || 'Provider stream reported an error.';
+        throw new Error('OpenRouter stream error: ' + String(detail).slice(0, 500));
+      }
+      const delta = parsed?.choices?.[0]?.delta?.content;
+      if (typeof delta === 'string' && delta) return [delta];
+      if (Array.isArray(delta)) {
+        return delta.filter((part: any) => typeof part?.text === 'string').map((part: any) => part.text);
+      }
+      return [];
+    };
+
     try {
       while (true) {
         const { value, done } = await reader.read();
@@ -148,17 +260,18 @@ export async function createOpenRouterNemotronStream(options: NvidiaRequestOptio
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || '';
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const payload = trimmed.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          let parsed: any;
-          try { parsed = JSON.parse(payload); } catch { continue; }
-          const delta = parsed?.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta) yield delta;
-          else if (Array.isArray(delta)) for (const part of delta) if (typeof part?.text === 'string') yield part.text;
+          for (const text of parseSseLine(line)) yield text;
         }
       }
-    } finally { reader.releaseLock(); }
+
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const line of buffer.split(/\r?\n/)) {
+          for (const text of parseSseLine(line)) yield text;
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
   })();
 }
