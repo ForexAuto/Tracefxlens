@@ -57,6 +57,14 @@ export async function PATCH(req: NextRequest) {
         : 'Only an open trade can be marked WON, LOST, or CLOSED.' }, { status: 409 });
     }
     const isClosingTransition = currentStatus === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(status);
+    const capturesFill = currentStatus === 'PENDING' && status === 'OPEN';
+    const fillPrice = Number(body?.fillPrice);
+    if (capturesFill && (!Number.isFinite(fillPrice) || fillPrice <= 0)) {
+      return NextResponse.json({ error: 'Enter the actual fill price to mark this pending order as filled.' }, { status: 400 });
+    }
+    if (!capturesFill && body?.fillPrice != null) {
+      return NextResponse.json({ error: 'A fill price can only be recorded when a pending order is marked filled.' }, { status: 400 });
+    }
     const emotionalState = String(body?.emotionalState || '').trim();
     const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
     const usedLotSize = Number(body?.usedLotSize);
@@ -87,8 +95,13 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Trade reflection and execution details can only be recorded when moving an OPEN trade to WON, LOST, or CLOSED.' }, { status: 400 });
     }
     const payload = { ...(current.payload || {}) };
+    const recordedAt = new Date().toISOString();
+    const priorOrderEvents = Array.isArray(payload.orderLifecycle) ? payload.orderLifecycle : [];
+    payload.orderLifecycle = [...priorOrderEvents, { status, recordedAt, ...(capturesFill ? { fillPrice } : {}) }].slice(-20);
+    if (capturesFill) {
+      payload.orderFill = { fillPrice, plannedEntryPrice: payload.entryPrice ?? null, filledAt: recordedAt };
+    }
     if (isClosingTransition) {
-      const recordedAt = new Date().toISOString();
       payload.tradeReflection = { emotionalState, notes, recordedAt };
       payload.tradeExecution = { usedLotSize, numberOfPositions, recordedAt };
       if (capturesResult) payload.tradeResult = { amount: realizedAmount, currency: 'USD', recordedAt };
@@ -180,6 +193,7 @@ export async function POST(req: NextRequest) {
       || ['Pending Limit', 'Pending Stop'].includes(String(signal.execution_category || ''));
     const payload = {
       tradingSession,
+      orderLifecycle: [{ status: isPendingOrder ? 'PENDING' : 'OPEN', recordedAt: signalCreatedAt, source: 'SIGNAL_LOGGED' }],
       id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
       signalConfidence: typeof signal.signal_confidence === 'number' ? signal.signal_confidence : null,
