@@ -30,7 +30,7 @@ import {
   syncHistoryWithServer,
 } from '@/lib/history-storage';
 import { loadWorkspaceState } from '@/lib/workspace-storage';
-import { upsertCachedJournalRecord } from '@/lib/trace-journal-storage';
+import { loadCachedJournalRecords, upsertCachedJournalRecord } from '@/lib/trace-journal-storage';
 import {
   resolveOrderTypeDisplay,
   type SignalHistoryRecord,
@@ -95,46 +95,55 @@ export function HistoryWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/trace-journal', { cache: 'no-store' }).then((res) => res.ok ? res.json() : { records: [] }).then((json) => { if (!cancelled) setLoggedTradeIds((json.records || []).map((r: { sourceSignalId: string }) => r.sourceSignalId)); }).catch(() => {});
 
-    async function bootHistory() {
-      // Backfill active workspace signal if present and not yet archived
-      try {
-        const activeWorkspace = await loadWorkspaceState();
-        if (activeWorkspace?.signal?.isValidChart) {
-          await recordSignalToHistory(
-            activeWorkspace.signal,
-            activeWorkspace.imageDataUrl,
-            {
-              deduplicateByFingerprint: true,
-              createdAtIso: new Date(
-                activeWorkspace.updatedAt || Date.now()
-              ).toISOString(),
-            }
-          );
+    // Paint from browser storage first. Network requests and workspace backfill
+    // must never sit in front of the first usable History render.
+    async function showCachedData() {
+      const [cachedHistory, cachedJournal] = await Promise.all([
+        loadLocalHistory(),
+        loadCachedJournalRecords(),
+      ]);
+      if (cancelled) return;
+      setRecords(cachedHistory);
+      setLoggedTradeIds(cachedJournal.map((record) => record.sourceSignalId));
+      setIsLoaded(true);
+
+      // Refresh the journal IDs independently so Log Trade buttons stay accurate.
+      void fetch('/api/trace-journal', { cache: 'no-store' })
+        .then((res) => res.ok ? res.json() : { records: [] })
+        .then((json) => {
+          if (!cancelled && Array.isArray(json.records)) {
+            setLoggedTradeIds(json.records.map((record: { sourceSignalId: string }) => record.sourceSignalId));
+          }
+        })
+        .catch(() => {});
+
+      // Reconcile in the background. Workspace backfill is deliberately kept
+      // off the critical path so cached cards are visible immediately.
+      void (async () => {
+        try {
+          const activeWorkspace = await loadWorkspaceState();
+          if (activeWorkspace?.signal?.isValidChart) {
+            await recordSignalToHistory(
+              activeWorkspace.signal,
+              activeWorkspace.imageDataUrl,
+              {
+                deduplicateByFingerprint: true,
+                createdAtIso: new Date(activeWorkspace.updatedAt || Date.now()).toISOString(),
+              }
+            );
+          }
+        } catch {
+          // Keep the cached History usable if workspace backfill fails.
         }
-      } catch {
-        // Ignore workspace backfill failure
-      }
 
-      const cached = await loadLocalHistory();
-      if (!cancelled) {
-        setRecords(cached);
-        setIsLoaded(true);
-      }
-
-      const synced = await syncHistoryWithServer();
-      if (!cancelled) {
-        setRecords(synced);
-        setIsLoaded(true);
-      }
+        const synced = await syncHistoryWithServer();
+        if (!cancelled) setRecords(synced);
+      })();
     }
 
-    void bootHistory();
-
-    return () => {
-      cancelled = true;
-    };
+    void showCachedData();
+    return () => { cancelled = true; };
   }, []);
 
   const filteredRecords = useMemo(() => {
