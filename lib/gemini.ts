@@ -96,7 +96,6 @@ function inspectGeminiHydrogenError(error: unknown): GeminiHydrogenDiagnostics {
   else if (status === 400 || /invalid_argument|invalid request/i.test(message)) kind = 'invalid_request';
   else if (capacitySignal) kind = 'capacity';
   else if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(reasonUpper + ' ' + message) || quotaIds.length > 0) kind = 'quota';
-  else if (status === 503 || /UNAVAILABLE|high demand|overloaded/i.test(reasonUpper + ' ' + message)) kind = 'capacity';
   else if (status && status >= 500) kind = 'server_error';
   else if (/fetch failed|network|socket|econnreset|enotfound|etimedout/i.test(message)) kind = 'network';
   return { kind, status, reason, quotaIds, retryDelaySeconds };
