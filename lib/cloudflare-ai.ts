@@ -1,4 +1,4 @@
-function hasCloudflareCredentials(): boolean {
+export function hasCloudflareCredentials(): boolean {
   return Boolean(process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && process.env.CLOUDFLARE_API_TOKEN?.trim());
 }
 type CloudflareContentPart =
@@ -44,9 +44,9 @@ export async function createCloudflareVisionStream(options: {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split(/\r?\n\r?\n/);
+          const frames = buffer.split(/\\r?\\n\\r?\\n/);
           buffer = frames.pop() || '';
-          for (const frame of frames) for (const line of frame.split(/\r?\n/)) {
+          for (const frame of frames) for (const line of frame.split(/\\r?\\n/)) {
             if (!line.startsWith('data:')) continue;
             const payload = line.slice(5).trim();
             if (!payload || payload === '[DONE]') continue;
