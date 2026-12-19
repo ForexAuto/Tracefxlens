@@ -9,6 +9,7 @@ import {
   listServerHistory,
   upsertServerHistoryRecords,
 } from '@/lib/supabase-history-store';
+import { deriveExecutionCategory, normalizeOrderType } from '@/lib/signal-sanitizer';
 
 function sanitizeIncomingRecord(raw: unknown): SignalHistoryRecord | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -19,8 +20,11 @@ function sanitizeIncomingRecord(raw: unknown): SignalHistoryRecord | null {
   const sigUpper = String(r.signalType || 'HOLD').toUpperCase();
   const signalType: SignalType =
     sigUpper === 'BUY' ? 'BUY' : sigUpper === 'SELL' ? 'SELL' : 'HOLD';
-  const executionCategory: ExecutionCategory =
-    signalType === 'HOLD' ? 'Stand Aside' : 'Market Execution';
+  // Preserve the model-selected execution strategy when archiving history.
+  // The Journal reads this canonical Supabase row, so dropping orderType here
+  // would turn every pending setup into a market order downstream.
+  const orderType = normalizeOrderType(r.orderType ?? r.executionCategory, signalType, r.signalType);
+  const executionCategory: ExecutionCategory = deriveExecutionCategory(signalType, orderType);
 
   const rawOutcome = String(r.outcome || '').toUpperCase();
   const outcome: TradeOutcome | null =
@@ -33,6 +37,7 @@ function sanitizeIncomingRecord(raw: unknown): SignalHistoryRecord | null {
     timeframe: String(r.timeframe || 'H1').slice(0, 16),
     modelRoute: r.modelRoute === 'PR' || r.modelRoute === 'GS' ? 'GS' : r.modelRoute === 'GA' || r.modelRoute === 'FB' || r.modelRoute === 'GM' || r.modelRoute === 'HY' || r.modelRoute === 'NV1' || r.modelRoute === 'NV2' || r.modelRoute === 'QW' ? r.modelRoute : undefined,
     signalType,
+    orderType,
     signalConfidence: (() => {
       const value = typeof r.signalConfidence === 'number' ? r.signalConfidence : typeof r.signalConfidence === 'string' && r.signalConfidence.trim() ? Number(r.signalConfidence.replace(/%$/, '').trim()) : Number.NaN;
       return Number.isFinite(value) ? Math.max(1, Math.min(99, Math.round(value))) : undefined;
