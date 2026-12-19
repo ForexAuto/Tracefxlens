@@ -12,6 +12,7 @@ import {
   hasGeminiApiKey,
 } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
+import { createNvidiaVisionStream, hasNvidiaApiKey, NVIDIA_NEMOTRON_SUPER_VL, NVIDIA_NEMOTRON_NANO_OMNI } from '@/lib/nvidia';
 import {
   type AnalysisMode,
   type AnalyzeStreamEvent,
@@ -43,16 +44,20 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'nvidia';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'NV1' | 'NV2'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
+  if (selectedModel === 'NV1' || selectedModel === 'NV2') {
+    const model = selectedModel === 'NV1' ? NVIDIA_NEMOTRON_SUPER_VL : NVIDIA_NEMOTRON_NANO_OMNI;
+    return hasNvidiaApiKey() ? [{ provider: 'nvidia', model, label: `${selectedModel} · NVIDIA Build`, firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000 }] : [];
+  }
   if (selectedModel === 'FB') {
     return hasGeminiApiKey() ? [{
       provider: 'gemini',
@@ -340,7 +345,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'NV1' | 'NV2' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -355,7 +360,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : body.selectedModel === 'GA' || body.selectedModel === 'GS' || body.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','NV1','NV2'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -394,8 +399,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'NV1' || selectedModel === 'NV2' ? 'NVIDIA_API_KEY' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'NV1' || selectedModel === 'NV2' ? 'NVIDIA Build' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1297,7 +1302,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               multimodalParts.push({ type: 'input_text', text: promptText });
 
               const streamPromise =
-                candidate.provider === 'gemini-hydrogen'
+                candidate.provider === 'nvidia'
+                  ? createNvidiaVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
+                  : candidate.provider === 'gemini-hydrogen'
                   ? createGeminiHydrogenStream({
                       instructions: systemInstruction,
                       input: [{ role: 'user', content: multimodalParts }],
