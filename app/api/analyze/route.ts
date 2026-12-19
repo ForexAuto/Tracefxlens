@@ -58,7 +58,7 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' |
       provider: 'cloudflare',
       model: isGemma ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/qwen/qwen3.8-27b',
       label: isGemma ? 'Gemma 4 26B A4B (CF1 · Cloudflare Workers AI)' : 'Qwen 3.8 27B (CF2 · Cloudflare Workers AI)',
-      firstChunkTimeoutMs: 180000, stallTimeoutMs: 180000,
+      firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000,
     }] : [];
   }
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
@@ -68,8 +68,8 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' |
       provider: 'gemini',
       model: GEMINI_FALLBACK_MODEL,
       label: 'Gemini 3.1 Flash Lite (FB · Google AI Studio)',
-      firstChunkTimeoutMs: 30000,
-      stallTimeoutMs: 60000,
+      firstChunkTimeoutMs: 360000,
+      stallTimeoutMs: 360000,
     }] : [];
   }
 
@@ -78,8 +78,8 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' |
       provider: 'gemini-hydrogen',
       model: GEMINI_HYDROGEN_MODEL,
       label: 'Gemini 4 Hydrogen (HY · Google AI Studio)',
-      firstChunkTimeoutMs: 60000,
-      stallTimeoutMs: 90000,
+      firstChunkTimeoutMs: 360000,
+      stallTimeoutMs: 360000,
     }] : [];
   }
 
@@ -89,8 +89,8 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' |
       provider: 'openai',
       model: isAstra ? OPENAI_ASTRA_MODEL : OPENAI_SOL_MODEL,
       label: isAstra ? 'GPT 6.3 Astra (GA · OpenAI)' : 'GPT 6.1 Sol (GS · OpenAI)',
-      firstChunkTimeoutMs: isAstra ? 60000 : 40000,
-      stallTimeoutMs: 90000,
+      firstChunkTimeoutMs: 360000,
+      stallTimeoutMs: 360000,
     }] : [];
   }
   return [];
