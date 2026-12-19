@@ -33,6 +33,7 @@ function sanitizeIncomingRecord(raw: unknown): SignalHistoryRecord | null {
     timeframe: String(r.timeframe || 'H1').slice(0, 16),
     modelRoute: r.modelRoute === 'PR' || r.modelRoute === 'GS' ? 'GS' : r.modelRoute === 'GA' || r.modelRoute === 'FB' || r.modelRoute === 'GM' || r.modelRoute === 'HY' || r.modelRoute === 'NV1' || r.modelRoute === 'NV2' || r.modelRoute === 'QW' ? r.modelRoute : undefined,
     signalType,
+    signalConfidence: typeof r.signalConfidence === 'number' && Number.isFinite(r.signalConfidence) ? Math.max(0, Math.min(100, Math.round(r.signalConfidence))) : undefined,
     executionCategory,
     currentMarketPrice: String(r.currentMarketPrice || '—').slice(0, 40),
     entryPrice: String(r.entryPrice || '—').slice(0, 40),
