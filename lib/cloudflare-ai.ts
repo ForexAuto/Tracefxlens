@@ -107,6 +107,42 @@ export async function createMoondreamVisionStream(options: {
     throw new Error('Cloudflare Workers AI is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Render.');
   }
 
+  // Verify the selected model against this account's authenticated Workers AI catalogue.
+  // This distinguishes an account/catalogue issue from a malformed inference request.
+  const catalogueUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/models/search`);
+  catalogueUrl.searchParams.set('search', 'moondream');
+  catalogueUrl.searchParams.set('per_page', '100');
+  const catalogueResponse = await fetch(catalogueUrl, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
+    signal: options.signal,
+  });
+  const catalogueText = await catalogueResponse.text().catch(() => '');
+  if (!catalogueResponse.ok) {
+    throw new Error(`Cloudflare Workers AI model catalogue check failed (${catalogueResponse.status}): ${catalogueText.slice(0, 1000) || catalogueResponse.statusText}`);
+  }
+  let catalogue: any;
+  try { catalogue = JSON.parse(catalogueText); } catch {
+    throw new Error('Cloudflare Workers AI model catalogue returned invalid JSON.');
+  }
+  if (catalogue?.success === false) {
+    throw new Error(`Cloudflare Workers AI model catalogue rejected the request: ${JSON.stringify(catalogue.errors || catalogue.messages || []).slice(0, 1000)}`);
+  }
+  const models = Array.isArray(catalogue?.result) ? catalogue.result : [];
+  const selected = models.find((entry: any) =>
+    typeof entry?.model_id === 'string' && entry.model_id.toLowerCase() === options.model.toLowerCase()
+  );
+  if (!selected) {
+    const matches = models
+      .filter((entry: any) => typeof entry?.model_id === 'string')
+      .map((entry: any) => entry.model_id)
+      .slice(0, 30);
+    throw new Error(
+      `Moondream is not available in this Cloudflare account's Workers AI model catalogue. Requested: ${options.model}. Catalogue matches: ${matches.join(', ') || 'none'}. Check the account ID and Workers AI token permissions/availability.`
+    );
+  }
+  const resolvedModel = selected.model_id as string;
+
   const parts = options.input.flatMap((message) => message.content);
   const image = parts.find((part) => part.type === 'input_image' && part.image_url)?.image_url;
   const question = parts.filter((part) => part.type === 'input_text' || part.type === 'text')
@@ -116,7 +152,7 @@ export async function createMoondreamVisionStream(options: {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify({
-      model: options.model,
+      model: resolvedModel,
       input: {
         task: 'query',
         image,
