@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Loader2, X, Lock, ImagePlus, Square, ScanLine, ShieldCheck, Clock3, CandlestickChart } from 'lucide-react';
+import { Check, Loader2, X, Lock, ImagePlus, Square, ScanLine, ShieldCheck, Clock3 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { AnalysisStageItem } from '@/lib/trading-data';
 
