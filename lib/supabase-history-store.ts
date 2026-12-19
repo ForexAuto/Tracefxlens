@@ -27,6 +27,7 @@ interface SupabaseHistoryRow {
   signal_type: string;
   order_type?: string | null;
   execution_category: string;
+  signal_confidence?: number | null;
   current_market_price: string;
   entry_price: string;
   stop_loss: string;
@@ -116,6 +117,7 @@ function rowToRecord(row: SupabaseHistoryRow): SignalHistoryRecord {
     signalType,
     orderType,
     executionCategory,
+    signalConfidence: typeof row.signal_confidence === 'number' ? Math.max(0, Math.min(100, Math.round(row.signal_confidence))) : undefined,
     currentMarketPrice: String(row.current_market_price || '—'),
     entryPrice: String(row.entry_price || '—'),
     stopLoss: String(row.stop_loss || '—'),
@@ -160,6 +162,7 @@ function recordToRow(rec: SignalHistoryRecord): SupabaseHistoryRow {
     signal_type: rec.signalType,
     order_type: rec.orderType ?? null,
     execution_category: rec.executionCategory,
+    signal_confidence: rec.signalConfidence ?? null,
     current_market_price: rec.currentMarketPrice,
     entry_price: rec.entryPrice,
     stop_loss: rec.stopLoss,
