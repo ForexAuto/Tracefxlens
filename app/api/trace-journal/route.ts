@@ -191,9 +191,10 @@ export async function POST(req: NextRequest) {
     const resolvedOrderType = String(signal.order_type || '').toUpperCase();
     const isPendingOrder = ['BUY_LIMIT', 'SELL_LIMIT', 'BUY_STOP', 'SELL_STOP'].includes(resolvedOrderType)
       || ['Pending Limit', 'Pending Stop'].includes(String(signal.execution_category || ''));
+    const loggedAt = new Date().toISOString();
     const payload = {
       tradingSession,
-      orderLifecycle: [{ status: isPendingOrder ? 'PENDING' : 'OPEN', recordedAt: signalCreatedAt, source: 'SIGNAL_LOGGED' }],
+      orderLifecycle: [{ status: isPendingOrder ? 'PENDING' : 'OPEN', recordedAt: loggedAt, source: 'SIGNAL_LOGGED' }],
       id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
       signalConfidence: typeof signal.signal_confidence === 'number' ? signal.signal_confidence : null,
