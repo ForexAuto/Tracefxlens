@@ -42,7 +42,7 @@ import {
 
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
 const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
-type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'HY';
+type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'NV1' | 'NV2';
 const MODEL_CHANGE_EVENT = 'tracefxlens:analysis-model-changed';
 
 export function AnalyzeWorkspace() {
@@ -78,7 +78,7 @@ export function AnalyzeWorkspace() {
       try {
         const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
         setSelectedAnalysisModel(
-          stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' ? stored : 'FB'
+          stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'NV1' || stored === 'NV2' ? stored : 'FB'
         );
         if (stored === 'PR') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GS');
       } catch {
