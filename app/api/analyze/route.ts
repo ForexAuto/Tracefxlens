@@ -1339,6 +1339,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
           let lastParsedEvent = 'none';
           let iteratorEnded = false;
           let trailingBufferChars = 0;
+          let cloudflareStreamMeta: { finishReason: string | null; sawDoneMarker: boolean; responseId: string | null; responseModel: string | null; completionTokens: number | null } | null = null;
 
           try {
             let buffer = '';
@@ -1355,7 +1356,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
               const streamPromise =
                 candidate.provider === 'cloudflare'
-                  ? createCloudflareVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
+                  ? createCloudflareVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000, onStreamDiagnostics: (metadata) => { cloudflareStreamMeta = metadata; } })
                   : candidate.provider === 'gemini-hydrogen'
                   ? createGeminiHydrogenStream({
                       instructions: systemInstruction,
@@ -1470,6 +1471,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               lastParsedEvent,
               iteratorEnded,
               trailingBufferChars,
+              ...(cloudflareStreamMeta ? { cloudflareStreamMeta } : {}),
               approved: approvalSent,
               emittedSteps: Array.from(emittedSteps),
               rejected,
