@@ -255,7 +255,7 @@ export function AnalyzeWorkspace() {
         const selectedAnalysisModel = (() => {
           try {
             const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
-            return storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'NV1', 'NV2'].includes(storedModel || '')
+            return storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY'].includes(storedModel || '')
               ? storedModel
               : 'FB';
           } catch {
