@@ -12,7 +12,7 @@ import {
   hasGeminiApiKey,
 } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
-import { createNvidiaVisionStream, hasNvidiaApiKey, NVIDIA_NEMOTRON_SUPER_VL, NVIDIA_NEMOTRON_NANO_OMNI } from '@/lib/nvidia';
+import { createNvidiaVisionStream, createOpenRouterNemotronStream, hasNvidiaApiKey, hasOpenRouterApiKey, NVIDIA_NEMOTRON_SUPER_VL, NVIDIA_NEMOTRON_NANO_OMNI } from '@/lib/nvidia';
 import {
   type AnalysisMode,
   type AnalyzeStreamEvent,
@@ -44,7 +44,7 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'nvidia';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'nvidia' | 'openrouter';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
@@ -54,9 +54,11 @@ interface ModelCandidate {
 function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'NV1' | 'NV2'): ModelCandidate[] {
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
-  if (selectedModel === 'NV1' || selectedModel === 'NV2') {
-    const model = selectedModel === 'NV1' ? NVIDIA_NEMOTRON_SUPER_VL : NVIDIA_NEMOTRON_NANO_OMNI;
-    return hasNvidiaApiKey() ? [{ provider: 'nvidia', model, label: `${selectedModel} · NVIDIA Build`, firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000 }] : [];
+  if (selectedModel === 'NV1') {
+    return hasOpenRouterApiKey() ? [{ provider: 'openrouter', model: NVIDIA_NEMOTRON_SUPER_VL, label: 'NV1 · Nemotron 3.5 Super VL (OpenRouter Free)', firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000 }] : [];
+  }
+  if (selectedModel === 'NV2') {
+    return hasNvidiaApiKey() ? [{ provider: 'nvidia', model: NVIDIA_NEMOTRON_NANO_OMNI, label: 'NV2 · Nemotron 3 Nano Omni (NVIDIA Build)', firstChunkTimeoutMs: 60000, stallTimeoutMs: 90000 }] : [];
   }
   if (selectedModel === 'FB') {
     return hasGeminiApiKey() ? [{
@@ -399,8 +401,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'NV1' || selectedModel === 'NV2' ? 'NVIDIA_API_KEY' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'NV1' || selectedModel === 'NV2' ? 'NVIDIA Build' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'NV1' ? 'OPENROUTER_API_KEY' : selectedModel === 'NV2' ? 'NVIDIA_API_KEY' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'NV1' ? 'OpenRouter' : selectedModel === 'NV2' ? 'NVIDIA Build' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1302,7 +1304,9 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               multimodalParts.push({ type: 'input_text', text: promptText });
 
               const streamPromise =
-                candidate.provider === 'nvidia'
+                candidate.provider === 'openrouter'
+                  ? createOpenRouterNemotronStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
+                  : candidate.provider === 'nvidia'
                   ? createNvidiaVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
                   : candidate.provider === 'gemini-hydrogen'
                   ? createGeminiHydrogenStream({
