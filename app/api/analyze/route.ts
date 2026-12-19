@@ -1293,6 +1293,14 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
           const forwardClientAbort = () => attemptController.abort();
           req.signal.addEventListener('abort', forwardClientAbort, { once: true });
 
+          const attemptStartedAt = Date.now();
+          let firstTextAt: number | null = null;
+          let receivedChars = 0;
+          let parsedObjectCount = 0;
+          let lastParsedEvent = 'none';
+          let iteratorEnded = false;
+          let trailingBufferChars = 0;
+
           try {
             let buffer = '';
             let receivedAnyText = false;
@@ -1371,17 +1379,24 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                 () => attemptController.abort()
               );
 
-              if (done) break;
+              if (done) {
+                iteratorEnded = true;
+                break;
+              }
               if (isAborted()) break;
               if (!textPiece) continue;
 
               receivedAnyText = true;
+              if (firstTextAt === null) firstTextAt = Date.now();
+              receivedChars += textPiece.length;
               buffer += textPiece;
 
               const { objects, remainder } = drainStreamBuffer(buffer, false);
               buffer = remainder;
+              parsedObjectCount += objects.length;
 
               for (const parsedObj of objects) {
+                lastParsedEvent = String(parsedObj.event || (parsedObj.signalType ? 'signal' : 'unlabelled-object'));
                 handleParsedObject(parsedObj);
               }
 
@@ -1391,8 +1406,11 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             }
 
             if (!isAborted() && !rejected && !sentResult && buffer.trim()) {
+              trailingBufferChars = buffer.length;
               const { objects } = drainStreamBuffer(buffer, true);
+              parsedObjectCount += objects.length;
               for (const parsedObj of objects) {
+                lastParsedEvent = String(parsedObj.event || (parsedObj.signalType ? 'signal' : 'unlabelled-object'));
                 handleParsedObject(parsedObj);
               }
             }
@@ -1401,7 +1419,25 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               break;
             }
 
-            const detail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: Stream closed before final signal.`;
+            const elapsedMs = Date.now() - attemptStartedAt;
+            const firstTextMs = firstTextAt === null ? null : firstTextAt - attemptStartedAt;
+            const diagnostic = {
+              provider: candidate.provider,
+              model: candidate.model,
+              elapsedMs,
+              firstTextMs,
+              receivedChars,
+              parsedObjectCount,
+              lastParsedEvent,
+              iteratorEnded,
+              trailingBufferChars,
+              approved: approvalSent,
+              emittedSteps: Array.from(emittedSteps),
+              rejected,
+              sentResult,
+            };
+            console.warn('[TraceFX Analyze] Provider stream ended without a final signal', diagnostic);
+            const detail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] MODEL_STREAM_ENDED_EARLY: stream ended after ${Math.round(elapsedMs / 1000)}s; first text ${firstTextMs === null ? 'not received' : Math.round(firstTextMs / 1000) + 's'}; ${receivedChars} characters; ${parsedObjectCount} JSON objects; last event ${lastParsedEvent}; ${trailingBufferChars} unfinished buffer characters.`;
             providerErrors.push(detail);
             lastError = new Error(detail);
             if (attempt < MODEL_CANDIDATES.length - 1) {
@@ -1409,6 +1445,19 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
             }
           } catch (attemptErr: unknown) {
             if (isAborted()) break;
+            const elapsedMs = Date.now() - attemptStartedAt;
+            console.warn('[TraceFX Analyze] Provider stream attempt failed', {
+              provider: candidate.provider,
+              model: candidate.model,
+              elapsedMs,
+              firstTextMs: firstTextAt === null ? null : firstTextAt - attemptStartedAt,
+              receivedChars,
+              parsedObjectCount,
+              lastParsedEvent,
+              iteratorEnded,
+              trailingBufferChars,
+              error: formatCleanErrorMessage(attemptErr),
+            });
             const detail = formatCleanErrorMessage(attemptErr);
             const providerDetail = `[${candidate.provider.toUpperCase()} · ${candidate.model}] ${detail}`;
             providerErrors.push(providerDetail);
