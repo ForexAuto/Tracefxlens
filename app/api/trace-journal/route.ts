@@ -169,6 +169,7 @@ export async function POST(req: NextRequest) {
       tradingSession,
       id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
+      signalConfidence: typeof signal.signal_confidence === 'number' ? signal.signal_confidence : null,
       currentMarketPrice: signal.current_market_price, entryPrice: signal.entry_price, stopLoss: signal.stop_loss,
       takeProfit1: signal.take_profit_1, takeProfit2: signal.take_profit_2, takeProfit3: signal.take_profit_3,
       preferredTakeProfit: signal.preferred_take_profit ?? null, preferredTakeProfitReason: signal.preferred_take_profit_reason ?? null,
