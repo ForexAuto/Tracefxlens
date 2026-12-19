@@ -6,17 +6,17 @@ type NvidiaRequestOptions = {
   maxOutputTokens?: number;
 };
 
-export const NVIDIA_NEMOTRON_SUPER_VL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+export const NVIDIA_NEMOTRON_SUPER_VL = 'nvidia/nemotron-3.5-super-vl:free';
 export const NVIDIA_NEMOTRON_NANO_OMNI = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
 
 export function hasNvidiaApiKey(): boolean {
-  const key = (process.env.NVIDIA_API_KEY || '').trim();
-  return Boolean(key && key !== 'MY_NVIDIA_API_KEY');
+  const key = (process.env.OPENROUTER_API_KEY || '').trim();
+  return Boolean(key && key !== 'MY_OPENROUTER_API_KEY');
 }
 
 function getApiKey(): string {
-  const key = (process.env.NVIDIA_API_KEY || '').trim();
-  if (!key || key === 'MY_NVIDIA_API_KEY') throw new Error('NVIDIA_API_KEY is not configured on the server.');
+  const key = (process.env.OPENROUTER_API_KEY || '').trim();
+  if (!key || key === 'MY_OPENROUTER_API_KEY') throw new Error('OPENROUTER_API_KEY is not configured on the server.');
   return key;
 }
 
@@ -51,11 +51,12 @@ function toNvidiaMessages(input: unknown, instructions?: string): Array<Record<s
 
 export async function createNvidiaVisionStream(options: NvidiaRequestOptions): Promise<AsyncIterable<string>> {
   if (!hasNvidiaApiKey()) throw new Error('NVIDIA_API_KEY is not configured on the server.');
-  const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${getApiKey()}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    headers: { Authorization: `Bearer ${getApiKey()}`, 'Content-Type': 'application/json', Accept: 'text/event-stream', 'HTTP-Referer': 'https://tracefxlens.onrender.com', 'X-Title': 'TraceFX Lens' },
     body: JSON.stringify({
       model: options.model,
+      reasoning: { enabled: true },
       messages: toNvidiaMessages(options.input, options.instructions),
       stream: true,
       max_tokens: options.maxOutputTokens ?? 12000,
@@ -68,7 +69,7 @@ export async function createNvidiaVisionStream(options: NvidiaRequestOptions): P
   if (!response.ok) {
     let detail = '';
     try { const body = await response.json(); detail = String(body?.detail || body?.message || body?.error?.message || ''); } catch {}
-    throw new Error(`NVIDIA API request failed (HTTP ${response.status}). ${detail}`.trim());
+    throw new Error(`OpenRouter request failed (HTTP ${response.status}). ${detail}`.trim());
   }
   if (!response.body) throw new Error('NVIDIA API returned an empty response stream.');
   return (async function* () {
