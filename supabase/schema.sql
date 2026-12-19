@@ -19,6 +19,7 @@ create table if not exists public.signal_history (
   signal_type            text not null,
   order_type             text,
   execution_category     text not null default 'Market Execution',
+  signal_confidence      integer check (signal_confidence between 0 and 100),
   current_market_price   text not null default '—',
   entry_price            text not null default '—',
   stop_loss              text not null default '—',
