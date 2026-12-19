@@ -42,7 +42,7 @@ import {
 
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
 const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
-type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'CF1' | 'CF2';
+type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW';
 const MODEL_CHANGE_EVENT = 'tracefxlens:analysis-model-changed';
 
 export function AnalyzeWorkspace() {
@@ -78,7 +78,7 @@ export function AnalyzeWorkspace() {
       try {
         const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
         setSelectedAnalysisModel(
-          stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'CF1' || stored === 'CF2' ? stored : 'FB'
+          stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW' ? stored : 'FB'
         );
         if (stored === 'PR') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GS');
       } catch {
@@ -255,7 +255,7 @@ export function AnalyzeWorkspace() {
         const selectedAnalysisModel = (() => {
           try {
             const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
-            return storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'CF1', 'CF2'].includes(storedModel || '')
+            return storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'GM', 'QW'].includes(storedModel || '')
               ? storedModel
               : 'FB';
           } catch {
