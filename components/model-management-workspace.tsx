@@ -14,7 +14,8 @@ const models: Array<{ code: ModelCode; name: string; provider: string; detail: s
   { code: 'GS', name: 'GPT 6.1 Sol', provider: 'OpenAI', detail: 'Direct OpenAI Responses API route' },
   { code: 'GA', name: 'GPT 6.3 Astra', provider: 'OpenAI', detail: 'Flagship reasoning model · Direct OpenAI Responses API route' },
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 256K context · Workers AI allowance applies' },
-  { code: 'QW', name: 'Qwen 3.8 27B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 262K context · Workers AI allowance applies' },\n  { code: 'MD', name: 'Moondream 3.1', provider: 'Cloudflare Workers AI', detail: 'Experimental chart vision · Query streaming · Workers AI allowance applies' },
+  { code: 'QW', name: 'Qwen 3.8 27B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 262K context · Workers AI allowance applies' },
+  { code: 'MD', name: 'Moondream 3.1', provider: 'Cloudflare Workers AI', detail: 'Experimental chart vision · Query streaming · Workers AI allowance applies' },
 ];
 
 export function ModelManagementWorkspace() {
