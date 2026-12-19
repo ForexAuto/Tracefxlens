@@ -1,4 +1,4 @@
-import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
+import { createCloudflareVisionStream, createMoondreamVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import {
   createOpenAIResponseStream,
   hasOpenAIApiKey,
@@ -44,15 +44,15 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare' | 'moondream';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW'): ModelCandidate[] {
-  if (selectedModel === 'GM' || selectedModel === 'QW') {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'MD'): ModelCandidate[] {
+  if (selectedModel === 'MD') {\n    return hasCloudflareCredentials() ? [{\n      provider: 'moondream',\n      model: '@cf/moondream/moondream3.1-9B-A2B',\n      label: 'Moondream 3.1 (MD · Cloudflare Workers AI)',\n      firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000,\n    }] : [];\n  }\n  if (selectedModel === 'GM' || selectedModel === 'QW') {
     const isGemma = selectedModel === 'GM';
     return hasCloudflareCredentials() ? [{
       provider: 'cloudflare',
@@ -350,7 +350,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'MD' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -365,7 +365,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW','MD'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -404,8 +404,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'GM' || selectedModel === 'QW' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'GM' || selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'GM' || selectedModel === 'QW' || selectedModel === 'MD' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'GM' || selectedModel === 'QW' || selectedModel === 'MD' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
