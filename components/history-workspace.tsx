@@ -436,6 +436,12 @@ export function HistoryWorkspace() {
                       {loggedTradeIds.includes(rec.id) && (
                         <Link href="/trace-journal" className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-sky-500/40 hover:text-white">View Journal</Link>
                       )}
+                      {typeof rec.signalConfidence === 'number' && Number.isFinite(rec.signalConfidence) && (
+                        <div className="ml-1 flex min-h-[40px] flex-col justify-center text-right" title="Original AI setup confidence recorded with this signal">
+                          <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Confidence</span>
+                          <span className={`font-[family-name:var(--font-mono)] text-sm font-bold tabular-nums ${rec.signalConfidence >= 80 ? 'text-emerald-400' : rec.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>{Math.round(rec.signalConfidence)}%</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
