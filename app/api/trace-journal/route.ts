@@ -41,11 +41,21 @@ export async function PATCH(req: NextRequest) {
     const id = String(body?.id || '').trim();
     const status = String(body?.status || '').trim().toUpperCase();
     if (!id || id.length > 128) return NextResponse.json({ error: 'A valid trade ID is required.' }, { status: 400 });
-    if (!['OPEN', 'WON', 'LOST', 'CLOSED'].includes(status)) return NextResponse.json({ error: 'Status must be OPEN, WON, LOST, or CLOSED.' }, { status: 400 });
+    if (!['PENDING', 'OPEN', 'WON', 'LOST', 'CLOSED', 'CANCELLED', 'EXPIRED'].includes(status)) return NextResponse.json({ error: 'Choose a valid order or trade status.' }, { status: 400 });
     const { data: current, error: currentError } = await supabase.from('trace_journal').select('*').eq('id', id).maybeSingle();
     if (currentError) throw currentError;
     if (!current) return NextResponse.json({ error: 'Trade not found.' }, { status: 404 });
     const currentStatus = String(current.status || 'OPEN').toUpperCase();
+    const allowedTransition = currentStatus === 'PENDING'
+      ? ['OPEN', 'CANCELLED', 'EXPIRED'].includes(status)
+      : currentStatus === 'OPEN'
+        ? ['WON', 'LOST', 'CLOSED'].includes(status)
+        : false;
+    if (!allowedTransition) {
+      return NextResponse.json({ error: currentStatus === 'PENDING'
+        ? 'A pending order can only be marked filled, cancelled, or expired.'
+        : 'Only an open trade can be marked WON, LOST, or CLOSED.' }, { status: 409 });
+    }
     const isClosingTransition = currentStatus === 'OPEN' && ['WON', 'LOST', 'CLOSED'].includes(status);
     const emotionalState = String(body?.emotionalState || '').trim();
     const notes = typeof body?.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
@@ -165,6 +175,9 @@ export async function POST(req: NextRequest) {
       clockZone: 'UTC',
     };
 
+    const resolvedOrderType = String(signal.order_type || '').toUpperCase();
+    const isPendingOrder = ['BUY_LIMIT', 'SELL_LIMIT', 'BUY_STOP', 'SELL_STOP'].includes(resolvedOrderType)
+      || ['Pending Limit', 'Pending Stop'].includes(String(signal.execution_category || ''));
     const payload = {
       tradingSession,
       id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
@@ -180,7 +193,7 @@ export async function POST(req: NextRequest) {
     };
     const { data: inserted, error: insertError } = await supabase.from('trace_journal').insert({
       id: crypto.randomUUID(), source_signal_id: signalId, pair: signal.pair, signal_type: signal.signal_type,
-      timeframe: signal.timeframe, model_route: signal.model_route || null, payload, status: 'OPEN',
+      timeframe: signal.timeframe, model_route: signal.model_route || null, payload, status: isPendingOrder ? 'PENDING' : 'OPEN',
       created_at: signalCreatedAt,
     }).select('*').single();
     if (insertError) {
