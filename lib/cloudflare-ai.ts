@@ -13,6 +13,7 @@ export async function createCloudflareVisionStream(options: {
   model: string; instructions: string;
   input: Array<{ role: 'user'; content: Array<Record<string, string>> }>;
   signal: AbortSignal; maxOutputTokens?: number;
+  onStreamDiagnostics?: (diagnostics: { finishReason: string | null; sawDoneMarker: boolean; responseId: string | null; responseModel: string | null; completionTokens: number | null }) => void;
 }): Promise<AsyncIterable<string>> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
@@ -39,6 +40,28 @@ export async function createCloudflareVisionStream(options: {
       const reader = response.body!.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let finishReason: string | null = null;
+      let sawDoneMarker = false;
+      let responseId: string | null = null;
+      let responseModel: string | null = null;
+      let completionTokens: number | null = null;
+      const reportDiagnostics = () => options.onStreamDiagnostics?.({ finishReason, sawDoneMarker, responseId, responseModel, completionTokens });
+      const processPayload = (payload: string): string[] => {
+        if (!payload) return [];
+        if (payload === '[DONE]') { sawDoneMarker = true; return []; }
+        let parsed: any;
+        try { parsed = JSON.parse(payload); } catch { return []; }
+        if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
+        if (typeof parsed.id === 'string') responseId = parsed.id;
+        if (typeof parsed.model === 'string') responseModel = parsed.model;
+        if (typeof parsed.usage?.completion_tokens === 'number') completionTokens = parsed.usage.completion_tokens;
+        const choice = parsed?.choices?.[0];
+        if (typeof choice?.finish_reason === 'string') finishReason = choice.finish_reason;
+        const piece = choice?.delta?.content ?? choice?.message?.content;
+        if (typeof piece === 'string' && piece) return [piece];
+        if (Array.isArray(piece)) return piece.flatMap((part: any) => typeof part?.text === 'string' ? [part.text] : []);
+        return [];
+      };
       try {
         while (true) {
           const { value, done } = await reader.read();
@@ -49,13 +72,7 @@ export async function createCloudflareVisionStream(options: {
           for (const frame of frames) for (const line of frame.split(/\r?\n/)) {
             if (!line.startsWith('data:')) continue;
             const payload = line.slice(5).trim();
-            if (!payload || payload === '[DONE]') continue;
-            let parsed: any;
-            try { parsed = JSON.parse(payload); } catch { continue; }
-            if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
-            const piece = parsed?.choices?.[0]?.delta?.content;
-            if (typeof piece === 'string' && piece) yield piece;
-            else if (Array.isArray(piece)) for (const part of piece) if (typeof part?.text === 'string') yield part.text;
+            for (const piece of processPayload(payload)) yield piece;
           }
         }
         // Cloudflare may close the stream without a trailing blank-line delimiter.
@@ -64,16 +81,10 @@ export async function createCloudflareVisionStream(options: {
           for (const line of buffer.split(/\r?\n/)) {
             if (!line.startsWith('data:')) continue;
             const payload = line.slice(5).trim();
-            if (!payload || payload === '[DONE]') continue;
-            let parsed: any;
-            try { parsed = JSON.parse(payload); } catch { continue; }
-            if (parsed?.error) throw new Error(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error));
-            const piece = parsed?.choices?.[0]?.delta?.content;
-            if (typeof piece === 'string' && piece) yield piece;
-            else if (Array.isArray(piece)) for (const part of piece) if (typeof part?.text === 'string') yield part.text;
+            for (const piece of processPayload(payload)) yield piece;
           }
         }
-      } finally { reader.releaseLock(); }
+      } finally { reportDiagnostics(); reader.releaseLock(); }
     },
   };
 }
