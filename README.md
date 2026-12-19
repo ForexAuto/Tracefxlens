@@ -135,7 +135,7 @@ The current provider routing is:
 | **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
 | **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, and GS or GA for GPT.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. NVIDIA routes require a valid server-side `NVIDIA_API_KEY`; NV1 and NV2 use NVIDIA Build's OpenAI-compatible chat-completions endpoint. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, and GS or GA for GPT.
 
 ## Market data and trading sessions
 
@@ -249,6 +249,7 @@ Create a local `.env.local` file for development. In Render, add the same variab
 | Variable | Required? | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | Required for FB/HY | Server-side Google AI Studio key for Gemini Flash Lite and Gemini Hydrogen. |
+| `NVIDIA_API_KEY` | Required for NV1/NV2 | NVIDIA Build API key for the Nemotron vision models. |
 | `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when GS or GA is explicitly selected and paid access is enabled. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
@@ -260,6 +261,7 @@ Example:
 
 ```dotenv
 GEMINI_API_KEY=your_gemini_api_key
+NVIDIA_API_KEY=your_nvidia_api_key
 ENABLE_PAID_OPENAI_FALLBACK=false
 # Only add OPENAI_API_KEY if you intentionally enable paid GPT fallback.
 
