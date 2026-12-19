@@ -96,7 +96,7 @@ export async function PATCH(req: NextRequest) {
     }
     const payload = { ...(current.payload || {}) };
     const recordedAt = new Date().toISOString();
-    const priorOrderEvents = Array.isArray(payload.orderLifecycle) ? payload.orderLifecycle : [];
+    const priorOrderEvents = Array.isArray(payload.orderLifecycle) ? payload.orderLifecycle : [{ status: currentStatus, recordedAt: current.created_at, source: 'LEGACY_RECORD' }];
     payload.orderLifecycle = [...priorOrderEvents, { status, recordedAt, ...(capturesFill ? { fillPrice } : {}) }].slice(-20);
     if (capturesFill) {
       payload.orderFill = { fillPrice, plannedEntryPrice: payload.entryPrice ?? null, filledAt: recordedAt };
