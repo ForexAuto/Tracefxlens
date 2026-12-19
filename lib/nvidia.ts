@@ -175,6 +175,9 @@ export async function createOpenRouterNemotronStream(options: NvidiaRequestOptio
     temperature: 0.2,
     top_p: 0.7,
     reasoning: { enabled: true },
+    // Keep the :free model variant, but ask OpenRouter to rank its eligible free
+    // provider endpoints by throughput. This does not opt into :nitro priority tiers.
+    provider: { sort: 'throughput', allow_fallbacks: true },
   });
 
   let response: Response | null = null;
