@@ -135,7 +135,7 @@ The current provider routing is:
 | **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
 | **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, GM for Gemma 4 26B A4B, QW for Qwen 3.8 27B, and GS or GA for GPT. Retired provider codes remain readable on older history records but cannot be selected for new analyses.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, GM for Gemma 4 26B A4B, QW for Qwen 3.8 27B, and GS or GA for GPT. Retired NV1/NV2 provider codes remain readable on older history records but cannot be selected for new analyses.
 
 ## Market data and trading sessions
 
