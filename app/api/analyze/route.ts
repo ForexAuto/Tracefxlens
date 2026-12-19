@@ -659,7 +659,7 @@ export async function POST(req: NextRequest) {
 You MUST stream your real-time chart inspection as a sequence of standalone single-line JSON objects (NDJSON), one JSON object per line, with NO markdown code fences and NO prose outside the JSON objects.
 
 FINAL SIGNAL COMPLETENESS — MANDATORY:
-- Every final result MUST include a substantive `technicalRationale` field as either a non-empty string or an array of non-empty strings. Do not omit it, return an empty array, or replace it with a generic label.
+- Every final result MUST include a substantive \`technicalRationale\` field as either a non-empty string or an array of non-empty strings. Do not omit it, return an empty array, or replace it with a generic label.
 - For BUY/SELL, explain the actual chart evidence supporting direction: visible market structure, liquidity/price delivery, evidenced key levels or institutional zones, entry justification, conflicting evidence, and invalidation risk. Use only what is genuinely visible; explicitly state when a concept cannot be verified.
 - For HOLD, explain the missing confirmation, conflicting evidence, or chart limitation that prevents a valid setup. Never invent confluence to justify a trade. If evidence is insufficient, return HOLD.
 - A final result without this explanation is incomplete and will not be accepted by TraceFX Lens.
@@ -1208,7 +1208,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
           const minimumRationaleChars = signalType === 'HOLD' ? 30 : 100;
           const rationaleComplete =
             rationaleText.length >= minimumRationaleChars &&
-            !/^(technical rationale|analysis pending|confluence evaluated|n\\/?a|none|unknown)$/i.test(rationaleText);
+            !/^(technical rationale|analysis pending|confluence evaluated|n.a.|none|unknown)$/i.test(rationaleText);
           console.info('[TraceFX Analyze] Technical rationale validation', {
             provider: activeCandidate?.provider,
             model: activeCandidate?.model,
