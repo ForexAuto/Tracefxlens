@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Loader2, X, ImagePlus, Square, ScanLine, ShieldCheck, Clock3, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, Loader2, X, ImagePlus, Square, ScanLine } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AnalysisStageItem } from '@/lib/trading-data';
 
@@ -82,72 +82,40 @@ export function AnalysisProgress({
       aria-live="polite"
       className="w-full min-w-0 space-y-4 bg-transparent"
     >
-      {/* Compact scan overview — app-native navy and cyan, intentionally borderless */}
-      <section className="w-full rounded-2xl bg-[#111726] p-4 sm:p-5">
-        <div className="flex items-center gap-4">
-          <div
-            className="relative grid h-[76px] w-[76px] shrink-0 place-items-center rounded-full"
-            style={{ background: `conic-gradient(#22d3ee ${safeProgress * 3.6}deg, #202b3d 0deg)` }}
-            aria-label={`${safeProgress}% complete`}
-          >
-            <div className="grid h-[64px] w-[64px] place-items-center rounded-full bg-[#111726]">
-              <span className="font-[family-name:var(--font-mono)] text-xl font-semibold tabular-nums text-slate-100">{safeProgress}%</span>
-            </div>
-          </div>
-
+      {/* Minimal scan status: percentage, market, timeframe and elapsed timer only. */}
+      <section className="w-full rounded-2xl bg-[#111726] px-4 py-4 sm:px-5">
+        <div className="flex w-full min-w-0 items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
-              <span className="font-[family-name:var(--font-mono)] font-semibold text-slate-100 tabular-nums">{selectedPair}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-[family-name:var(--font-mono)] tabular-nums">{selectedTimeframe}</span>
-            </div>
-            <div className={`mt-1 flex items-center gap-1.5 text-xs font-medium sm:text-sm ${
-              isRejected ? 'text-rose-400' : isStopped ? 'text-amber-400' : stepOneApproved ? 'text-emerald-400' : 'text-sky-400'
-            }`}>
-              <Clock3 className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                {isRejected ? 'Approval Declined' : isStopped ? 'Stopped by User' : isCompleting ? 'All Stages Verified' : stepOneApproved ? 'Chart Approved · Streaming' : 'Awaiting AI Gatekeeper'}
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-[family-name:var(--font-mono)] text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+                {selectedPair}
+              </span>
+              <span className="font-[family-name:var(--font-mono)] text-lg font-medium text-slate-400 sm:text-xl">
+                {selectedTimeframe}
               </span>
             </div>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-slate-100 sm:text-lg">
-              {isRejected ? 'Chart Verification Declined' : isStopped ? 'Chart Analysis Stopped' : isCompleting ? 'Signal Coordinates Confirmed' : stepOneApproved ? 'Live Model Structure Stream' : 'Verifying Uploaded Chart...'}
-            </h2>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#090D16]">
-              <div
-                style={{ transform: `scaleX(${Math.max(0.02, safeProgress / 100)})` }}
-                className={`h-full w-full origin-left rounded-full transition-transform duration-200 ease-out ${
-                  isRejected ? 'bg-rose-500' : isStopped ? 'bg-amber-400' : safeProgress === 100 ? 'bg-emerald-400' : 'bg-sky-400'
-                }`}
-              />
+            <div className="mt-2 flex items-center gap-2">
+              <span className="font-[family-name:var(--font-mono)] text-2xl font-semibold tabular-nums text-sky-400 sm:text-3xl">
+                {safeProgress}%
+              </span>
+              <span className="text-xs text-slate-500 sm:text-sm">complete</span>
             </div>
           </div>
-
-          {isActivelyRunning && (
-            <button
-              type="button"
-              onClick={onStopAnalysis}
-              className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 sm:px-4"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              <span>Stop</span>
-            </button>
-          )}
-        </div>
-        <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-          <span className="font-[family-name:var(--font-mono)] tabular-nums">{formattedElapsed} elapsed</span>
-          <span className="font-[family-name:var(--font-mono)] tabular-nums">{completedCount}/{stages.length} stages verified</span>
+          <div className="shrink-0 text-right">
+            <div className="font-[family-name:var(--font-mono)] text-2xl font-semibold tabular-nums tracking-tight text-slate-100 sm:text-3xl">
+              {formattedElapsed}
+            </div>
+            <div className="mt-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              {isRejected ? 'Declined' : isStopped ? 'Stopped' : isCompleting ? 'Completed' : 'Elapsed'}
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Full-width horizontal stage carousel. It advances only when stage state changes. */}
       <section className="w-full min-w-0 rounded-2xl bg-[#111726]/75 py-4">
         <div className="mb-4 flex items-center justify-between gap-3 px-4 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-400">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-100 sm:text-base">Verification &amp; Analysis Steps</h3>
-          </div>
+          <h3 className="text-sm font-semibold text-slate-100 sm:text-base">Verification &amp; Analysis Steps</h3>
           <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs tabular-nums text-sky-400">
             {isCompleting ? stages.length : Math.min(stages.length, currentStageIndex + 1)} of {stages.length}
           </span>
@@ -196,7 +164,7 @@ export function AnalysisProgress({
                       ) : currentStage.status === 'active' ? (
                         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sky-400 text-[#07111d]"><Loader2 className="h-4 w-4 animate-spin" /></span>
                       ) : (
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-800 text-slate-500"><Clock3 className="h-4 w-4" /></span>
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-800 text-slate-500"><span className="text-xs">{currentStage.step}</span></span>
                       )}
                       <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold tracking-wide text-sky-400">STAGE {currentStage.step}</span>
                     </div>
@@ -228,13 +196,8 @@ export function AnalysisProgress({
           </AnimatePresence>
         </div>
 
-        <div className="mt-4 flex items-center justify-between px-4 sm:px-5">
+        <div className="mt-4 flex items-center justify-end px-4 sm:px-5">
           <span className="text-[11px] text-slate-500">Automatic stage progression</span>
-          <div className="flex items-center gap-1.5 text-[11px] font-[family-name:var(--font-mono)] text-slate-500">
-            <ChevronLeft className="h-3.5 w-3.5" />
-            <span>{Math.min(stages.length, currentStageIndex + 1)} / {stages.length}</span>
-            <ChevronRight className="h-3.5 w-3.5 text-sky-400" />
-          </div>
         </div>
       </section>
 
