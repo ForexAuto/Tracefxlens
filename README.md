@@ -135,7 +135,7 @@ The current provider routing is:
 | **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
 | **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
 
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. NVIDIA routes require a valid server-side `NVIDIA_API_KEY`; NV1 and NV2 use NVIDIA Build's OpenAI-compatible chat-completions endpoint. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, and GS or GA for GPT.
+The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. NV1 uses the free Nemotron 3.5 Super VL endpoint through the existing server-side `OPENROUTER_API_KEY`. NV2 remains on NVIDIA Build and requires `NVIDIA_API_KEY`. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, and GS or GA for GPT.
 
 ## Market data and trading sessions
 
@@ -249,7 +249,8 @@ Create a local `.env.local` file for development. In Render, add the same variab
 | Variable | Required? | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | Required for FB/HY | Server-side Google AI Studio key for Gemini Flash Lite and Gemini Hydrogen. |
-| `NVIDIA_API_KEY` | Required for NV1/NV2 | NVIDIA Build API key for the Nemotron vision models. |
+| `OPENROUTER_API_KEY` | Required for NV1 | Existing OpenRouter key; routes to the free Nemotron 3.5 Super VL endpoint. |
+| `NVIDIA_API_KEY` | Required for NV2 | NVIDIA Build API key for Nemotron Nano Omni. |
 | `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when GS or GA is explicitly selected and paid access is enabled. |
 | `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
 | `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
