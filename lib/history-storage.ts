@@ -269,6 +269,7 @@ export async function recordSignalToHistory(
     macroContext: signal.macroContext,
     signalType: signal.signalType,
     orderType: signal.orderType,
+    signalConfidence: typeof signal.signalConfidence === 'number' && Number.isFinite(signal.signalConfidence) ? Math.max(0, Math.min(100, Math.round(signal.signalConfidence))) : undefined,
     executionCategory: signal.executionCategory,
     currentMarketPrice: signal.currentMarketPrice,
     entryPrice: signal.entryPrice,
