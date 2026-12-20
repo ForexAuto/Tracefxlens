@@ -641,6 +641,16 @@ export function HistoryWorkspace() {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
+                onClick={() => {
+                  setIsSelectionMode(false);
+                  setSelectedIds([]);
+                }}
+                className="min-h-[42px] rounded-xl border border-slate-700 bg-[#111827] px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-slate-600 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
                 onClick={() => setSelectedIds(
                   selectedIds.length === filteredRecords.length
                     ? []
