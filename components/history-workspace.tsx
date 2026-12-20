@@ -311,28 +311,9 @@ export function HistoryWorkspace() {
                 {isSelectionMode ? 'Cancel selection' : 'Select'}
               </button>
               {isSelectionMode && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedIds(
-                      selectedIds.length === filteredRecords.length
-                        ? []
-                        : filteredRecords.map((record) => record.id)
-                    )}
-                    className="min-h-[42px] rounded-xl border border-slate-800 bg-[#0D1320] px-3 text-xs font-semibold text-slate-300 hover:border-slate-700"
-                  >
-                    {selectedIds.length === filteredRecords.length ? 'Deselect all' : 'Select all'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selectedIds.length === 0 || isDeleting}
-                    onClick={() => setBulkDeleteConfirmOpen(true)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete selected ({selectedIds.length})
-                  </button>
-                </>
+                <span className="px-1 text-xs font-medium tabular-nums text-slate-400">
+                  {selectedIds.length} selected
+                </span>
               )}
             </div>
           </div>
@@ -649,6 +630,39 @@ export function HistoryWorkspace() {
           </div>
         )}
       </main>
+
+      {isSelectionMode && filteredRecords.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/80 bg-[#0B111D]/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-12px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white tabular-nums">{selectedIds.length} selected</div>
+              <div className="text-[11px] text-slate-400">Choose signals, then delete them here.</div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedIds(
+                  selectedIds.length === filteredRecords.length
+                    ? []
+                    : filteredRecords.map((record) => record.id)
+                )}
+                className="min-h-[42px] rounded-xl border border-slate-700 bg-[#111827] px-3 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-600"
+              >
+                {selectedIds.length === filteredRecords.length ? 'Deselect all' : 'Select all'}
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.length === 0 || isDeleting}
+                onClick={() => setBulkDeleteConfirmOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete ({selectedIds.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={bulkDeleteConfirmOpen}
