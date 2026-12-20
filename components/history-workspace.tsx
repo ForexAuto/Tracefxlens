@@ -322,12 +322,6 @@ export function HistoryWorkspace() {
           <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
             History Catalyst
           </h1>
-          {records.length > 0 && (
-            <button type="button" onClick={handleExportData} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white">
-              <Download className="h-4 w-4 text-sky-400" />
-              Export Data
-            </button>
-          )}
         </div>
 
         {/* Interactive Filter & Search Controls */}
@@ -360,6 +354,10 @@ export function HistoryWorkspace() {
                 }`}
               >
                 {isSelectionMode ? 'Cancel selection' : 'Select'}
+              </button>
+              <button type="button" onClick={handleExportData} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white">
+                <Download className="h-4 w-4 text-sky-400" />
+                Export Data
               </button>
               {isSelectionMode && (
                 <span className="px-1 text-xs font-medium tabular-nums text-slate-400">
