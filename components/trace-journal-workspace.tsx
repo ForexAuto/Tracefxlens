@@ -3,10 +3,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, BookOpen, ChevronRight, Clock3, Download, Trash2 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { deleteCachedJournalRecord, loadCachedJournalRecords, saveCachedJournalRecords, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 import { resolveOrderTypeDisplay } from '@/lib/trading-data';
+
+
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+  const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 
 type JournalRecord = TraceJournalRecord;
 function dateLabel(value: string) {
@@ -105,6 +124,33 @@ export function TraceJournalWorkspace() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [deleteTarget, isDeleting]);
 
+
+  function handleExportData() {
+    if (!records.length) return;
+    downloadCsv(
+      `tracefx-trace-journal-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'Journal ID', 'Public ID', 'Journal Number', 'Source Signal ID', 'Logged At',
+        'Pair', 'Timeframe', 'Signal', 'Order Type', 'Model Route', 'Status',
+        'Confidence %', 'Entry Price', 'Actual Fill Price', 'Stop Loss', 'TP1', 'TP2',
+        'TP3', 'Recommended TP', 'Risk Reward', 'Trading Session', 'Payload JSON'
+      ],
+      records.map((record) => {
+        const payload = { ...(record.payload || {}) };
+        delete payload.chartImageUrl;
+        return [
+          record.id, record.publicId, record.journalNumber, record.sourceSignalId,
+          record.createdAt, record.pair, record.timeframe, record.signalType,
+          payload.orderType, record.modelRoute, record.status, payload.signalConfidence,
+          payload.entryPrice, payload.orderFill?.fillPrice, payload.stopLoss,
+          payload.takeProfit1, payload.takeProfit2, payload.takeProfit3,
+          recommendedTarget(record.payload), payload.riskRewardRatio,
+          payload.tradingSession?.headline, payload
+        ];
+      })
+    );
+  }
+
   async function confirmDelete() {
     if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
@@ -130,7 +176,7 @@ export function TraceJournalWorkspace() {
   return <div className="min-h-screen flex flex-col">
     <AppHeaderWithSidebar activeRoute="trace-journal" />
     <main className="w-full flex-1 px-4 pb-14 pt-5 sm:px-6 sm:pt-8 lg:px-8">
-      <div className="mb-6 flex items-end justify-between gap-3"><div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">Trace Journal</h1></div><div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-[#111726] text-sky-400 sm:flex"><BookOpen className="h-5 w-5" /></div></div>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">Trace Journal</h1>{records.length > 0 && <button type="button" onClick={handleExportData} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white"><Download className="h-4 w-4 text-sky-400" />Export Data</button>}</div>
 
       {!loading && !error && records.length > 0 && <section aria-label="Signal win rate summary" className="mb-6 border-b border-slate-800/70 bg-transparent pb-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
