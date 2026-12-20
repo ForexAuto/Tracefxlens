@@ -14,6 +14,7 @@ import {
   Maximize2,
   History,
   Trash2,
+  Download,
   BookPlus,
   BookCheck,
   X,
@@ -36,6 +37,25 @@ import {
   type SignalHistoryRecord,
   type SignalType,
 } from '@/lib/trading-data';
+
+
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+  const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 
 function formatShortTimestamp(iso: string | null): string {
   if (!iso) return '';
@@ -189,6 +209,31 @@ export function HistoryWorkspace() {
     }
   }, [loggedTradeIds, loggingTradeIds]);
 
+
+  const handleExportData = useCallback(() => {
+    if (!records.length) return;
+    downloadCsv(
+      `tracefx-signal-history-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'ID', 'Created At', 'Pair', 'Timeframe', 'Signal', 'Order Type', 'Execution Category',
+        'Model Route', 'Confidence %', 'Current Market Price', 'Entry Price', 'Stop Loss',
+        'TP1', 'TP2', 'TP3', 'AI Recommended Main Target', 'Recommended Target Reason',
+        'Risk Reward', 'Market Structure', 'Confidence Summary', 'Entry Trigger',
+        'Technical Rationale', 'Invalidation Condition', 'Macro Context', 'Key Levels',
+        'Outcome', 'Outcome Locked At'
+      ],
+      records.map((rec) => [
+        rec.id, rec.createdAt, rec.pair, rec.timeframe, rec.signalType, rec.orderType,
+        rec.executionCategory, rec.modelRoute, rec.signalConfidence, rec.currentMarketPrice,
+        rec.entryPrice, rec.stopLoss, rec.takeProfit1, rec.takeProfit2, rec.takeProfit3,
+        rec.preferredTakeProfit, rec.preferredTakeProfitReason, rec.riskRewardRatio,
+        rec.marketStructure, rec.confidenceSummary, rec.entryTriggerNote,
+        rec.technicalRationale, rec.invalidationCondition, rec.macroContext, rec.keyLevels,
+        rec.outcome, rec.outcomeLockedAt
+      ])
+    );
+  }, [records]);
+
   const requestSingleDelete = useCallback(
     (record: SignalHistoryRecord) => {
       if (isDeleting) return;
@@ -273,10 +318,16 @@ export function HistoryWorkspace() {
 
       <main className={`w-full flex-1 px-4 pt-4 ${isSelectionMode ? "pb-32" : "pb-14"} sm:px-6 sm:pt-8 lg:px-8`}>
         {/* Editorial Page Header */}
-        <div className="mb-5 sm:mb-7 flex flex-col gap-1">
+        <div className="mb-5 sm:mb-7 flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
             History Catalyst
           </h1>
+          {records.length > 0 && (
+            <button type="button" onClick={handleExportData} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white">
+              <Download className="h-4 w-4 text-sky-400" />
+              Export Data
+            </button>
+          )}
         </div>
 
         {/* Interactive Filter & Search Controls */}
