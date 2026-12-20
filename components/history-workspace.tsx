@@ -634,10 +634,6 @@ export function HistoryWorkspace() {
       {isSelectionMode && filteredRecords.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/80 bg-[#0B111D]/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-12px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-white tabular-nums">{selectedIds.length} selected</div>
-              <div className="text-[11px] text-slate-400">Choose signals, then delete them here.</div>
-            </div>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
