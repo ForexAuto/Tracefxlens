@@ -447,7 +447,7 @@ export function HistoryWorkspace() {
                       )}
                       {String(rec.signalType || '').toUpperCase() !== 'HOLD' && typeof rec.signalConfidence === 'number' && Number.isFinite(rec.signalConfidence) && (
                         <div className="ml-1 flex min-h-[40px] items-center justify-center text-right" title="Original AI setup confidence recorded with this signal">
-                          <span className={`font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums tracking-tight sm:text-2xl ${rec.signalConfidence >= 80 ? 'text-emerald-400' : rec.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>CONF-{Math.round(rec.signalConfidence)}%</span>
+                          <span className={`font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums tracking-tight sm:text-2xl ${rec.signalConfidence >= 80 ? 'text-emerald-400' : rec.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>CONFIDENCE-{Math.round(rec.signalConfidence)}%</span>
                         </div>
                       )}
                     </div>
