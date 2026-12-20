@@ -446,8 +446,8 @@ export function HistoryWorkspace() {
                         <Link href="/trace-journal" className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-sky-500/40 hover:text-white">View Journal</Link>
                       )}
                       {String(rec.signalType || '').toUpperCase() !== 'HOLD' && typeof rec.signalConfidence === 'number' && Number.isFinite(rec.signalConfidence) && (
-                        <div className="ml-1 flex min-h-[40px] flex-col justify-center text-right" title="Original AI setup confidence recorded with this signal">
-                          <span className={`font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums tracking-tight sm:text-2xl ${rec.signalConfidence >= 80 ? 'text-emerald-400' : rec.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>{Math.round(rec.signalConfidence)}%</span>
+                        <div className="ml-1 flex min-h-[40px] items-center justify-center text-right" title="Original AI setup confidence recorded with this signal">
+                          <span className={`font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums tracking-tight sm:text-2xl ${rec.signalConfidence >= 80 ? 'text-emerald-400' : rec.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>CONF-{Math.round(rec.signalConfidence)}%</span>
                         </div>
                       )}
                     </div>
