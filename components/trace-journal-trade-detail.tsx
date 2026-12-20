@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowDownRight, ArrowUpRight, Image as ImageIcon, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
+import { ArrowLeft, ArrowDownRight, ArrowUpRight, Maximize2, X, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { isJournalCacheFresh, loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 import { resolveOrderTypeDisplay } from '@/lib/trading-data';
@@ -24,6 +24,7 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [numberOfPositions, setNumberOfPositions] = useState('1');
   const [realizedAmount, setRealizedAmount] = useState('');
   const [fillPrice, setFillPrice] = useState('');
+  const [isChartInspected, setIsChartInspected] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -125,10 +126,19 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       {p.tradeReflection && <section className="py-6 sm:py-7"><div className="flex items-center gap-2"><Heart className="h-4 w-4 text-pink-300" /><h2 className="text-sm font-semibold text-white">Trade Reflection</h2></div><div className="mt-4"><p className="text-[11px] text-slate-500">Emotional state</p><p className="mt-1 text-sm font-semibold text-pink-200">{p.tradeReflection.emotionalState}</p></div>{p.tradeReflection.notes && <div className="mt-4 pt-2"><p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500"><NotebookPen className="h-3.5 w-3.5" />Notes</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{p.tradeReflection.notes}</p></div>}<p className="mt-3 text-[10px] text-slate-600">Recorded {new Date(p.tradeReflection.recordedAt).toLocaleString()}</p></section>}
       <section className="py-6 sm:py-7"><h2 className="text-sm font-semibold text-white">Original Signal Levels</h2><div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">{rows.map(([label,value]) => <div key={label}><p className="text-[11px] text-slate-500">{label}</p><p className="mt-1 break-words font-[family-name:var(--font-mono)] text-sm font-semibold text-slate-100">{value == null || value === '' ? '—' : String(value)}</p></div>)}</div>{p.preferredTakeProfitReason && <div className="mt-5 pt-2"><p className="text-[11px] font-semibold uppercase tracking-wide text-sky-400">Why this target?</p><p className="mt-2 text-sm leading-6 text-slate-300">{p.preferredTakeProfitReason}</p></div>}</section>
       {p.confidenceSummary && <section className="py-6 sm:py-7"><h2 className="text-sm font-semibold text-white">Signal Context</h2><p className="mt-2 text-sm leading-6 text-slate-300">{p.confidenceSummary}</p>{p.entryTriggerNote && <p className="mt-3 text-sm leading-6 text-slate-400">{p.entryTriggerNote}</p>}</section>}
-      {p.chartImageUrl && <section className="py-6 sm:py-7"><h2 className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4 text-sky-400" />Original Chart</h2><img src={p.chartImageUrl} alt={`${record.pair} original analysis chart`} className="h-auto w-full object-contain" /></section>}
+      {p.chartImageUrl && <section className="py-6 sm:py-7"><button type="button" onClick={() => setIsChartInspected(true)} className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap"><Maximize2 className="h-3.5 w-3.5 text-sky-400" /><span>Inspect Chart</span></button></section>}
     </div>}
   </main>
   <AnimatePresence>
+    {isChartInspected && p.chartImageUrl && record && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => setIsChartInspected(false)} className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-3 backdrop-blur-md sm:p-6">
+      <div onClick={(event) => event.stopPropagation()} className="mb-3 flex w-full max-w-6xl items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2 text-xs text-slate-300"><span className="truncate font-[family-name:var(--font-mono)] font-semibold text-white tabular-nums">{record.pair}</span><span aria-hidden="true">·</span><span className="font-[family-name:var(--font-mono)] tabular-nums">{record.timeframe}</span><span aria-hidden="true">·</span><span className="font-semibold text-sky-400">{executionLabel}</span></div>
+        <button type="button" onClick={() => setIsChartInspected(false)} aria-label="Close chart inspection" className="flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"><X className="h-5 w-5" /></button>
+      </div>
+      <div onClick={(event) => event.stopPropagation()} className="mx-auto max-h-[82vh] max-w-full overflow-hidden rounded-xl border border-slate-800 bg-[#070A12]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.chartImageUrl} alt={`Original ${record.pair} chart`} referrerPolicy="no-referrer" className="block max-h-[82vh] w-auto max-w-[95vw] object-contain" />
+      </div>
+    </motion.div>}
     {pendingStatus && record && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !savingStatus && setPendingStatus(null)} className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
       <motion.div role="dialog" aria-modal="true" aria-labelledby="confirm-status-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-800 bg-[#111726] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:p-6">
         <div className="flex items-start gap-3.5"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-400"><ShieldAlert className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 id="confirm-status-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">Confirm Status Change</h2><p className="mt-1 text-xs leading-relaxed text-slate-400">Please confirm that you want to update this trade's status.</p></div></div>
