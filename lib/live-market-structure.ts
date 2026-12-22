@@ -12,6 +12,7 @@ export interface StructureFinding {
  quality?:'tiny'|'small'|'standard'|'strong';
  gapAtr?:number;
  displacement?:number;
+ structuralContext?:boolean;
  wickPrice?:number;
  detail:string;
  timestamp?:number;
@@ -130,22 +131,25 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  findings.push(...sweepCandidates.slice(-4));
  // FVG lifecycle: create three-candle gaps, grade them, then replay subsequent candles
  // to distinguish first touch, partial fill, full fill and close-through inversion.
- type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
+ type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;structuralContext:boolean;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
  const fvgRecords:FvgRecord[]=[];
  const breakIndexByTime=new Map(breakEvents.map(event=>[event.timestamp??0,candles.findIndex(c=>c.timestamp===event.timestamp)]));
  for(let i=2;i<candles.length;i++){
   const first=candles[i-2],middle=candles[i-1],third=candles[i];
   const middleRange=Math.max(middle.high-middle.low,Number.EPSILON);
   const displacement=Math.abs(middle.close-middle.open)/middleRange;
-  const nearbyBreak=[...breakIndexByTime.values()].some(index=>index>=i-2&&index<=i+2);
+  const nearbyBreak=breakEvents.some(event=>{const index=candles.findIndex(c=>c.timestamp===event.timestamp);return index>=i-2&&index<=i+2;});
+  const localWindow=candles.slice(Math.max(0,i-13),i+1);
+  const localAtrValues=localWindow.map((c,index)=>{const previous=localWindow[Math.max(0,index-1)];return Math.max(c.high-c.low,Math.abs(c.high-previous.close),Math.abs(c.low-previous.close));});
+  const formationAtr=localAtrValues.reduce((sum,value)=>sum+value,0)/Math.max(1,localAtrValues.length);
   const candidates:{direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number}[]=[];
   if(third.low>first.high)candidates.push({direction:'Bullish',zoneLow:first.high,zoneHigh:third.low});
   if(third.high<first.low)candidates.push({direction:'Bearish',zoneLow:third.high,zoneHigh:first.low});
   for(const candidate of candidates){
    const gapSize=candidate.zoneHigh-candidate.zoneLow;
-   const gapAtr=atr>0?gapSize/atr:0;
+   const gapAtr=formationAtr>0?gapSize/formationAtr:0;
    const quality: FvgRecord['quality']=gapAtr<0.08?'tiny':gapAtr<0.18?'small':gapAtr>=0.55&&displacement>=0.65?'strong':'standard';
-   fvgRecords.push({...candidate,startTimestamp:first.timestamp,timestamp:third.timestamp,formationIndex:i,quality,gapAtr,displacement,state:'fresh'});
+   fvgRecords.push({...candidate,startTimestamp:first.timestamp,timestamp:third.timestamp,formationIndex:i,quality,gapAtr,displacement,structuralContext:nearbyBreak,state:'fresh'});
   }
  }
  const lifecycleFindings:StructureFinding[]=[];
@@ -171,9 +175,9 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   const baseDetail=`${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr*100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement*100)}%.`;
   if(state==='invalidated'&&inversionIndex!==undefined){
    const inverseDirection=record.direction==='Bullish'?'Bearish':'Bullish';
-   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection==='Bearish'?'resistance':'support'}.`});
+   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection==='Bearish'?'resistance':'support'}.`});
   }else{
-   lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:state==='filled',zoneState:state,quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`${baseDetail} Zone status: ${state}.`});
+   lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:state==='filled',zoneState:state,quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`${baseDetail} Zone status: ${state}.`});
   }
  }
  // A BPR is the actual overlap between opposing FVG zones, not the union of both gaps.
@@ -194,7 +198,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  }
  // Tiny gaps remain in analysis, but only earn a chart annotation when displacement
  // or nearby structure provides context. Small gaps remain subdued and can be toggled.
- const qualifiedFvgs=lifecycleFindings.filter(f=>f.kind==='IFVG'||f.quality!=='tiny'||f.displacement!==undefined&&f.displacement>=0.72);
+ const qualifiedFvgs=lifecycleFindings.filter(f=>f.kind==='IFVG'||f.quality!=='tiny'||f.displacement!==undefined&&f.displacement>=0.72||f.structuralContext===true);
  findings.push(...qualifiedFvgs.slice(-90),...bprFindings.slice(-20));
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
   const matches:StructureFinding[]=[];
