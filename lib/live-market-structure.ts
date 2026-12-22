@@ -40,49 +40,70 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  const previousBullish=hasSwingTrend&&highs[highs.length-1].price>highs[highs.length-2].price&&lows[lows.length-1].price>lows[lows.length-2].price;
  let bias:'Bullish'|'Bearish'|'Range'='Range';
  const findings:StructureFinding[]=[];
- // Scan the full available candle window for the first close through each confirmed pivot.
- const breakEvents:{kind:'BOS'|'CHoCH';direction:'Bullish'|'Bearish';price:number;startTimestamp:number;timestamp:number;detail:string}[]=[];
- const pivotBreaks=[...highs.map(point=>({point,direction:'Bullish' as const})),...lows.map(point=>({point,direction:'Bearish' as const}))].sort((a,b)=>a.point.timestamp-b.point.timestamp);
- let structureDirection:'Bullish'|'Bearish'|null=null;
- for(const item of pivotBreaks){
-  const pivotIndex=candles.findIndex(c=>c.timestamp===item.point.timestamp);
-  if(pivotIndex<0)continue;
-  const confirmationIndex=pivotIndex+2;
-  if(confirmationIndex>=candles.length)continue;
-  for(let i=confirmationIndex+1;i<candles.length;i++){
-   const previousClose=candles[i-1].close,currentClose=candles[i].close;
-   const crossed=item.direction==='Bullish'
-    ?previousClose<=item.point.price&&currentClose>item.point.price
-    :previousClose>=item.point.price&&currentClose<item.point.price;
-   if(!crossed)continue;
-   const kind=structureDirection&&structureDirection!==item.direction?'CHoCH':'BOS';
-   breakEvents.push({kind,direction:item.direction,price:item.point.price,startTimestamp:item.point.timestamp,timestamp:candles[i].timestamp,detail:kind==='CHoCH'?'Price closed through a confirmed swing level against the preceding structure-break direction.':'Price closed through a confirmed swing level in the prevailing structure direction.'});
-   structureDirection=item.direction;
-   break;
+ // Process confirmed pivots and candle closes in chronological order.
+ // A pivot becomes usable only after its two right-hand confirmation candles have closed.
+ type BreakDirection='Bullish'|'Bearish';
+ type PivotEvent={point:StructureSwingPoint;confirmIndex:number};
+ const pivotEvents:PivotEvent[]=pivots.map(point=>{
+  const pivotIndex=candles.findIndex(c=>c.timestamp===point.timestamp);
+  return {point,confirmIndex:pivotIndex+2};
+ }).filter(event=>event.confirmIndex>=2&&event.confirmIndex<candles.length)
+  .sort((a,b)=>a.confirmIndex-b.confirmIndex||a.point.timestamp-b.point.timestamp);
+ let pivotCursor=0;
+ let activeHigh:StructureSwingPoint|null=null;
+ let activeLow:StructureSwingPoint|null=null;
+ let protectedHigh:StructureSwingPoint|null=null;
+ let protectedLow:StructureSwingPoint|null=null;
+ let structureDirection:BreakDirection|null=null;
+ const consumedHighs=new Set<number>();
+ const consumedLows=new Set<number>();
+ const breakEvents:StructureFinding[]=[];
+ const latestHighBefore=(timestamp:number)=>[...highs].reverse().find(point=>point.timestamp<timestamp)??null;
+ const latestLowBefore=(timestamp:number)=>[...lows].reverse().find(point=>point.timestamp<timestamp)??null;
+ for(let i=0;i<candles.length;i++){
+  const candle=candles[i];
+  while(pivotCursor<pivotEvents.length&&pivotEvents[pivotCursor].confirmIndex<=i){
+   const point=pivotEvents[pivotCursor].point;
+   if(point.kind==='high'&&(!activeHigh||point.timestamp>activeHigh.timestamp))activeHigh=point;
+   if(point.kind==='low'&&(!activeLow||point.timestamp>activeLow.timestamp))activeLow=point;
+   pivotCursor++;
+  }
+  // The pivot-confirmation candle itself cannot also trigger its own break.
+  if(i===0)continue;
+  const previousClose=candles[i-1].close;
+  const bullishLevel=structureDirection==='Bearish'?protectedHigh:activeHigh;
+  const bearishLevel=structureDirection==='Bullish'?protectedLow:activeLow;
+  const bullishBreak=!!bullishLevel&&i>=(candles.findIndex(c=>c.timestamp===bullishLevel.timestamp)+3)&&
+   !consumedHighs.has(bullishLevel.timestamp)&&previousClose<=bullishLevel.price&&candle.close>bullishLevel.price;
+  const bearishBreak=!!bearishLevel&&i>=(candles.findIndex(c=>c.timestamp===bearishLevel.timestamp)+3)&&
+   !consumedLows.has(bearishLevel.timestamp)&&previousClose>=bearishLevel.price&&candle.close<bearishLevel.price;
+  if(!bullishBreak&&!bearishBreak)continue;
+  // A single candle close can confirm at most one directional structural break.
+  const direction:BreakDirection=bullishBreak?'Bullish':'Bearish';
+  const broken=direction==='Bullish'?bullishLevel!:bearishLevel!;
+  const kind: 'BOS'|'CHoCH'=structureDirection&&structureDirection!==direction?'CHoCH':'BOS';
+  if(direction==='Bullish')consumedHighs.add(broken.timestamp);
+  else consumedLows.add(broken.timestamp);
+  breakEvents.push({
+   kind,direction,price:broken.price,startTimestamp:broken.timestamp,timestamp:candle.timestamp,
+   detail:kind==='CHoCH'
+    ?'A candle closed beyond the protected swing against the established market structure.'
+    :'A candle closed beyond the active swing in the direction of the established market structure.'
+  });
+  structureDirection=direction;
+  if(direction==='Bullish'){
+   protectedLow=latestLowBefore(candle.timestamp);
+   protectedHigh=null;
+  }else{
+   protectedHigh=latestHighBefore(candle.timestamp);
+   protectedLow=null;
   }
  }
  findings.push(...breakEvents.slice(-40));
+ let bias:'Bullish'|'Bearish'|'Range'='Range';
  if(structureDirection)bias=structureDirection;
- else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
- const sweepCandidates:StructureFinding[]=[];
- const recentSweepStart=0;
- for(let i=recentSweepStart;i<candles.length;i++){
-  const candle=candles[i];
-  const priorHighs=highs.filter(point=>point.timestamp<candle.timestamp&&candle.timestamp-point.timestamp<=60*(candles.length>1?(candles[1].timestamp-candles[0].timestamp):0));
-  const priorLows=lows.filter(point=>point.timestamp<candle.timestamp&&candle.timestamp-point.timestamp<=60*(candles.length>1?(candles[1].timestamp-candles[0].timestamp):0));
-  const highPool=priorHighs[priorHighs.length-1];
-  const lowPool=priorLows[priorLows.length-1];
-  if(highPool&&candle.high>highPool.price&&candle.close<highPool.price){
-   const equalPool=priorHighs.filter(point=>point.timestamp<=highPool.timestamp&&Math.abs(point.price-highPool.price)<=Math.max(atr*0.12,Math.abs(candle.close)*0.00003));
-   const origin=equalPool[0]||highPool;
-   sweepCandidates.push({kind:'Liquidity sweep',direction:'Bearish',price:highPool.price,wickPrice:candle.high,startTimestamp:origin.timestamp,timestamp:candle.timestamp,detail:'Price swept above the prior swing-high liquidity level and closed back below it (buy-side liquidity sweep).'});
-  }
-  if(lowPool&&candle.low<lowPool.price&&candle.close>lowPool.price){
-   const equalPool=priorLows.filter(point=>point.timestamp<=lowPool.timestamp&&Math.abs(point.price-lowPool.price)<=Math.max(atr*0.12,Math.abs(candle.close)*0.00003));
-   const origin=equalPool[0]||lowPool;
-   sweepCandidates.push({kind:'Liquidity sweep',direction:'Bullish',price:lowPool.price,wickPrice:candle.low,startTimestamp:origin.timestamp,timestamp:candle.timestamp,detail:'Price swept below the prior swing-low liquidity level and closed back above it (sell-side liquidity sweep).'});
-  }
- }
+ else if(previousBullish)bias='Bullish';
+ else if(previousBearish)bias='Bearish';
  findings.push(...sweepCandidates.slice(-4));
  const recentStart=0;
  for(let i=Math.max(recentStart+2,2);i<candles.length;i++){
