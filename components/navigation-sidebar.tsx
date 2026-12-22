@@ -10,6 +10,7 @@ import {
   History,
   BookOpen,
   Cpu,
+  Volume2,
   ChevronRight,
   Download,
 } from 'lucide-react';
@@ -22,7 +23,7 @@ import { usePWA } from '@/components/pwa-provider';
 import { AuthSignOut } from '@/components/auth-signout';
 
 interface AppHeaderWithSidebarProps {
-  activeRoute: 'analyze' | 'news' | 'history' | 'trace-journal' | 'model-management';
+  activeRoute: 'analyze' | 'news' | 'history' | 'trace-journal' | 'model-management' | 'voice-narration';
   rightAction?: React.ReactNode;
 }
 
@@ -403,6 +404,28 @@ export function AppHeaderWithSidebar({
                       }`}
                     />
                   </Link>
+
+                <Link
+                  href="/voice-narration"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`group flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+                    activeRoute === 'voice-narration'
+                      ? 'border-sky-500/35 bg-sky-500/10 text-white'
+                      : 'border-transparent bg-transparent text-slate-300 hover:border-slate-800/90 hover:bg-[#111726] hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                      activeRoute === 'voice-narration'
+                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-400'
+                        : 'border-slate-800 bg-[#111726] text-slate-400 group-hover:text-sky-400'
+                    }`}>
+                      <Volume2 className="h-4 w-4" />
+                    </div>
+                    <div className="text-sm font-semibold">Voice Narration</div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                </Link>
 
                 <Link
                   href="/model-management"
