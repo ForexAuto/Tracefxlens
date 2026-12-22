@@ -21,6 +21,14 @@ function registerStructureOverlayTemplates(){
   }
  });
  registerOverlay({
+  name:'tracefxLiquiditySweepLine',totalStep:3,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+  createPointFigures:({coordinates,overlay})=>{
+   if(coordinates.length<2)return [];
+   const meta=(overlay.extendData||{}) as StructureOverlayMeta;
+   return [{type:'line',attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed'}}];
+  }
+ });
+ registerOverlay({
   name:'tracefxFvgZone',totalStep:2,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
   createPointFigures:({coordinates,overlay})=>{
    if(coordinates.length<2)return [];
@@ -117,8 +125,12 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     chart.createOverlay({name:'horizontalRayLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price}],styles:{line:{color,size:1,style:'dashed'}}});
     addTag('tracefx-break-tag-'+index,finding.timestamp,finding.price,finding.kind,color);
    }
-   if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp){
-    addTag('tracefx-sweep-'+index,finding.timestamp,finding.price,'SWEEP',finding.direction==='Bullish'?'#34D399':'#FB7185');
+   if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined&&finding.wickPrice!==undefined){
+    const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
+    const id='tracefx-sweep-'+index;
+    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color}});
+    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
+    addTag(id+'-tag',finding.timestamp,finding.wickPrice,finding.direction==='Bullish'?'SSL SWEEP':'BSL SWEEP',color);
    }
    if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp){
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';

@@ -8,6 +8,7 @@ export interface StructureFinding {
  zoneLow?:number;
  startTimestamp?:number;
  mitigated?:boolean;
+ wickPrice?:number;
  detail:string;
  timestamp?:number;
 }
@@ -46,8 +47,26 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   const kind=previousBullish?'CHoCH':'BOS';bias='Bearish';
   findings.push({kind,direction:'Bearish',price:lastLow.price,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed below the latest confirmed swing low against the preceding higher-high/higher-low sequence.':'Latest close broke below the most recently confirmed swing low.'});
  }else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
- if(lastHigh&&last.high>lastHigh.price&&last.close<lastHigh.price)findings.push({kind:'Liquidity sweep',direction:'Bearish',price:lastHigh.price,timestamp:last.timestamp,detail:'Price traded above the latest swing high but closed back below it (buy-side sweep candidate).'});
- if(lastLow&&last.low<lastLow.price&&last.close>lastLow.price)findings.push({kind:'Liquidity sweep',direction:'Bullish',price:lastLow.price,timestamp:last.timestamp,detail:'Price traded below the latest swing low but closed back above it (sell-side sweep candidate).'});
+ const sweepCandidates:StructureFinding[]=[];
+ const recentSweepStart=Math.max(0,candles.length-24);
+ for(let i=recentSweepStart;i<candles.length;i++){
+  const candle=candles[i];
+  const priorHighs=highs.filter(point=>point.timestamp<candle.timestamp&&candle.timestamp-point.timestamp<=60*(candles.length>1?(candles[1].timestamp-candles[0].timestamp):0));
+  const priorLows=lows.filter(point=>point.timestamp<candle.timestamp&&candle.timestamp-point.timestamp<=60*(candles.length>1?(candles[1].timestamp-candles[0].timestamp):0));
+  const highPool=priorHighs[priorHighs.length-1];
+  const lowPool=priorLows[priorLows.length-1];
+  if(highPool&&candle.high>highPool.price&&candle.close<highPool.price){
+   const equalPool=priorHighs.filter(point=>point.timestamp<=highPool.timestamp&&Math.abs(point.price-highPool.price)<=Math.max(atr*0.12,Math.abs(candle.close)*0.00003));
+   const origin=equalPool[0]||highPool;
+   sweepCandidates.push({kind:'Liquidity sweep',direction:'Bearish',price:highPool.price,wickPrice:candle.high,startTimestamp:origin.timestamp,timestamp:candle.timestamp,detail:'Price swept above the prior swing-high liquidity level and closed back below it (buy-side liquidity sweep).'});
+  }
+  if(lowPool&&candle.low<lowPool.price&&candle.close>lowPool.price){
+   const equalPool=priorLows.filter(point=>point.timestamp<=lowPool.timestamp&&Math.abs(point.price-lowPool.price)<=Math.max(atr*0.12,Math.abs(candle.close)*0.00003));
+   const origin=equalPool[0]||lowPool;
+   sweepCandidates.push({kind:'Liquidity sweep',direction:'Bullish',price:lowPool.price,wickPrice:candle.low,startTimestamp:origin.timestamp,timestamp:candle.timestamp,detail:'Price swept below the prior swing-low liquidity level and closed back above it (sell-side liquidity sweep).'});
+  }
+ }
+ findings.push(...sweepCandidates.slice(-4));
  const recentStart=Math.max(0,candles.length-60);
  for(let i=Math.max(recentStart+2,candles.length-24);i<candles.length;i++){
   const first=candles[i-2],third=candles[i];
