@@ -256,14 +256,6 @@ export function TraceFxVoice({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: narration,
-          provider: (() => {
-            try {
-              const saved = window.localStorage.getItem('tracefxlens.voice-provider');
-              return saved === 'piper' || saved === 'gemini' ? saved : 'auto';
-            } catch {
-              return 'auto';
-            }
-          })(),
         }),
       });
       if (!response.ok || !response.body) {
