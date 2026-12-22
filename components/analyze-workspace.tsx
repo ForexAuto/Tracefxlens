@@ -1532,6 +1532,7 @@ Trigger & Tight Stop
               selectedPair={selectedPair}
               selectedTimeframe={isTopDownCrt ? topDownLabel : selectedTimeframe}
               hasChart={isReadyToAnalyze}
+              chartImageDataUrl={imageDataUrl}
               onStopAnalysis={requestStopAnalysis}
               onTriggerUpload={handleTriggerUpload}
               onRetry={handleAnalyze}

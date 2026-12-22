@@ -28,6 +28,7 @@ import {
 import { getStructureLayerCounts } from '@/lib/chart-markup';
 import { AnalysisProgress } from '@/components/analysis-progress';
 import { TraceFxVoice } from '@/components/tracefx-voice';
+import { ChartAnnotationInspector } from '@/components/chart-annotation-inspector';
 
 interface SignalResultProps {
   signal: TradingSignalResponse | null;
@@ -44,6 +45,7 @@ interface SignalResultProps {
   selectedPair: string;
   selectedTimeframe: string;
   hasChart: boolean;
+  chartImageDataUrl?: string | null;
   onStopAnalysis: () => void;
   onTriggerUpload: () => void;
   onRetry: () => void;
@@ -177,6 +179,7 @@ export function SignalResult({
   selectedPair,
   selectedTimeframe,
   hasChart,
+  chartImageDataUrl,
   onStopAnalysis,
   onTriggerUpload,
   onRetry,
@@ -491,6 +494,7 @@ export function SignalResult({
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
             <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
             <button type="button" onClick={() => handleCopyValue('full-ticket', fullTicketText)} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white">{copiedKey === 'full-ticket' ? <><ClipboardCheck className="h-3.5 w-3.5 text-emerald-400" /><span>Copied</span></> : <><Copy className="h-3.5 w-3.5 text-slate-400" /><span>Copy Ticket</span></>}</button>
+            <ChartAnnotationInspector imageDataUrl={chartImageDataUrl} disabled={!signal.isValidChart} />
             <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
         </div>

@@ -1,0 +1,313 @@
+import type { DetectedCandleBar } from '@/lib/trading-data';
+import { scanChartOpticalGeometry, type ChartOpticalGeometry } from '@/lib/chart-optical-scanner';
+
+export type ChartAnnotationLayer = 'fvg' | 'structure' | 'liquidity' | 'order-blocks';
+
+export interface ChartAnnotation {
+  id: string;
+  kind: 'FVG' | 'SWING' | 'BOS' | 'CHoCH' | 'EQH' | 'EQL' | 'SWEEP' | 'ORDER_BLOCK';
+  label: string;
+  tone: 'bullish' | 'bearish' | 'neutral';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  confidence: 'optical' | 'candidate';
+  mitigated?: boolean;
+}
+
+export interface ChartAnnotationResult {
+  plotBox: ChartOpticalGeometry['detectedPlotBox'];
+  annotations: ChartAnnotation[];
+  candleCount: number;
+  pivotCount: number;
+  fvgCount: number;
+  structureCount: number;
+  liquidityCount: number;
+  orderBlockCount: number;
+}
+
+function candleCloseY(candle: DetectedCandleBar): number {
+  if (candle.polarity === 'bullish') return candle.bodyTopY;
+  if (candle.polarity === 'bearish') return candle.bodyBottomY;
+  return (candle.bodyTopY + candle.bodyBottomY) / 2;
+}
+
+function addAnnotation(
+  annotations: ChartAnnotation[],
+  annotation: ChartAnnotation
+): void {
+  if (annotations.some((item) => item.id === annotation.id)) return;
+  annotations.push(annotation);
+}
+
+/**
+ * Converts optical chart measurements into conservative, explicitly labelled
+ * annotation candidates. It does not ask a language model to invent pixel positions.
+ */
+export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotationResult {
+  const annotations: ChartAnnotation[] = [];
+  const candles = geo.candles;
+  const pivots = geo.detectedPivots;
+
+  for (const gap of geo.detectedFvgCandidates) {
+    addAnnotation(annotations, {
+      id: 'fvg-' + gap.id,
+      kind: 'FVG',
+      label: (gap.tone === 'bullish' ? 'Bullish' : 'Bearish') + ' FVG' + (gap.mitigatedEndX ? ' · mitigated' : ''),
+      tone: gap.tone,
+      x1: gap.startX,
+      y1: gap.topY,
+      x2: gap.mitigatedEndX ?? geo.detectedPlotBox.rightX,
+      y2: gap.bottomY,
+      confidence: 'optical',
+      mitigated: Boolean(gap.mitigatedEndX),
+    });
+  }
+
+  for (const pivot of pivots) {
+    addAnnotation(annotations, {
+      id: 'swing-' + pivot.id,
+      kind: 'SWING',
+      label: (pivot.kind === 'high' ? 'Swing High ' : 'Swing Low ') + pivot.id,
+      tone: pivot.kind === 'high' ? 'bearish' : 'bullish',
+      x1: pivot.x,
+      y1: pivot.y,
+      x2: pivot.x,
+      y2: pivot.y,
+      confidence: 'optical',
+    });
+  }
+
+  // Equal highs/lows are only proposed when two separate optical pivots cluster
+  // within a narrow vertical tolerance. They are candidates, not guaranteed liquidity.
+  const usedLiquidity = new Set<string>();
+  for (const kind of ['high', 'low'] as const) {
+    const sameKind = pivots.filter((pivot) => pivot.kind === kind);
+    for (let i = 0; i < sameKind.length; i++) {
+      for (let j = i + 1; j < sameKind.length; j++) {
+        const a = sameKind[i];
+        const b = sameKind[j];
+        if (Math.abs(a.x - b.x) < 34 || Math.abs(a.y - b.y) > 8) continue;
+        const key = kind + '-' + a.id + '-' + b.id;
+        if (usedLiquidity.has(key)) continue;
+        usedLiquidity.add(key);
+        const y = (a.y + b.y) / 2;
+        addAnnotation(annotations, {
+          id: 'equal-' + key,
+          kind: kind === 'high' ? 'EQH' : 'EQL',
+          label: kind === 'high' ? 'EQH · liquidity candidate' : 'EQL · liquidity candidate',
+          tone: 'neutral',
+          x1: a.x,
+          y1: y,
+          x2: b.x,
+          y2: y,
+          confidence: 'candidate',
+        });
+      }
+    }
+  }
+
+  // Breaks are confirmed only when a later candle's wick AND body close clear
+  // the previously detected swing level. The label is classified relative to the
+  // preceding detected break direction; this remains a visual candidate, not a trade call.
+  const breaks: Array<{ direction: 'bullish' | 'bearish'; pivotX: number; pivotY: number; breakX: number; candleIndex: number }> = [];
+  for (const pivot of pivots) {
+    const pivotIndex = pivot.candleIndex;
+    for (let i = pivotIndex + 1; i < candles.length; i++) {
+      const candle = candles[i];
+      const closeY = candleCloseY(candle);
+      const crossed = pivot.kind === 'high'
+        ? candle.highY < pivot.y - 2 && closeY < pivot.y - 2
+        : candle.lowY > pivot.y + 2 && closeY > pivot.y + 2;
+      if (!crossed) continue;
+      breaks.push({
+        direction: pivot.kind === 'high' ? 'bullish' : 'bearish',
+        pivotX: pivot.x,
+        pivotY: pivot.y,
+        breakX: candle.x,
+        candleIndex: i,
+      });
+      break;
+    }
+  }
+  breaks.sort((a, b) => a.candleIndex - b.candleIndex);
+
+  let previousDirection: 'bullish' | 'bearish' | null = null;
+  const usedBreaks = new Set<string>();
+  for (const item of breaks) {
+    const key = item.direction + '-' + Math.round(item.pivotX) + '-' + Math.round(item.pivotY);
+    if (usedBreaks.has(key)) continue;
+    usedBreaks.add(key);
+    const kind = previousDirection && previousDirection !== item.direction ? 'CHoCH' : 'BOS';
+    addAnnotation(annotations, {
+      id: 'break-' + key,
+      kind,
+      label: kind + (item.direction === 'bullish' ? ' ↑' : ' ↓'),
+      tone: item.direction,
+      x1: item.pivotX,
+      y1: item.pivotY,
+      x2: item.breakX,
+      y2: item.pivotY,
+      confidence: 'candidate',
+    });
+    previousDirection = item.direction;
+  }
+
+  // A sweep candidate requires a wick beyond a prior swing followed by a close
+  // back inside that level. It is deliberately separate from equal-high/low labels.
+  for (const pivot of pivots) {
+    for (let i = pivot.candleIndex + 1; i < candles.length; i++) {
+      const candle = candles[i];
+      const closeY = candleCloseY(candle);
+      const swept = pivot.kind === 'high'
+        ? candle.highY < pivot.y - 2 && closeY > pivot.y + 1
+        : candle.lowY > pivot.y + 2 && closeY < pivot.y - 1;
+      if (!swept) continue;
+      addAnnotation(annotations, {
+        id: 'sweep-' + pivot.id + '-' + candle.index,
+        kind: 'SWEEP',
+        label: pivot.kind === 'high' ? 'BSL sweep candidate' : 'SSL sweep candidate',
+        tone: 'neutral',
+        x1: candle.x,
+        y1: pivot.y,
+        x2: candle.x,
+        y2: pivot.y,
+        confidence: 'candidate',
+      });
+      break;
+    }
+  }
+
+  // Order blocks are not inferred from candle colour alone. Only propose the last
+  // opposing candle before a detected structural break, and label it as a candidate.
+  const usedOrigins = new Set<number>();
+  for (const item of breaks) {
+    const breakCandle = candles[item.candleIndex];
+    const desiredPolarity = item.direction === 'bullish' ? 'bearish' : 'bullish';
+    let origin: DetectedCandleBar | null = null;
+    for (let i = item.candleIndex - 1; i >= Math.max(0, item.candleIndex - 9); i--) {
+      const candidate = candles[i];
+      if (candidate.polarity === desiredPolarity && !usedOrigins.has(candidate.index)) {
+        origin = candidate;
+        break;
+      }
+    }
+    if (!origin || !breakCandle) continue;
+    usedOrigins.add(origin.index);
+    addAnnotation(annotations, {
+      id: 'ob-' + origin.index + '-' + item.candleIndex,
+      kind: 'ORDER_BLOCK',
+      label: (item.direction === 'bullish' ? 'Bullish' : 'Bearish') + ' OB · candidate',
+      tone: item.direction,
+      x1: origin.x - origin.width / 2,
+      y1: origin.bodyTopY,
+      x2: Math.max(origin.x + origin.width, breakCandle.x),
+      y2: origin.bodyBottomY,
+      confidence: 'candidate',
+    });
+  }
+
+  const counts = {
+    candleCount: candles.length,
+    pivotCount: pivots.length,
+    fvgCount: annotations.filter((item) => item.kind === 'FVG').length,
+    structureCount: annotations.filter((item) => item.kind === 'BOS' || item.kind === 'CHoCH').length,
+    liquidityCount: annotations.filter((item) => item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP').length,
+    orderBlockCount: annotations.filter((item) => item.kind === 'ORDER_BLOCK').length,
+  };
+
+  return { plotBox: geo.detectedPlotBox, annotations, ...counts };
+}
+
+export function renderChartAnnotations(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  result: ChartAnnotationResult,
+  visibleLayers: Set<ChartAnnotationLayer>
+): void {
+  const naturalWidth = image.naturalWidth || image.width;
+  const naturalHeight = image.naturalHeight || image.height;
+  const scale = Math.min(1.5, 2600 / Math.max(naturalWidth, naturalHeight));
+  const width = Math.max(1, Math.round(naturalWidth * scale));
+  const height = Math.max(1, Math.round(naturalHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(image, 0, 0, width, height);
+  const sx = (value: number) => (value / 1000) * width;
+  const sy = (value: number) => (value / 1000) * height;
+  const unit = Math.max(0.8, Math.min(width, height) / 900);
+
+  for (const item of result.annotations) {
+    const layer: ChartAnnotationLayer =
+      item.kind === 'FVG' ? 'fvg' :
+      item.kind === 'ORDER_BLOCK' ? 'order-blocks' :
+      item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP' ? 'liquidity' : 'structure';
+    if (!visibleLayers.has(layer)) continue;
+
+    const bullish = item.tone === 'bullish';
+    const color = item.kind === 'FVG' || item.kind === 'ORDER_BLOCK'
+      ? bullish ? '#34D399' : '#FB7185'
+      : item.kind === 'SWING'
+      ? item.tone === 'bearish' ? '#FDA4AF' : '#6EE7B7'
+      : item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP'
+      ? '#FBBF24'
+      : bullish ? '#34D399' : '#FB7185';
+    const x1 = sx(item.x1);
+    const y1 = sy(item.y1);
+    const x2 = sx(item.x2);
+    const y2 = sy(item.y2);
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1.6 * unit;
+    ctx.setLineDash(item.confidence === 'candidate' ? [5 * unit, 4 * unit] : []);
+    if (item.kind === 'FVG' || item.kind === 'ORDER_BLOCK') {
+      const left = Math.min(x1, x2);
+      const top = Math.min(y1, y2);
+      const rectWidth = Math.max(3 * unit, Math.abs(x2 - x1));
+      const rectHeight = Math.max(3 * unit, Math.abs(y2 - y1));
+      ctx.globalAlpha = item.mitigated ? 0.13 : item.kind === 'FVG' ? 0.16 : 0.12;
+      ctx.fillRect(left, top, rectWidth, rectHeight);
+      ctx.globalAlpha = 0.92;
+      ctx.strokeRect(left, top, rectWidth, rectHeight);
+    } else if (item.kind === 'SWING' || item.kind === 'SWEEP') {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x1, y1, 3.4 * unit, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 + 13 * unit, y1 - 13 * unit);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    ctx.setLineDash([]);
+    const fontSize = Math.max(9, 10.5 * unit);
+    ctx.font = '700 ' + fontSize + 'px ui-monospace, SFMono-Regular, monospace';
+    const textWidth = ctx.measureText(item.label).width;
+    const labelX = Math.min(Math.max(2, x1 + 4 * unit), width - textWidth - 10 * unit);
+    const labelY = Math.min(Math.max(fontSize + 3, y1 - 5 * unit), height - 3 * unit);
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+    ctx.fillRect(labelX - 3 * unit, labelY - fontSize, textWidth + 6 * unit, fontSize + 5 * unit);
+    ctx.fillStyle = color;
+    ctx.fillText(item.label, labelX, labelY);
+    ctx.restore();
+  }
+}
+
+export function scanChartAnnotations(image: HTMLImageElement): ChartAnnotationResult | null {
+  const geometry = scanChartOpticalGeometry(image);
+  return geometry ? buildChartAnnotations(geometry) : null;
+}
