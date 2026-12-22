@@ -16,7 +16,7 @@ function registerStructureOverlayTemplates(){
    const point=coordinates[0],meta=(overlay.extendData||{}) as StructureOverlayMeta;
    return [
     {type:'circle',attrs:{x:point.x,y:point.y,r:3},styles:{style:'fill',color:meta.color}},
-    {type:'text',attrs:{x:point.x+9,y:point.y,text:meta.label,align:'left',baseline:'middle'},styles:{color:meta.color,size:10,backgroundColor:'rgba(9,13,22,.82)',padding:2}}
+    {type:'text',attrs:{x:point.x+(meta.label==='SH'||meta.label==='SL'?0:9),y:point.y+(meta.label==='SH'?-11:meta.label==='SL'?11:0),text:meta.label,align:meta.label==='SH'||meta.label==='SL'?'center':'left',baseline:meta.label==='SH'?'bottom':meta.label==='SL'?'top':'middle'},styles:{color:meta.color,size:10,backgroundColor:'rgba(9,13,22,.82)',padding:2}}
    ];
   }
  });
