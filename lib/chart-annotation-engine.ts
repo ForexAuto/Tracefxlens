@@ -1,6 +1,5 @@
 import type { DetectedCandleBar } from '@/lib/trading-data';
 import { SmartMoneyConcepts } from 'smart-money-concepts';
-import { scanChartOpticalGeometry } from '@/lib/chart-optical-scanner';
 import { scanChartOpticalGeometry, type ChartOpticalGeometry } from '@/lib/chart-optical-scanner';
 
 export type ChartAnnotationLayer = 'fvg' | 'structure' | 'liquidity' | 'order-blocks';
