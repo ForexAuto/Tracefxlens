@@ -217,7 +217,7 @@ export function ChartUploader({
       if (!response.ok || !payload.calibration) {
         throw new Error(payload.error || 'AI could not verify the price axis.');
       }
-      setPriceAxisCalibration(payload.calibration as PriceAxisCalibration);
+      setAxisCalibration(payload.calibration as PriceAxisCalibration);
       setCalibrationMessage(
         `AI matched ${payload.matchedTickCount} price labels. Check the overlay before exporting.`
       );
