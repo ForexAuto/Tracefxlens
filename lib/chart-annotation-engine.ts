@@ -65,11 +65,27 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     });
   }
 
-  for (const pivot of pivots) {
+  // Keep the full pivot set for structural calculations, but only annotate
+  // meaningful external swings. Minor pivots remain available to the engine.
+  const sortedPivots = [...pivots].sort((a, b) => a.x - b.x);
+  const plotHeight = Math.max(1, geo.detectedPlotBox.bottomY - geo.detectedPlotBox.topY);
+  const prominenceFloor = Math.max(10, plotHeight * 0.022);
+  const majorPivots = sortedPivots.filter((pivot, index) => {
+    const previous = sortedPivots[index - 1];
+    const next = sortedPivots[index + 1];
+    const neighbors = [previous, next].filter(Boolean);
+    const prominence = neighbors.length
+      ? Math.min(...neighbors.map((neighbor) => Math.abs(pivot.y - neighbor.y)))
+      : plotHeight;
+    const spaced = neighbors.every((neighbor) => Math.abs(pivot.x - neighbor.x) >= 20);
+    return prominence >= prominenceFloor && spaced;
+  });
+
+  for (const pivot of majorPivots) {
     addAnnotation(annotations, {
       id: 'swing-' + pivot.id,
       kind: 'SWING',
-      label: (pivot.kind === 'high' ? 'SH ' : 'SL ') + pivot.id,
+      label: pivot.kind === 'high' ? 'SH' : 'SL',
       tone: pivot.kind === 'high' ? 'bearish' : 'bullish',
       x1: pivot.x,
       y1: pivot.y,
@@ -79,32 +95,40 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     });
   }
 
-  // Equal highs/lows are only proposed when two separate optical pivots cluster
-  // within a narrow vertical tolerance. They are candidates, not guaranteed liquidity.
-  const usedLiquidity = new Set<string>();
+  // Cluster nearby same-side pivots into one liquidity pool. This avoids
+  // generating every possible pair (A-B, A-C, B-C) as separate EQH/EQL marks.
   for (const kind of ['high', 'low'] as const) {
-    const sameKind = pivots.filter((pivot) => pivot.kind === kind);
-    for (let i = 0; i < sameKind.length; i++) {
-      for (let j = i + 1; j < sameKind.length; j++) {
-        const a = sameKind[i];
-        const b = sameKind[j];
-        if (Math.abs(a.x - b.x) < 34 || Math.abs(a.y - b.y) > 8) continue;
-        const key = kind + '-' + a.id + '-' + b.id;
-        if (usedLiquidity.has(key)) continue;
-        usedLiquidity.add(key);
-        const y = (a.y + b.y) / 2;
-        addAnnotation(annotations, {
-          id: 'equal-' + key,
-          kind: kind === 'high' ? 'EQH' : 'EQL',
-          label: kind === 'high' ? 'EQH · BSL pool' : 'EQL · SSL pool',
-          tone: 'neutral',
-          x1: a.x,
-          y1: y,
-          x2: b.x,
-          y2: y,
-          confidence: 'candidate',
-        });
-      }
+    const sameKind = sortedPivots
+      .filter((pivot) => pivot.kind === kind)
+      .sort((a, b) => a.y - b.y);
+    const clusters: typeof sameKind[] = [];
+    for (const pivot of sameKind) {
+      const cluster = clusters.find((items) => {
+        const center = items.reduce((sum, item) => sum + item.y, 0) / items.length;
+        return Math.abs(pivot.y - center) <= 8;
+      });
+      if (cluster) cluster.push(pivot);
+      else clusters.push([pivot]);
+    }
+
+    for (const cluster of clusters) {
+      if (cluster.length < 2) continue;
+      const left = Math.min(...cluster.map((pivot) => pivot.x));
+      const right = Math.max(...cluster.map((pivot) => pivot.x));
+      if (right - left < 34) continue;
+      const level = cluster.reduce((sum, pivot) => sum + pivot.y, 0) / cluster.length;
+      const ids = cluster.map((pivot) => pivot.id).sort().join('-');
+      addAnnotation(annotations, {
+        id: 'pool-' + kind + '-' + ids,
+        kind: kind === 'high' ? 'EQH' : 'EQL',
+        label: (kind === 'high' ? 'EQH · BSL' : 'EQL · SSL') + ' ×' + cluster.length,
+        tone: 'neutral',
+        x1: left,
+        y1: level,
+        x2: right,
+        y2: level,
+        confidence: 'candidate',
+      });
     }
   }
 
@@ -210,7 +234,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
 
   const counts = {
     candleCount: candles.length,
-    pivotCount: pivots.length,
+    pivotCount: majorPivots.length,
     fvgCount: annotations.filter((item) => item.kind === 'FVG').length,
     structureCount: annotations.filter((item) => item.kind === 'BOS' || item.kind === 'CHoCH').length,
     liquidityCount: annotations.filter((item) => item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP').length,
