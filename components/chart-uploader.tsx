@@ -205,18 +205,12 @@ export function ChartUploader({
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <label className="text-xs font-medium text-slate-400">
           {hasValidSignal && showMarkup
-            ? layerFilter === 'setup'
-              ? `${markedPrefix} · Entry, SL & TP`
-              : layerFilter === 'primary'
-              ? `${markedPrefix} · Entry, SL & TP`
-              : layerFilter === 'structure'
-              ? `${markedPrefix} · Entry, SL & TP`
-              : `${markedPrefix} · Entry, SL & TP`
+            ? `${markedPrefix} · Entry, SL & TP`
             : customLabel || 'Chart Screenshot'}
         </label>
         {isAnalyzing ? (
           <span className="text-xs font-medium text-sky-400">
-            Scanning full chart...
+            Preparing trade-level markings...
           </span>
         ) : hasValidSignal ? (
           <span className="text-xs text-emerald-400">
