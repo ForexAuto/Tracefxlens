@@ -31,12 +31,38 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
     }catch(e){if(!dead){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');}callback([],{forward:false,backward:false});}
    },
    subscribeBar({symbol:s,period:p,callback}){
-    const key=`${s.ticker}:${intervalFor(p)}`,interval=intervalFor(p);let cancelled=false;let connection:HubConnection|null=null;
-    const stop=()=>{cancelled=true;if(connection){connection.off('ReceiveCandle');void connection.stop();}};stops.current.set(key,stop);
-    connection=new HubConnectionBuilder().withUrl('https://biquote.io/hubs/tick').withAutomaticReconnect().configureLogging(LogLevel.Error).build();
-    connection.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){callback(bar);if(!dead)setStatus('live');}});
-    connection.onreconnected(()=>{if(!cancelled)void connection?.invoke('SubscribeCandles',[s.ticker],interval);});
-    void connection.start().then(()=>cancelled?connection?.stop():connection?.invoke('SubscribeCandles',[s.ticker],interval)).catch(()=>{if(!dead&&!cancelled)setStatus('delayed');});
+    const key=s.ticker+':'+intervalFor(p),interval=intervalFor(p);
+    let cancelled=false,connection:HubConnection|null=null,retryTimer:ReturnType<typeof setTimeout>|null=null;
+    let retryDelay=1500,connecting=false,currentBar:KLineData|null=null;
+    const duration:Record<string,number>={'1m':60000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000};
+    const bucket=duration[interval]||3600000;
+    const clearRetry=()=>{if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}};
+    const stop=()=>{cancelled=true;clearRetry();if(connection){connection.off('ReceiveTick');connection.off('ReceiveCandle');void connection.stop();}connection=null;};
+    stops.current.set(key,stop);
+    const scheduleRetry=()=>{if(cancelled)return;if(!dead)setStatus('delayed');clearRetry();retryTimer=setTimeout(()=>{retryTimer=null;void connect();},retryDelay);retryDelay=Math.min(30000,Math.round(retryDelay*1.7));};
+    const subscribe=async(conn:HubConnection)=>{await conn.invoke('Subscribe',[s.ticker]);await conn.invoke('SubscribeCandles',[s.ticker],interval);retryDelay=1500;if(!dead)setStatus('live');};
+    const connect=async()=>{
+      if(cancelled||connecting)return;connecting=true;
+      try{
+        const conn=new HubConnectionBuilder().withUrl('https://biquote.io/hubs/tick').withAutomaticReconnect([0,2000,5000,10000,20000,30000]).configureLogging(LogLevel.Error).build();
+        connection=conn;
+        conn.on('ReceiveTick',(tick:Record<string,unknown>)=>{
+          if(String(tick.symbol||'').toUpperCase()!==s.ticker.toUpperCase())return;
+          const bid=Number(tick.bid),ask=Number(tick.ask),mid=Number(tick.mid??(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN));
+          const rawTime=Number(tick.timestamp),timestamp=Number.isFinite(rawTime)&&rawTime>0?rawTime*1000:Date.now();
+          if(!Number.isFinite(mid)||mid<=0)return;const barTime=Math.floor(timestamp/bucket)*bucket;
+          if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};
+          else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};else return;
+          callback({...currentBar});if(!dead)setStatus('live');
+        });
+        conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){currentBar=bar;callback(bar);if(!dead)setStatus('live');}});
+        conn.onreconnecting(()=>{if(!dead)setStatus('delayed');});
+        conn.onreconnected(async()=>{if(cancelled)return;if(!dead)setStatus('connecting');try{await subscribe(conn);}catch{scheduleRetry();}});
+        conn.onclose(()=>{if(!cancelled)scheduleRetry();});
+        await conn.start();if(cancelled){await conn.stop();return;}await subscribe(conn);
+      }catch{scheduleRetry();}finally{connecting=false;}
+    };
+    void connect();
    },
    unsubscribeBar({symbol:s,period:p}){const key=`${s.ticker}:${intervalFor(p)}`;stops.current.get(key)?.();stops.current.delete(key);}
   });
