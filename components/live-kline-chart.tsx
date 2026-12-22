@@ -135,10 +135,9 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.direction==='Bullish'?'SSL':'BSL'}});
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
    }
-   if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp){
+   if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
-    chart.createOverlay({name:'horizontalRayLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price}],styles:{line:{color,size:1,style:'dashed'}}});
-    addTag('tracefx-equal-tag-'+index,finding.timestamp,finding.price,finding.kind==='Equal highs'?'EQH':'EQL',color);
+    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
    }
    if(finding.kind==='FVG'&&layers.fvgs&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp&&finding.timestamp){
     chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color:finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)',fill:finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)'}});

@@ -83,7 +83,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  }
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
   if(items.length<2)return;const a=items[items.length-2],b=items[items.length-1];
-  if(Math.abs(a.price-b.price)<=Math.max(atr*0.12,Math.abs(last.close)*0.00003))findings.push({kind,direction:'Neutral',price:(a.price+b.price)/2,timestamp:b.timestamp,detail:'Two confirmed pivots are within the volatility-adjusted equality tolerance.'});
+  if(Math.abs(a.price-b.price)<=Math.max(atr*0.12,Math.abs(last.close)*0.00003))findings.push({kind,direction:'Neutral',price:(a.price+b.price)/2,startTimestamp:a.timestamp,timestamp:b.timestamp,detail:'Two confirmed pivots are within the volatility-adjusted equality tolerance.'});
  };
  compare(highs,'Equal highs');compare(lows,'Equal lows');
  const unique=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i).slice(-12).reverse();
