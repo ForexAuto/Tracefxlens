@@ -132,7 +132,6 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  // to distinguish first touch, partial fill, full fill and close-through inversion.
  type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
  const fvgRecords:FvgRecord[]=[];
- const candleInterval=candles.length>1?candles[candles.length-1].timestamp-candles[candles.length-2].timestamp:0;
  const breakIndexByTime=new Map(breakEvents.map(event=>[event.timestamp??0,candles.findIndex(c=>c.timestamp===event.timestamp)]));
  for(let i=2;i<candles.length;i++){
   const first=candles[i-2],middle=candles[i-1],third=candles[i];
@@ -172,7 +171,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   const baseDetail=`${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr*100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement*100)}%.`;
   if(state==='invalidated'&&inversionIndex!==undefined){
    const inverseDirection=record.direction==='Bullish'?'Bearish':'Bullish';
-   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection.toLowerCase()} resistance/support.`});
+   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection==='Bearish'?'resistance':'support'}.`});
   }else{
    lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:state==='filled',zoneState:state,quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`${baseDetail} Zone status: ${state}.`});
   }
