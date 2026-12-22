@@ -2,6 +2,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {HubConnection,HubConnectionBuilder,LogLevel} from '@microsoft/signalr';
 import {dispose,init} from 'klinecharts';
+import {PairSelector} from '@/components/pair-selector';
 import type {KLineData,Period} from 'klinecharts';
 const INTERVALS:Record<string,string>={'1-minute':'1m','5-minute':'5m','15-minute':'15m','30-minute':'30m','1-hour':'1h','4-hour':'4h','1-day':'1d'};
 const intervalFor=(p:Period)=>INTERVALS[`${p.span}-${p.type}`]||'1h';
@@ -11,7 +12,7 @@ function normalize(raw:Record<string,unknown>):KLineData|null{
  if(!Number.isFinite(timestamp)||![open,high,low,close].every(v=>Number.isFinite(v)&&v>0)||high<Math.max(open,close,low)||low>Math.min(open,close,high))return null;
  return {timestamp,open,high,low,close,volume:Number(raw.volume??raw.tickVolume??0)||0};
 }
-export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timeframe:string;precision:number}){
+export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimeframeChange}:{symbol:string;timeframe:string;precision:number;onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void}){
  const host=useRef<HTMLDivElement>(null); const stops=useRef(new Map<string,()=>void>());
  const [error,setError]=useState<string|null>(null); const [status,setStatus]=useState<'connecting'|'live'|'delayed'>('connecting');
  const ticker=useMemo(()=>symbol.replace(/[^A-Z0-9]/gi,'').toUpperCase(),[symbol]);
@@ -72,7 +73,7 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
   return()=>{dead=true;ro.disconnect();stops.current.forEach(stop=>stop());stops.current.clear();dispose(el);};
  },[ticker,precision,period]);
  return <section className="relative -mx-3 w-[calc(100%+1.5rem)] min-w-0 overflow-hidden rounded-none border-y border-x-0 border-slate-800/80 bg-[#0B111D] sm:mx-0 sm:w-full sm:rounded-xl sm:border">
-  <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 px-3 py-2"><div><p className="font-[family-name:var(--font-mono)] text-sm font-semibold text-slate-100">{symbol.replace('/','')}</p><p className="text-[10px] text-slate-500">UTC · Mid-price candles</p></div><span role="status" aria-label={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} title={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} className={`inline-flex h-3 w-3 shrink-0 rounded-full ${status==='live'?'bg-emerald-400':status==='connecting'?'bg-amber-400 animate-pulse':'bg-rose-400'}`}/></div>
+  <div className="flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2"><div className="min-w-0"><PairSelector compact value={symbol} onChange={onPairChange}/><p className="mt-0.5 text-[10px] text-slate-500">UTC · Mid-price candles</p></div><div className="flex min-w-0 items-center gap-2"><div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">{['M1','M5','M15','M30','H1','H4','D1'].map(item=><button key={item} type="button" onClick={()=>onTimeframeChange(item)} aria-pressed={timeframe===item} className={`shrink-0 rounded-md px-1.5 py-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold transition-colors ${timeframe===item?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}>{item}</button>)}</div><span role="status" aria-label={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} title={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} className={`inline-flex h-3 w-3 shrink-0 rounded-full ${status==='live'?'bg-emerald-400':status==='connecting'?'bg-amber-400 animate-pulse':'bg-rose-400'}`}/></div></div>
   <div ref={host} className="h-[min(66vh,620px)] min-h-[390px] w-full sm:h-[620px]"/>
   {error&&<p role="status" className="border-t border-rose-500/20 bg-rose-500/5 px-3 py-2 text-xs text-rose-300">{error}</p>}
   <p className="border-t border-slate-800/80 px-3 py-2 text-[10px] text-slate-500">Source: BiQuote broker-aggregated mid-price candles. Historical depth is a rolling provider window, not an unlimited archive.</p>

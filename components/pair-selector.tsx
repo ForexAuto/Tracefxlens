@@ -9,11 +9,12 @@ interface PairSelectorProps {
   value: string;
   onChange: (symbol: string) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
 const CATEGORIES: Array<'All' | AssetCategory> = ['All', 'Forex', 'Commodities', 'Crypto'];
 
-export function PairSelector({ value, onChange, disabled }: PairSelectorProps) {
+export function PairSelector({ value, onChange, disabled, compact = false }: PairSelectorProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<'All' | AssetCategory>('All');
@@ -98,9 +99,7 @@ export function PairSelector({ value, onChange, disabled }: PairSelectorProps) {
 
   return (
     <div ref={containerRef} className="relative">
-      <label className="mb-1.5 block text-xs font-medium text-slate-400">
-        Market Pair
-      </label>
+      {!compact && <label className="mb-1.5 block text-xs font-medium text-slate-400">Market Pair</label>}
       <button
         type="button"
         disabled={disabled}
@@ -110,21 +109,9 @@ export function PairSelector({ value, onChange, disabled }: PairSelectorProps) {
         }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex min-h-[50px] w-full items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3 py-2 text-left transition-colors duration-150 hover:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className={compact ? "inline-flex min-h-7 max-w-full items-center gap-1 rounded-md text-left font-[family-name:var(--font-mono)] text-sm font-semibold tracking-tight text-slate-100 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-60" : "flex min-h-[50px] w-full items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3 py-2 text-left transition-colors duration-150 hover:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-60"}
       >
-        <div className="min-w-0">
-          <div className="font-[family-name:var(--font-mono)] text-sm font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">
-            {selectedPair.symbol}
-          </div>
-          <p className="truncate text-[11px] text-slate-400">
-            {selectedPair.category} · {selectedPair.name}
-          </p>
-        </div>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 ${
-            open ? 'rotate-180 text-sky-400' : ''
-          }`}
-        />
+        {compact ? <><span className="truncate">{selectedPair.symbol.replace('/','')}</span><ChevronDown className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open?'rotate-180 text-sky-400':''}`}/></> : <><div className="min-w-0"><div className="font-[family-name:var(--font-mono)] text-sm font-semibold tracking-tight text-slate-100 whitespace-nowrap truncate">{selectedPair.symbol}</div><p className="truncate text-[11px] text-slate-400">{selectedPair.category} · {selectedPair.name}</p></div><ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 ${open?'rotate-180 text-sky-400':''}`}/></>}
       </button>
 
       <AnimatePresence>
