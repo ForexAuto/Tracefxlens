@@ -25,7 +25,12 @@ function registerStructureOverlayTemplates(){
   createPointFigures:({coordinates,overlay})=>{
    if(coordinates.length<2)return [];
    const meta=(overlay.extendData||{}) as StructureOverlayMeta;
-   return [{type:'line',attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed'}}];
+   const figures=[{type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}}];
+   if(meta.label){
+    const first=coordinates[0],last=coordinates[1];
+    figures.push({type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(9,13,22,.88)',padding:3}});
+   }
+   return figures;
   }
  });
  registerOverlay({
@@ -128,9 +133,8 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
    if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined&&finding.wickPrice!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
     const id='tracefx-sweep-'+index;
-    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color}});
+    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.direction==='Bullish'?'SSL':'BSL'}});
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
-    addTag(id+'-tag',finding.timestamp,finding.wickPrice,finding.direction==='Bullish'?'SSL SWEEP':'BSL SWEEP',color);
    }
    if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp){
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
