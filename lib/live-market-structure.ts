@@ -40,13 +40,30 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  const previousBullish=hasSwingTrend&&highs[highs.length-1].price>highs[highs.length-2].price&&lows[lows.length-1].price>lows[lows.length-2].price;
  let bias:'Bullish'|'Bearish'|'Range'='Range';
  const findings:StructureFinding[]=[];
- if(lastHigh&&last.close>lastHigh.price){
-  const kind=previousBearish?'CHoCH':'BOS';bias='Bullish';
-  findings.push({kind,direction:'Bullish',price:lastHigh.price,startTimestamp:lastHigh.timestamp,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed above the latest confirmed swing high against the preceding lower-high/lower-low sequence.':'Latest close broke above the most recently confirmed swing high.'});
- }else if(lastLow&&last.close<lastLow.price){
-  const kind=previousBullish?'CHoCH':'BOS';bias='Bearish';
-  findings.push({kind,direction:'Bearish',price:lastLow.price,startTimestamp:lastLow.timestamp,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed below the latest confirmed swing low against the preceding higher-high/higher-low sequence.':'Latest close broke below the most recently confirmed swing low.'});
- }else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
+ // Scan the full available candle window for the first close through each confirmed pivot.
+ const breakEvents:{kind:'BOS'|'CHoCH';direction:'Bullish'|'Bearish';price:number;startTimestamp:number;timestamp:number;detail:string}[]=[];
+ const pivotBreaks=[...highs.map(point=>({point,direction:'Bullish' as const})),...lows.map(point=>({point,direction:'Bearish' as const}))].sort((a,b)=>a.point.timestamp-b.point.timestamp);
+ let structureDirection:'Bullish'|'Bearish'|null=null;
+ for(const item of pivotBreaks){
+  const pivotIndex=candles.findIndex(c=>c.timestamp===item.point.timestamp);
+  if(pivotIndex<0)continue;
+  const confirmationIndex=pivotIndex+2;
+  if(confirmationIndex>=candles.length)continue;
+  for(let i=confirmationIndex+1;i<candles.length;i++){
+   const previousClose=candles[i-1].close,currentClose=candles[i].close;
+   const crossed=item.direction==='Bullish'
+    ?previousClose<=item.point.price&&currentClose>item.point.price
+    :previousClose>=item.point.price&&currentClose<item.point.price;
+   if(!crossed)continue;
+   const kind=structureDirection&&structureDirection!==item.direction?'CHoCH':'BOS';
+   breakEvents.push({kind,direction:item.direction,price:item.point.price,startTimestamp:item.point.timestamp,timestamp:candles[i].timestamp,detail:kind==='CHoCH'?'Price closed through a confirmed swing level against the preceding structure-break direction.':'Price closed through a confirmed swing level in the prevailing structure direction.'});
+   structureDirection=item.direction;
+   break;
+  }
+ }
+ findings.push(...breakEvents.slice(-6));
+ if(structureDirection)bias=structureDirection;
+ else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
  const sweepCandidates:StructureFinding[]=[];
  const recentSweepStart=Math.max(0,candles.length-24);
  for(let i=recentSweepStart;i<candles.length;i++){
@@ -86,7 +103,10 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   if(Math.abs(a.price-b.price)<=Math.max(atr*0.12,Math.abs(last.close)*0.00003))findings.push({kind,direction:'Neutral',price:(a.price+b.price)/2,startTimestamp:a.timestamp,timestamp:b.timestamp,detail:'Two confirmed pivots are within the volatility-adjusted equality tolerance.'});
  };
  compare(highs,'Equal highs');compare(lows,'Equal lows');
- const unique=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i).slice(-12).reverse();
+ const deduplicated=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i);
+ const recentBreaks=deduplicated.filter(f=>f.kind==='BOS'||f.kind==='CHoCH').slice(-6);
+ const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-10);
+ const unique=[...recentBreaks,...otherFindings].sort((a,b)=>(b.timestamp??0)-(a.timestamp??0));
  return {bias,lastPrice:last.close,lastTimestamp:last.timestamp,swingHigh:lastHigh?.price??null,swingLow:lastLow?.price??null,swingPoints:pivots.slice(-10),findings:unique,candleCount:candles.length};
 }
 export function formatStructurePrice(value:number,precision:number){return value.toFixed(precision);}
