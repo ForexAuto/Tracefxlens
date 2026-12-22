@@ -152,14 +152,14 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
    }
-   if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState!=='filled'&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!finding.structuralContext&&!layers.tinyFvgs)){
+   if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!finding.structuralContext&&!layers.tinyFvgs)){
     const inverse=finding.kind==='IFVG';
     const color=inverse?'rgba(250,204,21,.48)':finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)';
     const fill=inverse?'rgba(250,204,21,.12)':finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)';
     chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
     addTag('tracefx-fvg-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,inverse?'IFVG':'FVG',inverse?'#FACC15':finding.direction==='Bullish'?'#34D399':'#FB7185');
    }
-   if(finding.kind==='BPR'&&layers.bprs&&finding.zoneState!=='invalidated'&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
+   if(finding.kind==='BPR'&&layers.bprs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
     chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
     addTag('tracefx-bpr-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
    }
