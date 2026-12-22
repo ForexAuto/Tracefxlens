@@ -242,7 +242,16 @@ export function renderChartAnnotations(
   const sy = (value: number) => (value / 1000) * height;
   const unit = Math.max(0.8, Math.min(width, height) / 900);
 
-  for (const item of result.annotations) {
+  const labelBounds: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+  const priority = (kind: ChartAnnotation['kind']) =>
+    kind === 'FVG' || kind === 'ORDER_BLOCK' ? 0 :
+    kind === 'BOS' || kind === 'CHoCH' ? 1 :
+    kind === 'EQH' || kind === 'EQL' || kind === 'SWEEP' ? 2 : 3;
+  const orderedAnnotations = [...result.annotations].sort(
+    (a, b) => priority(a.kind) - priority(b.kind)
+  );
+
+  for (const item of orderedAnnotations) {
     const layer: ChartAnnotationLayer =
       item.kind === 'FVG' ? 'fvg' :
       item.kind === 'ORDER_BLOCK' ? 'order-blocks' :
@@ -296,13 +305,55 @@ export function renderChartAnnotations(
     const fontSize = Math.max(9, 10.5 * unit);
     ctx.font = '700 ' + fontSize + 'px ui-monospace, SFMono-Regular, monospace';
     const textWidth = ctx.measureText(item.label).width;
-    const labelX = Math.min(Math.max(2, x1 + 4 * unit), width - textWidth - 10 * unit);
-    const labelY = Math.min(Math.max(fontSize + 3, y1 - 5 * unit), height - 3 * unit);
-    ctx.globalAlpha = 0.94;
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-    ctx.fillRect(labelX - 3 * unit, labelY - fontSize, textWidth + 6 * unit, fontSize + 5 * unit);
-    ctx.fillStyle = color;
-    ctx.fillText(item.label, labelX, labelY);
+    const boxWidth = textWidth + 8 * unit;
+    const boxHeight = fontSize + 7 * unit;
+    const anchorX = item.kind === 'BOS' || item.kind === 'CHoCH' || item.kind === 'EQH' || item.kind === 'EQL'
+      ? (x1 + x2) / 2
+      : item.kind === 'FVG' || item.kind === 'ORDER_BLOCK'
+      ? Math.min(x1, x2)
+      : x1;
+    const anchorY = item.kind === 'FVG' || item.kind === 'ORDER_BLOCK'
+      ? Math.min(y1, y2)
+      : y1;
+    const gap = 4 * unit;
+    const candidates = [
+      [anchorX + 4 * unit, anchorY - gap - boxHeight],
+      [anchorX + 4 * unit, anchorY + gap],
+      [anchorX - boxWidth / 2, anchorY - gap - boxHeight],
+      [anchorX - boxWidth / 2, anchorY + gap],
+      [anchorX - boxWidth - gap, anchorY - gap - boxHeight],
+      [anchorX - boxWidth - gap, anchorY + gap],
+      [anchorX + 12 * unit, anchorY - boxHeight / 2],
+      [anchorX - boxWidth - 12 * unit, anchorY - boxHeight / 2],
+      [anchorX + 4 * unit, anchorY - 2 * (boxHeight + gap)],
+      [anchorX + 4 * unit, anchorY + 2 * (boxHeight + gap)],
+    ];
+    let placed: { left: number; top: number; right: number; bottom: number } | null = null;
+    for (const [candidateX, candidateY] of candidates) {
+      const left = Math.max(2, Math.min(width - boxWidth - 2, candidateX));
+      const top = Math.max(2, Math.min(height - boxHeight - 2, candidateY));
+      const rect = { left, top, right: left + boxWidth, bottom: top + boxHeight };
+      const collides = labelBounds.some((other) =>
+        rect.left < other.right + 3 * unit &&
+        rect.right + 3 * unit > other.left &&
+        rect.top < other.bottom + 2 * unit &&
+        rect.bottom + 2 * unit > other.top
+      );
+      if (!collides) {
+        placed = rect;
+        break;
+      }
+    }
+    // Keep the chart readable: omit a lower-priority label rather than stacking it
+    // over an existing label. Its actual line, zone or point remains visible.
+    if (placed) {
+      labelBounds.push(placed);
+      ctx.globalAlpha = 0.94;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.fillRect(placed.left, placed.top, boxWidth, boxHeight);
+      ctx.fillStyle = color;
+      ctx.fillText(item.label, placed.left + 4 * unit, placed.top + fontSize + 2 * unit);
+    }
     ctx.restore();
   }
 }
