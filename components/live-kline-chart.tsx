@@ -16,7 +16,7 @@ function registerStructureOverlayTemplates(){
    const point=coordinates[0],meta=(overlay.extendData||{}) as StructureOverlayMeta;
    return [
     {type:'circle',attrs:{x:point.x,y:point.y,r:3},styles:{style:'fill',color:meta.color}},
-    {type:'text',attrs:{x:point.x+(meta.label==='SH'||meta.label==='SL'?0:9),y:point.y+(meta.label==='SH'?-11:meta.label==='SL'?11:0),text:meta.label,align:meta.label==='SH'||meta.label==='SL'?'center':'left',baseline:meta.label==='SH'?'bottom':meta.label==='SL'?'top':'middle'},styles:{color:meta.color,size:10}}
+    {type:'text',attrs:{x:point.x+(meta.label==='SH'||meta.label==='SL'?0:9),y:point.y+(meta.label==='SH'?-11:meta.label==='SL'?11:0),text:meta.label,align:meta.label==='SH'||meta.label==='SL'?'center':'left',baseline:meta.label==='SH'?'bottom':meta.label==='SL'?'top':'middle'},styles:{color:meta.color,size:10,backgroundColor:'rgba(0,0,0,0)',paddingLeft:0,paddingRight:0,paddingTop:0,paddingBottom:0}}
    ];
   }
  });
@@ -28,7 +28,7 @@ function registerStructureOverlayTemplates(){
    const first=coordinates[0],last=coordinates[1];
    return [
     {type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}},
-    ...(meta.label?[{type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10}}]:[])
+    ...(meta.label?[{type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(0,0,0,0)',paddingLeft:0,paddingRight:0,paddingTop:0,paddingBottom:0}}]:[])
    ];
   }
  });
