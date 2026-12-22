@@ -41,7 +41,7 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
   const ro=new ResizeObserver(()=>chart.resize());ro.observe(el);
   return()=>{dead=true;ro.disconnect();stops.current.forEach(stop=>stop());stops.current.clear();dispose(el);};
  },[ticker,precision,period]);
- return <section className="min-w-0 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B111D]">
+ return <section className="relative -mx-3 w-[calc(100%+1.5rem)] min-w-0 overflow-hidden rounded-none border-y border-x-0 border-slate-800/80 bg-[#0B111D] sm:mx-0 sm:w-full sm:rounded-xl sm:border">
   <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 px-3 py-2"><div><p className="font-[family-name:var(--font-mono)] text-sm font-semibold text-slate-100">{symbol.replace('/','')}</p><p className="text-[10px] text-slate-500">UTC · Mid-price candles</p></div><span className={`flex items-center gap-1.5 text-[11px] ${status==='live'?'text-emerald-300':status==='connecting'?'text-amber-300':'text-rose-300'}`}><i className={`h-1.5 w-1.5 rounded-full ${status==='live'?'bg-emerald-400':status==='connecting'?'bg-amber-400 animate-pulse':'bg-rose-400'}`}/>{status==='live'?'Live feed':status==='connecting'?'Connecting':'Feed delayed'}</span></div>
   <div ref={host} className="h-[min(66vh,620px)] min-h-[390px] w-full sm:h-[620px]"/>
   {error&&<p role="status" className="border-t border-rose-500/20 bg-rose-500/5 px-3 py-2 text-xs text-rose-300">{error}</p>}
