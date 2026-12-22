@@ -65,20 +65,36 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     });
   }
 
-  // Keep the full pivot set for structural calculations, but only annotate
-  // meaningful external swings. Minor pivots remain available to the engine.
+  // Reduce optical pivots to a simple alternating swing sequence. Consecutive
+  // same-side pivots collapse to the more extreme point; shallow zigzags are
+  // removed using a minimum vertical excursion relative to the visible plot.
   const sortedPivots = [...pivots].sort((a, b) => a.x - b.x);
   const plotHeight = Math.max(1, geo.detectedPlotBox.bottomY - geo.detectedPlotBox.topY);
-  const prominenceFloor = Math.max(10, plotHeight * 0.022);
-  const majorPivots = sortedPivots.filter((pivot, index) => {
-    const previous = sortedPivots[index - 1];
-    const next = sortedPivots[index + 1];
-    const neighbors = [previous, next].filter(Boolean);
-    const prominence = neighbors.length
-      ? Math.min(...neighbors.map((neighbor) => Math.abs(pivot.y - neighbor.y)))
-      : plotHeight;
-    const spaced = neighbors.every((neighbor) => Math.abs(pivot.x - neighbor.x) >= 20);
-    return prominence >= prominenceFloor && spaced;
+  const swingThreshold = Math.max(18, plotHeight * 0.045);
+  const alternating: typeof sortedPivots = [];
+  for (const pivot of sortedPivots) {
+    const last = alternating[alternating.length - 1];
+    if (!last) {
+      alternating.push(pivot);
+      continue;
+    }
+    if (last.kind === pivot.kind) {
+      const moreExtreme = pivot.kind === 'high' ? pivot.y < last.y : pivot.y > last.y;
+      if (moreExtreme) alternating[alternating.length - 1] = pivot;
+      continue;
+    }
+    if (Math.abs(pivot.y - last.y) < swingThreshold) continue;
+    alternating.push(pivot);
+  }
+
+  // A second pass removes weak middle turns while preserving alternating highs
+  // and lows. This is a display filter only; all raw pivots remain for structure.
+  const majorPivots = alternating.filter((pivot, index, list) => {
+    const previous = list[index - 1];
+    const next = list[index + 1];
+    const previousMove = previous ? Math.abs(pivot.y - previous.y) : plotHeight;
+    const nextMove = next ? Math.abs(pivot.y - next.y) : plotHeight;
+    return Math.max(previousMove, nextMove) >= swingThreshold * 1.35;
   });
 
   for (const pivot of majorPivots) {
@@ -95,8 +111,9 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     });
   }
 
-  // Cluster nearby same-side pivots into one liquidity pool. This avoids
-  // generating every possible pair (A-B, A-C, B-C) as separate EQH/EQL marks.
+  // Group nearby same-side pivots into a single pool level, and retain the
+  // groups for sweep detection so one pool cannot generate repeated sweep tags.
+  const liquidityPools: Array<{ kind: 'high' | 'low'; pivots: typeof sortedPivots; level: number; left: number; right: number }> = [];
   for (const kind of ['high', 'low'] as const) {
     const sameKind = sortedPivots
       .filter((pivot) => pivot.kind === kind)
@@ -105,7 +122,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     for (const pivot of sameKind) {
       const cluster = clusters.find((items) => {
         const center = items.reduce((sum, item) => sum + item.y, 0) / items.length;
-        return Math.abs(pivot.y - center) <= 8;
+        return Math.abs(pivot.y - center) <= 7;
       });
       if (cluster) cluster.push(pivot);
       else clusters.push([pivot]);
@@ -115,8 +132,9 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
       if (cluster.length < 2) continue;
       const left = Math.min(...cluster.map((pivot) => pivot.x));
       const right = Math.max(...cluster.map((pivot) => pivot.x));
-      if (right - left < 34) continue;
+      if (right - left < 38) continue;
       const level = cluster.reduce((sum, pivot) => sum + pivot.y, 0) / cluster.length;
+      liquidityPools.push({ kind, pivots: cluster, level, left, right });
       const ids = cluster.map((pivot) => pivot.id).sort().join('-');
       addAnnotation(annotations, {
         id: 'pool-' + kind + '-' + ids,
@@ -131,7 +149,6 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
       });
     }
   }
-
   // Breaks are confirmed only when a later candle's wick AND body close clear
   // the previously detected swing level. The label is classified relative to the
   // preceding detected break direction; this remains a visual candidate, not a trade call.
@@ -178,31 +195,35 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     previousDirection = item.direction;
   }
 
-  // A sweep candidate requires a wick beyond a prior swing followed by a close
-  // back inside that level. It is deliberately separate from equal-high/low labels.
-  for (const pivot of pivots) {
-    for (let i = pivot.candleIndex + 1; i < candles.length; i++) {
+  // Sweep detection runs once per grouped pool, not once per pivot. A valid
+  // candidate must occur after the pool formed and close back inside its level.
+  const usedSweepEvents = new Set<string>();
+  for (const pool of liquidityPools) {
+    const formedAt = Math.max(...pool.pivots.map((pivot) => pivot.candleIndex));
+    for (let i = formedAt + 1; i < candles.length; i++) {
       const candle = candles[i];
       const closeY = candleCloseY(candle);
-      const swept = pivot.kind === 'high'
-        ? candle.highY < pivot.y - 2 && closeY > pivot.y + 1
-        : candle.lowY > pivot.y + 2 && closeY < pivot.y - 1;
+      const swept = pool.kind === 'high'
+        ? candle.highY < pool.level - 3 && closeY > pool.level + 1
+        : candle.lowY > pool.level + 3 && closeY < pool.level - 1;
       if (!swept) continue;
+      const eventKey = pool.kind + '-' + i;
+      if (usedSweepEvents.has(eventKey)) break;
+      usedSweepEvents.add(eventKey);
       addAnnotation(annotations, {
-        id: 'sweep-' + pivot.id + '-' + candle.index,
+        id: 'sweep-pool-' + eventKey,
         kind: 'SWEEP',
-        label: pivot.kind === 'high' ? 'BSL sweep' : 'SSL sweep',
+        label: pool.kind === 'high' ? 'BSL sweep' : 'SSL sweep',
         tone: 'neutral',
         x1: candle.x,
-        y1: pivot.y,
+        y1: pool.level,
         x2: candle.x,
-        y2: pivot.y,
+        y2: pool.level,
         confidence: 'candidate',
       });
       break;
     }
   }
-
   // Order blocks are not inferred from candle colour alone. Only propose the last
   // opposing candle before a detected structural break, and label it as a candidate.
   const usedOrigins = new Set<number>();
