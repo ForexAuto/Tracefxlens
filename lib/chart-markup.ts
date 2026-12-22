@@ -340,7 +340,7 @@ function normalizeAnchorKey(raw?: string): string {
 export function computeResolvedChartMarkup(
   signal: TradingSignalResponse,
   pixelGeo?: ChartPixelGeometry | null,
-  manualAxisCalibration?: ManualAxisCalibration | null
+  axisCalibration?: PriceAxisCalibration | null
 ): ResolvedChartMarkup {
   const rawMarkup = signal.chartMarkup;
   const isLightBg = pixelGeo?.isLightBg ?? false;
@@ -603,9 +603,9 @@ export function computeResolvedChartMarkup(
 
   let rawPriceToY: (price: number) => number;
 
-  if (manualAxisCalibration && manualAxisCalibration.upperPrice > manualAxisCalibration.lowerPrice && manualAxisCalibration.upperY < manualAxisCalibration.lowerY) {
-    const exactSlope = (manualAxisCalibration.lowerY - manualAxisCalibration.upperY) / (manualAxisCalibration.upperPrice - manualAxisCalibration.lowerPrice);
-    const exactIntercept = manualAxisCalibration.upperY + exactSlope * manualAxisCalibration.upperPrice;
+  if (axisCalibration && axisCalibration.upperPrice > axisCalibration.lowerPrice && axisCalibration.upperY < axisCalibration.lowerY) {
+    const exactSlope = (axisCalibration.lowerY - axisCalibration.upperY) / (axisCalibration.upperPrice - axisCalibration.lowerPrice);
+    const exactIntercept = axisCalibration.upperY + exactSlope * axisCalibration.upperPrice;
     rawPriceToY = (price: number) => exactIntercept - exactSlope * price;
   } else if (axisCalibrationNeedsCorrection && envelopeSlope !== null) {
     // Keep the optically verified live-price line as the absolute anchor, while
@@ -1447,10 +1447,10 @@ let cachedResolution: {
 function getOrComputeMarkup(
   img: HTMLImageElement,
   signal: TradingSignalResponse,
-  manualAxisCalibration?: ManualAxisCalibration | null
+  axisCalibration?: PriceAxisCalibration | null
 ): ResolvedChartMarkup {
-  const calibrationKey = manualAxisCalibration
-    ? [manualAxisCalibration.upperPrice, manualAxisCalibration.upperY, manualAxisCalibration.lowerPrice, manualAxisCalibration.lowerY].join(':')
+  const calibrationKey = axisCalibration
+    ? [axisCalibration.upperPrice, axisCalibration.upperY, axisCalibration.lowerPrice, axisCalibration.lowerY].join(':')
     : 'auto';
   const srcKey = `${img.src.length}:${img.src.slice(-48)}:${img.naturalWidth}x${img.naturalHeight}:${calibrationKey}`;
   if (
@@ -1461,7 +1461,7 @@ function getOrComputeMarkup(
     return cachedResolution.markup;
   }
   const pixelGeo = analyzeChartPixels(img, signal);
-  const markup = computeResolvedChartMarkup(signal, pixelGeo, manualAxisCalibration);
+  const markup = computeResolvedChartMarkup(signal, pixelGeo, axisCalibration);
   cachedResolution = { srcKey, signalRef: signal, markup };
   return markup;
 }
@@ -1500,7 +1500,7 @@ function boxesOverlap(a: PlacedLabelBox, b: PlacedLabelBox, pad = 3): boolean {
   );
 }
 
-export interface ManualAxisCalibration {
+export interface PriceAxisCalibration {
   upperPrice: number;
   upperY: number;
   lowerPrice: number;
@@ -1511,7 +1511,7 @@ export interface RenderMarkedChartOptions {
   layerFilter?: MarkupLayerFilter;
   subLayer?: StructureSubLayer;
   includeStamp?: boolean;
-  manualAxisCalibration?: ManualAxisCalibration | null;
+  axisCalibration?: PriceAxisCalibration | null;
 }
 
 /**
@@ -1528,7 +1528,7 @@ export function renderMarkedChartToCanvas(
     layerFilter = 'primary',
     subLayer = 'all',
     includeStamp = false,
-    manualAxisCalibration = null,
+    axisCalibration = null,
   } = options;
 
   const natW = img.naturalWidth || img.width || 1280;
@@ -1551,7 +1551,7 @@ export function renderMarkedChartToCanvas(
 
   if (!signal.isValidChart) return;
 
-  const markup = getOrComputeMarkup(img, signal, manualAxisCalibration);
+  const markup = getOrComputeMarkup(img, signal, axisCalibration);
   const sx = (nx: number) => (nx / 1000) * W;
   const sy = (ny: number) => (ny / 1000) * H;
   const unit = Math.max(1.05, Math.min(W, H) / 960);
@@ -2363,7 +2363,7 @@ export async function exportMarkedChartPng(
   signal: TradingSignalResponse,
   layerFilter: MarkupLayerFilter = 'primary',
   subLayer: StructureSubLayer = 'all',
-  manualAxisCalibration?: ManualAxisCalibration | null
+  axisCalibration?: PriceAxisCalibration | null
 ): Promise<void> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new window.Image();
@@ -2378,7 +2378,7 @@ export async function exportMarkedChartPng(
     layerFilter,
     subLayer,
     includeStamp: true,
-    manualAxisCalibration,
+    axisCalibration,
   });
 
   const dataUrl = canvas.toDataURL('image/png');

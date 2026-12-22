@@ -6,7 +6,7 @@ import {
   MarkupLayerFilter,
   renderMarkedChartToCanvas,
   StructureSubLayer,
-  ManualAxisCalibration,
+  PriceAxisCalibration,
 } from '@/lib/chart-markup';
 
 interface AnnotatedChartOverlayProps {
@@ -15,7 +15,7 @@ interface AnnotatedChartOverlayProps {
   layerFilter: MarkupLayerFilter;
   subLayer?: StructureSubLayer;
   visible: boolean;
-  manualAxisCalibration?: ManualAxisCalibration | null;
+  axisCalibration?: PriceAxisCalibration | null;
 }
 
 /**
@@ -29,7 +29,7 @@ export function AnnotatedChartOverlay({
   layerFilter,
   subLayer = 'all',
   visible,
-  manualAxisCalibration = null,
+  axisCalibration = null,
 }: AnnotatedChartOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -49,7 +49,7 @@ export function AnnotatedChartOverlay({
         layerFilter,
         subLayer,
         includeStamp: false,
-        manualAxisCalibration,
+        axisCalibration,
       });
     };
 
@@ -63,7 +63,7 @@ export function AnnotatedChartOverlay({
     return () => {
       cancelled = true;
     };
-  }, [imageDataUrl, signal, layerFilter, subLayer, manualAxisCalibration]);
+  }, [imageDataUrl, signal, layerFilter, subLayer, axisCalibration]);
 
   if (!signal.isValidChart) return null;
 
