@@ -18,7 +18,26 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');
-  if (!origin || origin !== new URL(request.url).origin) {
+  const fetchSite = request.headers.get('sec-fetch-site');
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim();
+  const expectedHost = forwardedHost || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0].trim() || 'https';
+
+  // Render terminates TLS at its proxy, so request.url may contain an
+  // internal host. Validate against the public forwarded host instead.
+  let sameOrigin = false;
+  try {
+    if (origin && expectedHost) {
+      const originUrl = new URL(origin);
+      const expectedUrl = new URL(`${forwardedProto}://${expectedHost}`);
+      sameOrigin = originUrl.host === expectedUrl.host &&
+        originUrl.protocol === expectedUrl.protocol;
+    }
+  } catch {
+    sameOrigin = false;
+  }
+
+  if (!sameOrigin || fetchSite === 'cross-site') {
     return NextResponse.json({ error: 'This settings action must come from the TraceFX Lens app.' }, { status: 403, headers: noStore });
   }
 
