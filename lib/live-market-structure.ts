@@ -73,9 +73,9 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   const previousClose=candles[i-1].close;
   const bullishLevel:StructureSwingPoint|null=structureDirection==='Bearish'?protectedHigh:activeHigh;
   const bearishLevel:StructureSwingPoint|null=structureDirection==='Bullish'?protectedLow:activeLow;
-  const bullishBreak=!!bullishLevel&&i>=(candles.findIndex(c=>c.timestamp===bullishLevel.timestamp)+3)&&
+  const bullishBreak:boolean=Boolean(bullishLevel)&&i>=(candles.findIndex(c=>c.timestamp===bullishLevel!.timestamp)+3)&&
    !consumedHighs.has(bullishLevel.timestamp)&&previousClose<=bullishLevel.price&&candle.close>bullishLevel.price;
-  const bearishBreak=!!bearishLevel&&i>=(candles.findIndex(c=>c.timestamp===bearishLevel.timestamp)+3)&&
+  const bearishBreak:boolean=Boolean(bearishLevel)&&i>=(candles.findIndex(c=>c.timestamp===bearishLevel!.timestamp)+3)&&
    !consumedLows.has(bearishLevel.timestamp)&&previousClose>=bearishLevel.price&&candle.close<bearishLevel.price;
   if(!bullishBreak&&!bearishBreak)continue;
   // A single candle close can confirm at most one directional structural break.
