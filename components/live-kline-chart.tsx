@@ -33,11 +33,11 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
    subscribeBar({symbol:s,period:p,callback}){
     const key=s.ticker+':'+intervalFor(p),interval=intervalFor(p);
     let cancelled=false,connection:HubConnection|null=null,retryTimer:ReturnType<typeof setTimeout>|null=null;
-    let retryDelay=1500,connecting=false,currentBar:KLineData|null=null;
+    let retryDelay=1500,connecting=false,currentBar:KLineData|null=null,polling=false,quoteFailures=0;\n    const pollQuote=async()=>{if(cancelled||polling)return;polling=true;try{const response=await fetch(`/api/live-chart/quote?symbol=${encodeURIComponent(s.ticker)}`,{cache:'no-store'});if(!response.ok)throw new Error('Quote request failed');const tick=await response.json();const bid=Number(tick.bid),ask=Number(tick.ask),mid=Number(tick.mid??(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN));const rawTime=Number(tick.timestamp),timestamp=Number.isFinite(rawTime)&&rawTime>0?(rawTime<1e12?rawTime*1000:rawTime):Date.now();if(!Number.isFinite(mid)||mid<=0)throw new Error('Invalid quote');const barTime=Math.floor(timestamp/bucket)*bucket;if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};if(currentBar&&barTime>=currentBar.timestamp)callback({...currentBar});quoteFailures=0;if(!dead)setStatus('live');}catch{quoteFailures++;if(quoteFailures>=3&&!dead)setStatus('delayed');}finally{polling=false;}};\n    const pollTimer=setInterval(()=>{void pollQuote();},3000);void pollQuote();
     const duration:Record<string,number>={'1m':60000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000};
     const bucket=duration[interval]||3600000;
     const clearRetry=()=>{if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}};
-    const stop=()=>{cancelled=true;clearRetry();if(connection){connection.off('ReceiveTick');connection.off('ReceiveCandle');void connection.stop();}connection=null;};
+    const stop=()=>{cancelled=true;clearRetry();clearInterval(pollTimer);if(connection){connection.off('ReceiveTick');connection.off('ReceiveCandle');void connection.stop();}connection=null;};
     stops.current.set(key,stop);
     const scheduleRetry=()=>{if(cancelled)return;if(!dead)setStatus('delayed');clearRetry();retryTimer=setTimeout(()=>{retryTimer=null;void connect();},retryDelay);retryDelay=Math.min(30000,Math.round(retryDelay*1.7));};
     const subscribe=async(conn:HubConnection)=>{await conn.invoke('Subscribe',[s.ticker]);await conn.invoke('SubscribeCandles',[s.ticker],interval);retryDelay=1500;if(!dead)setStatus('live');};
@@ -56,9 +56,9 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
           callback({...currentBar});if(!dead)setStatus('live');
         });
         conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){currentBar=bar;callback(bar);if(!dead)setStatus('live');}});
-        conn.onreconnecting(()=>{if(!dead)setStatus('delayed');});
+        conn.onreconnecting(()=>{if(!dead&&quoteFailures>=3)setStatus('delayed');});
         conn.onreconnected(async()=>{if(cancelled)return;if(!dead)setStatus('connecting');try{await subscribe(conn);}catch{scheduleRetry();}});
-        conn.onclose(()=>{if(!cancelled)scheduleRetry();});
+        conn.onclose(()=>{if(!cancelled){if(!dead&&quoteFailures>=3)setStatus('delayed');scheduleRetry();}});
         await conn.start();if(cancelled){await conn.stop();return;}await subscribe(conn);
       }catch{scheduleRetry();}finally{connecting=false;}
     };
