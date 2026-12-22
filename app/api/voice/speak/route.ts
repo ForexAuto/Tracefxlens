@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
 
   if (canUsePiper && piperUrl && piperToken) {
     const requestId = crypto.randomUUID();
-    let response: Response;
+    let response: Response | null = null;
     try {
       response = await fetch(`${piperUrl}/synthesize`, {
         method: 'POST',
@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (response!) {
+    if (response) {
       let result: { audio?: unknown; mimeType?: unknown; model?: unknown; detail?: unknown } = {};
       let validJson = true;
       try {
