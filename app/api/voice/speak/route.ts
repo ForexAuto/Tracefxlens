@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 90;
 
 const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 const VOICE_STYLE = 'Use a mature, composed British English male delivery with a warm, low-mid resonant tone and clean consonants. Speak at a measured, slightly unhurried pace, around 0.92x conversational speed. Sound intelligent, attentive and quietly confident, with restrained warmth. Use natural British pronunciation. Deliver the opening address, Sir, here is the technical confluence behind this setup, warmly and confidently, then leave a brief, natural, deliberate pause before continuing into the technical explanation. Preserve clear pauses between the three briefing sections. Give important prices clear emphasis without sounding dramatic. Keep the delivery smooth and human, never announcer-like, robotic, breathless or theatrical. This is an original assistant voice; do not imitate or resemble any real actor or fictional character.';
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!text) return NextResponse.json({ error: 'There is no analysis text to narrate.' }, { status: 400 });
-  if (text.length > 3200) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
+  if (text.length > 2800) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
 
   const piperUrl = (process.env.PIPER_TTS_URL || '').trim().replace(/\/$/, '');
   const piperToken = (process.env.PIPER_TTS_TOKEN || '').trim();
@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${piperToken}` },
         body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(55000),
+        // Leave room for longer CPU synthesis while staying below Render's request ceiling.
+        signal: AbortSignal.timeout(85000),
         cache: 'no-store',
       });
       const result = await response.json().catch(() => ({}));
@@ -103,13 +104,13 @@ export async function POST(request: NextRequest) {
       }
     } catch {
       if (requestedProvider === 'piper') {
-        return NextResponse.json({ error: 'Piper voice service is temporarily unavailable.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+        return NextResponse.json({ error: 'Piper voice service is temporarily unavailable or took too long to respond.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
     }
   } else if (requestedProvider === 'piper') {
     return NextResponse.json({ error: 'Piper TTS is not configured on the server.' }, { status: 503 });
   }
 
-  // Automatic mode falls back to Gemini when Piper is unavailable.
+  // Automatic mode falls back to Gemini when Piper is unavailable or too slow.
   return generateGemini();
 }
