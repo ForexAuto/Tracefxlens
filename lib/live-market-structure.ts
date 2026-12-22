@@ -1,13 +1,17 @@
 export interface MarketCandle { timestamp:number; open:number; high:number; low:number; close:number; volume?:number; }
 export interface StructureSwingPoint { timestamp:number; price:number; kind:'high'|'low'; }
 export interface StructureFinding {
- kind:'BOS'|'CHoCH'|'Liquidity sweep'|'FVG'|'Equal highs'|'Equal lows';
+ kind:'BOS'|'CHoCH'|'Liquidity sweep'|'FVG'|'IFVG'|'BPR'|'Equal highs'|'Equal lows';
  direction:'Bullish'|'Bearish'|'Neutral';
  price?:number;
  zoneHigh?:number;
  zoneLow?:number;
  startTimestamp?:number;
  mitigated?:boolean;
+ zoneState?:'fresh'|'touched'|'partial'|'filled'|'invalidated';
+ quality?:'tiny'|'small'|'standard'|'strong';
+ gapAtr?:number;
+ displacement?:number;
  wickPrice?:number;
  detail:string;
  timestamp?:number;
@@ -124,20 +128,75 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   }
  }
  findings.push(...sweepCandidates.slice(-4));
- const recentStart=0;
- for(let i=Math.max(recentStart+2,2);i<candles.length;i++){
-  const first=candles[i-2],third=candles[i];
-  if(third.low>first.high){
-   const zoneLow=first.high,zoneHigh=third.low;
-   const mitigated=candles.slice(i+1).some(c=>c.low<=zoneHigh);
-   findings.push({kind:'FVG',direction:'Bullish',price:(zoneHigh+zoneLow)/2,zoneHigh,zoneLow,startTimestamp:first.timestamp,timestamp:third.timestamp,mitigated,detail:mitigated?'Bullish three-candle imbalance; price has traded back into the zone.':'Active bullish three-candle imbalance; price has not yet returned to the zone.'});
-  }
-  if(third.high<first.low){
-   const zoneHigh=first.low,zoneLow=third.high;
-   const mitigated=candles.slice(i+1).some(c=>c.high>=zoneLow);
-   findings.push({kind:'FVG',direction:'Bearish',price:(zoneHigh+zoneLow)/2,zoneHigh,zoneLow,startTimestamp:first.timestamp,timestamp:third.timestamp,mitigated,detail:mitigated?'Bearish three-candle imbalance; price has traded back into the zone.':'Active bearish three-candle imbalance; price has not yet returned to the zone.'});
+ // FVG lifecycle: create three-candle gaps, grade them, then replay subsequent candles
+ // to distinguish first touch, partial fill, full fill and close-through inversion.
+ type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
+ const fvgRecords:FvgRecord[]=[];
+ const candleInterval=candles.length>1?candles[candles.length-1].timestamp-candles[candles.length-2].timestamp:0;
+ const breakIndexByTime=new Map(breakEvents.map(event=>[event.timestamp??0,candles.findIndex(c=>c.timestamp===event.timestamp)]));
+ for(let i=2;i<candles.length;i++){
+  const first=candles[i-2],middle=candles[i-1],third=candles[i];
+  const middleRange=Math.max(middle.high-middle.low,Number.EPSILON);
+  const displacement=Math.abs(middle.close-middle.open)/middleRange;
+  const nearbyBreak=[...breakIndexByTime.values()].some(index=>index>=i-2&&index<=i+2);
+  const candidates:{direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number}[]=[];
+  if(third.low>first.high)candidates.push({direction:'Bullish',zoneLow:first.high,zoneHigh:third.low});
+  if(third.high<first.low)candidates.push({direction:'Bearish',zoneLow:third.high,zoneHigh:first.low});
+  for(const candidate of candidates){
+   const gapSize=candidate.zoneHigh-candidate.zoneLow;
+   const gapAtr=atr>0?gapSize/atr:0;
+   const quality: FvgRecord['quality']=gapAtr<0.08?'tiny':gapAtr<0.18?'small':gapAtr>=0.55&&displacement>=0.65?'strong':'standard';
+   fvgRecords.push({...candidate,startTimestamp:first.timestamp,timestamp:third.timestamp,formationIndex:i,quality,gapAtr,displacement,state:'fresh'});
   }
  }
+ const lifecycleFindings:StructureFinding[]=[];
+ for(const record of fvgRecords){
+  let state:FvgRecord['state']='fresh';
+  let inversionIndex:number|undefined;
+  for(let i=record.formationIndex+1;i<candles.length;i++){
+   const candle=candles[i];
+   if(record.direction==='Bullish'){
+    if(candle.close<record.zoneLow){state='invalidated';inversionIndex=i;break;}
+    if(candle.low<=record.zoneLow)state='filled';
+    else if(candle.low<record.zoneHigh)state='partial';
+    else if(candle.low<=record.zoneHigh)state='touched';
+   }else{
+    if(candle.close>record.zoneHigh){state='invalidated';inversionIndex=i;break;}
+    if(candle.high>=record.zoneHigh)state='filled';
+    else if(candle.high>record.zoneLow)state='partial';
+    else if(candle.high>=record.zoneLow)state='touched';
+   }
+   if(state==='filled')break;
+  }
+  record.state=state;record.inversionIndex=inversionIndex;
+  const baseDetail=`${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr*100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement*100)}%.`;
+  if(state==='invalidated'&&inversionIndex!==undefined){
+   const inverseDirection=record.direction==='Bullish'?'Bearish':'Bullish';
+   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection.toLowerCase()} resistance/support.`});
+  }else{
+   lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:state==='filled',zoneState:state,quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,detail:`${baseDetail} Zone status: ${state}.`});
+  }
+ }
+ // A BPR is the actual overlap between opposing FVG zones, not the union of both gaps.
+ const bprFindings:StructureFinding[]=[];
+ const bullishRecords=fvgRecords.filter(record=>record.direction==='Bullish');
+ const bearishRecords=fvgRecords.filter(record=>record.direction==='Bearish');
+ for(const bullish of bullishRecords){
+  for(const bearish of bearishRecords){
+   if(Math.abs(bullish.formationIndex-bearish.formationIndex)<1)continue;
+   const zoneLow=Math.max(bullish.zoneLow,bearish.zoneLow);
+   const zoneHigh=Math.min(bullish.zoneHigh,bearish.zoneHigh);
+   if(zoneHigh<=zoneLow)continue;
+   const laterIndex=Math.max(bullish.formationIndex,bearish.formationIndex);
+   const laterCandle=candles[laterIndex];
+   const invalidated=candles.slice(laterIndex+1).some(c=>c.close<zoneLow||c.close>zoneHigh);
+   bprFindings.push({kind:'BPR',direction:'Neutral',price:(zoneHigh+zoneLow)/2,zoneHigh,zoneLow,startTimestamp:Math.min(bullish.startTimestamp,bearish.startTimestamp),timestamp:laterCandle.timestamp,mitigated:invalidated,zoneState:invalidated?'invalidated':'fresh',quality:'standard',detail:`Balanced Price Range formed by overlapping bullish and bearish FVGs. ${invalidated?'Price has closed outside the overlap.':'The overlap remains uninvalidated.'}`});
+  }
+ }
+ // Tiny gaps remain in analysis, but only earn a chart annotation when displacement
+ // or nearby structure provides context. Small gaps remain subdued and can be toggled.
+ const qualifiedFvgs=lifecycleFindings.filter(f=>f.kind==='IFVG'||f.quality!=='tiny'||f.displacement!==undefined&&f.displacement>=0.72);
+ findings.push(...qualifiedFvgs.slice(-90),...bprFindings.slice(-20));
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
   const matches:StructureFinding[]=[];
   for(let j=1;j<items.length;j++){
@@ -154,7 +213,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  compare(highs,'Equal highs');compare(lows,'Equal lows');
  const deduplicated=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i);
  const recentBreaks=deduplicated.filter(f=>f.kind==='BOS'||f.kind==='CHoCH').slice(-40);
- const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-100);
+ const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-140);
  const unique=[...recentBreaks,...otherFindings].sort((a,b)=>(b.timestamp??0)-(a.timestamp??0));
  return {bias,lastPrice:last.close,lastTimestamp:last.timestamp,swingHigh:lastHigh?.price??null,swingLow:lastLow?.price??null,swingPoints:pivots.slice(-250),findings:unique,candleCount:candles.length};
 }
