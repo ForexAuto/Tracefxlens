@@ -25,12 +25,11 @@ function registerStructureOverlayTemplates(){
   createPointFigures:({coordinates,overlay})=>{
    if(coordinates.length<2)return [];
    const meta=(overlay.extendData||{}) as StructureOverlayMeta;
-   const figures=[{type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}}];
-   if(meta.label){
-    const first=coordinates[0],last=coordinates[1];
-    figures.push({type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(9,13,22,.88)',padding:3}});
-   }
-   return figures;
+   const first=coordinates[0],last=coordinates[1];
+   return [
+    {type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}},
+    ...(meta.label?[{type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(9,13,22,.88)',padding:3}}]:[])
+   ];
   }
  });
  registerOverlay({
