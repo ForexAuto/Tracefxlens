@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
+import { getGeminiTtsEnabled } from '@/lib/voice-engine-settings';
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
@@ -31,6 +32,21 @@ export async function POST(request: NextRequest) {
 
   if (!text) return NextResponse.json({ error: 'There is no analysis text to narrate.' }, { status: 400 });
   if (text.length > 2800) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
+
+  try {
+    const enabled = await getGeminiTtsEnabled();
+    if (!enabled) {
+      return NextResponse.json(
+        { error: 'Gemini TTS is disabled in Voice Narration settings.' },
+        { status: 423, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { error: 'Voice engine settings are unavailable. Gemini narration is paused until settings can be checked.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
 
   if (!(process.env.GEMINI_API_KEY || '').trim() || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
     return NextResponse.json({ error: 'Gemini TTS is not configured on the server.' }, { status: 503 });
