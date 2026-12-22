@@ -71,8 +71,8 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   // The pivot-confirmation candle itself cannot also trigger its own break.
   if(i===0)continue;
   const previousClose=candles[i-1].close;
-  const bullishLevel=structureDirection==='Bearish'?protectedHigh:activeHigh;
-  const bearishLevel=structureDirection==='Bullish'?protectedLow:activeLow;
+  const bullishLevel:StructureSwingPoint|null=structureDirection==='Bearish'?protectedHigh:activeHigh;
+  const bearishLevel:StructureSwingPoint|null=structureDirection==='Bullish'?protectedLow:activeLow;
   const bullishBreak=!!bullishLevel&&i>=(candles.findIndex(c=>c.timestamp===bullishLevel.timestamp)+3)&&
    !consumedHighs.has(bullishLevel.timestamp)&&previousClose<=bullishLevel.price&&candle.close>bullishLevel.price;
   const bearishBreak=!!bearishLevel&&i>=(candles.findIndex(c=>c.timestamp===bearishLevel.timestamp)+3)&&
