@@ -27,13 +27,12 @@ class SynthesisRequest(BaseModel):
 
 @app.get("/healthz")
 def healthz():
-    ready = MODEL_PATH.is_file() and CONFIG_PATH.is_file() and bool(API_TOKEN)
+    ready = MODEL_PATH.is_file() and CONFIG_PATH.is_file()
     return {
         "status": "ok" if ready else "not_ready",
         "engine": "piper",
         "voice": "en_GB-jarvis-high",
-        "model_ready": MODEL_PATH.is_file() and CONFIG_PATH.is_file(),
-        "auth_configured": bool(API_TOKEN),
+        "model_ready": ready,
     }
 
 
