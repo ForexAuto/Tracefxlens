@@ -69,7 +69,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     addAnnotation(annotations, {
       id: 'swing-' + pivot.id,
       kind: 'SWING',
-      label: (pivot.kind === 'high' ? 'Swing High ' : 'Swing Low ') + pivot.id,
+      label: (pivot.kind === 'high' ? 'SH ' : 'SL ') + pivot.id,
       tone: pivot.kind === 'high' ? 'bearish' : 'bullish',
       x1: pivot.x,
       y1: pivot.y,
@@ -96,7 +96,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
         addAnnotation(annotations, {
           id: 'equal-' + key,
           kind: kind === 'high' ? 'EQH' : 'EQL',
-          label: kind === 'high' ? 'EQH · liquidity candidate' : 'EQL · liquidity candidate',
+          label: kind === 'high' ? 'EQH · BSL pool' : 'EQL · SSL pool',
           tone: 'neutral',
           x1: a.x,
           y1: y,
@@ -167,7 +167,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
       addAnnotation(annotations, {
         id: 'sweep-' + pivot.id + '-' + candle.index,
         kind: 'SWEEP',
-        label: pivot.kind === 'high' ? 'BSL sweep candidate' : 'SSL sweep candidate',
+        label: pivot.kind === 'high' ? 'BSL sweep' : 'SSL sweep',
         tone: 'neutral',
         x1: candle.x,
         y1: pivot.y,
@@ -198,7 +198,7 @@ export function buildChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotatio
     addAnnotation(annotations, {
       id: 'ob-' + origin.index + '-' + item.candleIndex,
       kind: 'ORDER_BLOCK',
-      label: (item.direction === 'bullish' ? 'Bullish' : 'Bearish') + ' OB · candidate',
+      label: (item.direction === 'bullish' ? 'Bullish' : 'Bearish') + ' OB · cand.',
       tone: item.direction,
       x1: origin.x - origin.width / 2,
       y1: origin.bodyTopY,
