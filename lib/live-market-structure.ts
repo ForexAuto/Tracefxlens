@@ -174,9 +174,13 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   const baseDetail=`${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr*100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement*100)}%.`;
   if(state==='invalidated'&&inversionIndex!==undefined){
    const inverseDirection=record.direction==='Bullish'?'Bearish':'Bullish';
-   lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'invalidated',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`Inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary; the former zone may now act as ${inverseDirection==='Bearish'?'resistance':'support'}.`});
-  }else{
-   lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:state==='filled',zoneState:state,quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`${baseDetail} Zone status: ${state}.`});
+   // An IFVG is actionable only until price first revisits the inverted zone.
+   // The close-through candle creates the inversion; only later candles can use it.
+   const retestIndex=candles.findIndex((c,index)=>index>inversionIndex&&(inverseDirection==='Bearish'?c.high>=record.zoneLow:c.low<=record.zoneHigh));
+   const used=retestIndex>=0;
+   if(!used)lifecycleFindings.push({kind:'IFVG',direction:inverseDirection,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:candles[inversionIndex].timestamp,mitigated:false,zoneState:'fresh',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`Fresh inverse ${record.direction.toLowerCase()} FVG: price closed through the far boundary and has not yet revisited the zone.`});
+  }else if(state==='fresh'){
+   lifecycleFindings.push({kind:'FVG',direction:record.direction,price:(record.zoneHigh+record.zoneLow)/2,zoneHigh:record.zoneHigh,zoneLow:record.zoneLow,startTimestamp:record.startTimestamp,timestamp:record.timestamp,mitigated:false,zoneState:'fresh',quality:record.quality,gapAtr:record.gapAtr,displacement:record.displacement,structuralContext:record.structuralContext,detail:`${baseDetail} Fresh and unmitigated.`});
   }
  }
  // A BPR is the actual overlap between opposing FVG zones, not the union of both gaps.
@@ -191,8 +195,8 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
    if(zoneHigh<=zoneLow)continue;
    const laterIndex=Math.max(bullish.formationIndex,bearish.formationIndex);
    const laterCandle=candles[laterIndex];
-   const invalidated=candles.slice(laterIndex+1).some(c=>c.close<zoneLow||c.close>zoneHigh);
-   bprFindings.push({kind:'BPR',direction:'Neutral',price:(zoneHigh+zoneLow)/2,zoneHigh,zoneLow,startTimestamp:Math.min(bullish.startTimestamp,bearish.startTimestamp),timestamp:laterCandle.timestamp,mitigated:invalidated,zoneState:invalidated?'invalidated':'fresh',quality:'standard',detail:`Balanced Price Range formed by overlapping bullish and bearish FVGs. ${invalidated?'Price has closed outside the overlap.':'The overlap remains uninvalidated.'}`});
+   const used=candles.slice(laterIndex+1).some(c=>c.high>=zoneLow&&c.low<=zoneHigh);
+   if(!used)bprFindings.push({kind:'BPR',direction:'Neutral',price:(zoneHigh+zoneLow)/2,zoneHigh,zoneLow,startTimestamp:Math.min(bullish.startTimestamp,bearish.startTimestamp),timestamp:laterCandle.timestamp,mitigated:false,zoneState:'fresh',quality:'standard',detail:'Fresh balanced price range formed by overlapping bullish and bearish FVGs; price has not yet revisited the overlap.'});
   }
  }
  // Tiny gaps remain in analysis, but only earn a chart annotation when displacement
