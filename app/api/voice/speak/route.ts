@@ -21,11 +21,6 @@ function errorMessage(message: string, status: number) {
 }
 
 export async function POST(request: NextRequest) {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return NextResponse.json({ error: 'Gemini API is not configured on the server.' }, { status: 503 });
-  }
-
   let text: string;
   try {
     const body = await request.json();
@@ -36,6 +31,53 @@ export async function POST(request: NextRequest) {
 
   if (!text) return NextResponse.json({ error: 'There is no analysis text to narrate.' }, { status: 400 });
   if (text.length > 3200) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
+
+  // Prefer the self-hosted Piper voice when configured. Gemini remains the fallback
+  // provider when the Piper service has not yet been connected.
+  const piperUrl = (process.env.PIPER_TTS_URL || '').trim().replace(/\/$/, '');
+  const piperToken = (process.env.PIPER_TTS_TOKEN || '').trim();
+  if (piperUrl && piperToken) {
+    try {
+      const response = await fetch(`${piperUrl}/synthesize`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${piperToken}`,
+        },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(55000),
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.audio !== 'string' || !result.audio) {
+        const detail = typeof result.detail === 'string' ? result.detail : 'Piper could not generate the narration.';
+        return NextResponse.json(
+          { error: detail.slice(0, 500) },
+          { status: response.status === 429 ? 429 : response.status === 504 ? 504 : 502, headers: { 'Cache-Control': 'no-store' } },
+        );
+      }
+      return NextResponse.json(
+        {
+          audio: result.audio,
+          mimeType: result.mimeType || 'audio/pcm;rate=24000',
+          model: result.model || 'piper-en_GB-jarvis-high',
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Piper voice service is unavailable.';
+      const status = /timeout|timed out/i.test(message) ? 504 : 503;
+      return NextResponse.json(
+        { error: status === 504 ? 'Piper narration timed out. Try again with a shorter briefing.' : 'Piper voice service is temporarily unavailable.' },
+        { status, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return NextResponse.json({ error: 'Neither Piper TTS nor Gemini TTS is configured on the server.' }, { status: 503 });
+  }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
