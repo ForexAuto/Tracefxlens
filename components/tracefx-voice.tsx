@@ -254,7 +254,17 @@ export function TraceFxVoice({
       const response = await fetch('/api/voice/speak', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: narration }),
+        body: JSON.stringify({
+          text: narration,
+          provider: (() => {
+            try {
+              const saved = window.localStorage.getItem('tracefxlens.voice-provider');
+              return saved === 'piper' || saved === 'gemini' ? saved : 'auto';
+            } catch {
+              return 'auto';
+            }
+          })(),
+        }),
       });
       if (!response.ok || !response.body) {
         const result = await response.json().catch(() => ({}));
@@ -285,7 +295,7 @@ export function TraceFxVoice({
       pending += decoder.decode();
       if (pending.trim()) await processLine(pending);
       if (requestId !== requestIdRef.current) return;
-      if (pcmChunks.length === 0) throw new Error('Gemini TTS returned no audio. Try again in a moment.');
+      if (pcmChunks.length === 0) throw new Error('The selected voice engine returned no audio. Try again in a moment.');
       await schedulePcmChunk(new Uint8Array(0), true);
       streamFinishedRef.current = true;
 
