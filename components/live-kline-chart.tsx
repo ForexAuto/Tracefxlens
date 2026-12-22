@@ -152,7 +152,7 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
    }
-   if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState!=='filled'&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!layers.tinyFvgs)){
+   if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState!=='filled'&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!finding.structuralContext&&!layers.tinyFvgs)){
     const inverse=finding.kind==='IFVG';
     const color=inverse?'rgba(250,204,21,.48)':finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)';
     const fill=inverse?'rgba(250,204,21,.12)':finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)';
