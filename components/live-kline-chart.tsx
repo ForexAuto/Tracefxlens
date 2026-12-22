@@ -124,10 +124,9 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
    structure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+index,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
   }
   structure.findings.forEach((finding,index)=>{
-   if((finding.kind==='BOS'||finding.kind==='CHoCH')&&layers.breaks&&finding.price!==undefined&&finding.timestamp){
+   if((finding.kind==='BOS'||finding.kind==='CHoCH')&&layers.breaks&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
-    chart.createOverlay({name:'horizontalRayLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price}],styles:{line:{color,size:1,style:'dashed'}}});
-    addTag('tracefx-break-tag-'+index,finding.timestamp,finding.price,finding.kind,color);
+    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
    }
    if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined&&finding.wickPrice!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';

@@ -42,10 +42,10 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  const findings:StructureFinding[]=[];
  if(lastHigh&&last.close>lastHigh.price){
   const kind=previousBearish?'CHoCH':'BOS';bias='Bullish';
-  findings.push({kind,direction:'Bullish',price:lastHigh.price,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed above the latest confirmed swing high against the preceding lower-high/lower-low sequence.':'Latest close broke above the most recently confirmed swing high.'});
+  findings.push({kind,direction:'Bullish',price:lastHigh.price,startTimestamp:lastHigh.timestamp,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed above the latest confirmed swing high against the preceding lower-high/lower-low sequence.':'Latest close broke above the most recently confirmed swing high.'});
  }else if(lastLow&&last.close<lastLow.price){
   const kind=previousBullish?'CHoCH':'BOS';bias='Bearish';
-  findings.push({kind,direction:'Bearish',price:lastLow.price,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed below the latest confirmed swing low against the preceding higher-high/higher-low sequence.':'Latest close broke below the most recently confirmed swing low.'});
+  findings.push({kind,direction:'Bearish',price:lastLow.price,startTimestamp:lastLow.timestamp,timestamp:last.timestamp,detail:kind==='CHoCH'?'Price closed below the latest confirmed swing low against the preceding higher-high/higher-low sequence.':'Latest close broke below the most recently confirmed swing low.'});
  }else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
  const sweepCandidates:StructureFinding[]=[];
  const recentSweepStart=Math.max(0,candles.length-24);
