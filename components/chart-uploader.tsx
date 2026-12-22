@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Upload,
   Maximize2,
@@ -10,15 +10,11 @@ import {
   Download,
   Eye,
   EyeOff,
-  Layers,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { TradingSignalResponse } from '@/lib/trading-data';
 import {
   exportMarkedChartPng,
-  getStructureLayerCounts,
-  MarkupLayerFilter,
-  StructureSubLayer,
 } from '@/lib/chart-markup';
 import { AnnotatedChartOverlay } from '@/components/annotated-chart-overlay';
 
@@ -119,100 +115,30 @@ export function ChartUploader({
   const [markupViewState, setMarkupViewState] = useState<{
     signalRef: TradingSignalResponse | null;
     showMarkup: boolean;
-    layerFilter: MarkupLayerFilter;
-    subLayer: StructureSubLayer;
-  }>({
-    signalRef: signal,
-    showMarkup: true,
-    layerFilter: 'primary',
-    subLayer: 'all',
-  });
+  }>({ signalRef: signal, showMarkup: true });
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   const isSameSignal = markupViewState.signalRef === signal;
   const showMarkup = isSameSignal ? markupViewState.showMarkup : true;
-  const layerFilter: MarkupLayerFilter = isSameSignal
-    ? markupViewState.layerFilter
-    : 'primary';
-  const subLayer: StructureSubLayer = isSameSignal
-    ? markupViewState.subLayer
-    : 'all';
 
   const setShowMarkup = useCallback(
     (updater: boolean | ((prev: boolean) => boolean)) => {
       setMarkupViewState((prev) => {
-        const base =
-          prev.signalRef === signal
-            ? prev
-            : {
-                signalRef: signal,
-                showMarkup: true,
-                layerFilter: 'primary' as MarkupLayerFilter,
-                subLayer: 'all' as StructureSubLayer,
-              };
+        const base = prev.signalRef === signal
+          ? prev
+          : { signalRef: signal, showMarkup: true };
         return {
           ...base,
-          showMarkup:
-            typeof updater === 'function' ? updater(base.showMarkup) : updater,
+          showMarkup: typeof updater === 'function'
+            ? updater(base.showMarkup)
+            : updater,
         };
       });
     },
     [signal]
   );
 
-  const setLayerFilter = useCallback(
-    (nextFilter: MarkupLayerFilter) => {
-      setMarkupViewState((prev) => {
-        const base =
-          prev.signalRef === signal
-            ? prev
-            : {
-                signalRef: signal,
-                showMarkup: true,
-                layerFilter: 'primary' as MarkupLayerFilter,
-                subLayer: 'all' as StructureSubLayer,
-              };
-        return { ...base, layerFilter: nextFilter };
-      });
-    },
-    [signal]
-  );
-
-  const setSubLayer = useCallback(
-    (nextSubLayer: StructureSubLayer) => {
-      setMarkupViewState((prev) => {
-        const base =
-          prev.signalRef === signal
-            ? prev
-            : {
-                signalRef: signal,
-                showMarkup: true,
-                layerFilter: 'primary' as MarkupLayerFilter,
-                subLayer: 'all' as StructureSubLayer,
-              };
-        return { ...base, subLayer: nextSubLayer };
-      });
-    },
-    [signal]
-  );
-
   const hasValidSignal = Boolean(signal && signal.isValidChart && !isAnalyzing);
-  const structureCounts = useMemo(
-    () => getStructureLayerCounts(signal),
-    [signal]
-  );
-
-  const subLayerOptions = useMemo(() => {
-    const items: Array<{ id: StructureSubLayer; label: string; count: number }> = [
-      { id: 'all', label: 'All Layers', count: structureCounts.total },
-      { id: 'zones', label: 'Zones & OB', count: structureCounts.zones },
-      { id: 'fvg', label: 'FVG', count: structureCounts.fvg },
-      { id: 'bos_swings', label: 'BOS & Swings', count: structureCounts.bosSwings },
-      { id: 'liquidity', label: 'Liquidity', count: structureCounts.liquidity },
-      { id: 'trendlines', label: 'Trendlines', count: structureCounts.trendlines },
-    ];
-    return items.filter((item) => item.id === 'all' || item.count > 0);
-  }, [structureCounts]);
 
   const processFile = useCallback(
     async (file: File) => {
@@ -223,12 +149,7 @@ export function ChartUploader({
       }
       try {
         const normalized = await normalizeImageFile(file);
-        setMarkupViewState({
-          signalRef: null,
-          showMarkup: true,
-          layerFilter: 'primary',
-          subLayer: 'all',
-        });
+        setMarkupViewState({ signalRef: null, showMarkup: true });
         onImageChange(normalized);
       } catch {
         setFileError('Could not process screenshot. Please try another image.');
@@ -271,7 +192,7 @@ export function ChartUploader({
     if (!imageDataUrl || !signal || isExporting) return;
     setIsExporting(true);
     try {
-      await exportMarkedChartPng(imageDataUrl, signal, layerFilter, subLayer);
+      await exportMarkedChartPng(imageDataUrl, signal, 'setup', 'all');
     } finally {
       setIsExporting(false);
     }
@@ -285,12 +206,12 @@ export function ChartUploader({
         <label className="text-xs font-medium text-slate-400">
           {hasValidSignal && showMarkup
             ? layerFilter === 'setup'
-              ? `${markedPrefix} · Entry, SL & TPs`
+              ? `${markedPrefix} · Entry, SL & TP`
               : layerFilter === 'primary'
-              ? `${markedPrefix} · Primary Setup`
+              ? `${markedPrefix} · Entry, SL & TP`
               : layerFilter === 'structure'
-              ? `${markedPrefix} · Structure Only`
-              : `${markedPrefix} · Full Structure`
+              ? `${markedPrefix} · Entry, SL & TP`
+              : `${markedPrefix} · Entry, SL & TP`
             : customLabel || 'Chart Screenshot'}
         </label>
         {isAnalyzing ? (
@@ -299,9 +220,7 @@ export function ChartUploader({
           </span>
         ) : hasValidSignal ? (
           <span className="text-xs text-emerald-400">
-            {structureCounts.total > 0
-              ? `${structureCounts.total} structures mapped`
-              : 'Tap Expand to inspect'}
+            Trade levels mapped
           </span>
         ) : null}
       </div>
@@ -378,8 +297,8 @@ export function ChartUploader({
                 <AnnotatedChartOverlay
                   imageDataUrl={imageDataUrl}
                   signal={signal}
-                  layerFilter={layerFilter}
-                  subLayer={subLayer}
+                  layerFilter="setup"
+                  subLayer="all"
                   visible={showMarkup}
                 />
               )}
@@ -442,166 +361,27 @@ export function ChartUploader({
             )}
           </div>
 
-          {/* Post-Analysis Interactive Drawing Toolbar (Primary Setup Default + Full Structure Toggle) */}
+          {/* Minimal post-analysis controls: Entry, SL and TP only */}
           {hasValidSignal && signal && (
-            <div className="border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3 space-y-2">
-              {/* Row 1: Markup Visibility + Primary Setup vs Full Structure Segmented Control */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowMarkup((prev) => !prev)}
-                  className={`flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    showMarkup
-                      ? 'border-sky-500/40 bg-sky-500/12 text-sky-300'
-                      : 'border-slate-800 bg-[#111726] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {showMarkup ? (
-                    <>
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>Markup On</span>
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="h-3.5 w-3.5" />
-                      <span>Original</span>
-                    </>
-                  )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3">
+              <button type="button" onClick={() => setShowMarkup((prev) => !prev)} className={`flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                showMarkup ? 'border-sky-500/40 bg-sky-500/12 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-400 hover:text-slate-200'
+              }`}>
+                {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
+              </button>
+              <div className="flex items-center gap-1.5">
+                <button type="button" disabled={isExporting} onClick={handleDownloadMarked} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50 whitespace-nowrap">
+                  <Download className="h-3.5 w-3.5 text-emerald-400" /><span>{isExporting ? 'Saving...' : 'Save PNG'}</span>
                 </button>
-
-                {showMarkup && (
-                  <div
-                    role="group"
-                    aria-label="Chart structure mode"
-                    className="grid w-full grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-[#090D16] p-1 sm:flex sm:w-auto sm:items-center sm:gap-0.5 sm:p-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setLayerFilter('setup')}
-                      className={`min-h-[34px] rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        layerFilter === 'setup'
-                          ? 'bg-sky-500 text-slate-950 font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      Entry · SL · TP
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLayerFilter('primary')}
-                      className={`min-h-[34px] rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        layerFilter === 'primary'
-                          ? 'bg-sky-500 text-slate-950 font-semibold'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      Primary Setup
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLayerFilter('all');
-                        setSubLayer('all');
-                      }}
-                      className={`flex min-h-[34px] items-center justify-center gap-1 rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        layerFilter === 'all'
-                          ? 'bg-sky-500 text-slate-950 font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      <Layers className="h-3 w-3 shrink-0" />
-                      <span>
-                        Full Structure
-                        {structureCounts.total > 0
-                          ? ` (${structureCounts.total})`
-                          : ''}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLayerFilter('structure')}
-                      className={`min-h-[34px] rounded-md px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        layerFilter === 'structure'
-                          ? 'bg-slate-800 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      Structure Only
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Row 1b: SMC Category Filter Bar when Full Structure or Structure Only is active */}
-              {showMarkup &&
-                (layerFilter === 'all' || layerFilter === 'structure') &&
-                subLayerOptions.length > 2 && (
-                  <div
-                    role="group"
-                    aria-label="Filter market structure categories"
-                    className="flex items-center gap-1 overflow-x-auto pb-0.5"
-                  >
-                    {subLayerOptions.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setSubLayer(opt.id)}
-                        className={`min-h-[32px] rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                          subLayer === opt.id
-                            ? 'border-sky-500/45 bg-sky-500/15 text-sky-200'
-                            : 'border-slate-800/90 bg-[#090D16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label} ({opt.count})
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-              {/* Row 2: Export Marked PNG · Fullscreen Inspect · Replace · Remove */}
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={isExporting}
-                    onClick={handleDownloadMarked}
-                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <Download className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>{isExporting ? 'Saving...' : 'Save PNG'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLightboxOpen(true)}
-                    className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5 text-sky-400" />
-                    <span>Expand</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => fileInputRef.current?.click()}
-                    aria-label="Replace chart screenshot"
-                    className="flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-800 bg-[#111726] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <ImagePlus className="h-3.5 w-3.5 text-slate-400" />
-                    <span>Replace</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onImageChange(null)}
-                    aria-label="Remove chart screenshot"
-                    className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-rose-400 transition-colors hover:border-slate-700 hover:bg-slate-800/60 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                <button type="button" onClick={() => setLightboxOpen(true)} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap">
+                  <Maximize2 className="h-3.5 w-3.5 text-sky-400" /><span>Expand</span>
+                </button>
+                <button type="button" disabled={disabled} onClick={() => fileInputRef.current?.click()} aria-label="Replace chart screenshot" className="flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-800 bg-[#111726] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-50 whitespace-nowrap">
+                  <ImagePlus className="h-3.5 w-3.5 text-slate-400" /><span>Replace</span>
+                </button>
+                <button type="button" disabled={disabled} onClick={() => onImageChange(null)} aria-label="Remove chart screenshot" className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-rose-400 transition-colors hover:border-slate-700 hover:bg-slate-800/60 disabled:opacity-50">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           )}
@@ -663,12 +443,12 @@ export function ChartUploader({
                       {showMarkup ? (
                         <>
                           <Eye className="h-3.5 w-3.5" />
-                          <span>Markup On</span>
+                          <span>Trade Levels On</span>
                         </>
                       ) : (
                         <>
                           <EyeOff className="h-3.5 w-3.5" />
-                          <span>Original</span>
+                          <span>Original Chart</span>
                         </>
                       )}
                     </button>
@@ -713,73 +493,14 @@ export function ChartUploader({
                 <AnnotatedChartOverlay
                   imageDataUrl={imageDataUrl}
                   signal={signal}
-                  layerFilter={layerFilter}
-                  subLayer={subLayer}
+                  layerFilter="setup"
+                  subLayer="all"
                   visible={showMarkup}
                 />
               )}
             </div>
 
-            {/* Bottom Layer Switcher + SMC Category Filter in Fullscreen */}
-            {hasValidSignal && showMarkup && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="mt-3 flex max-w-full flex-col items-center gap-2"
-              >
-                <div className="grid w-full max-w-[95vw] grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#111726] p-1 sm:flex sm:w-auto sm:items-center">
-                  {(
-                    [
-                      { id: 'setup', label: 'Entry · SL · TP' },
-                      { id: 'primary', label: 'Primary Setup' },
-                      {
-                        id: 'all',
-                        label:
-                          structureCounts.total > 0
-                            ? `Full Structure (${structureCounts.total})`
-                            : 'Full Structure',
-                      },
-                      { id: 'structure', label: 'Structure Only' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setLayerFilter(opt.id);
-                        if (opt.id === 'all') setSubLayer('all');
-                      }}
-                      className={`min-h-[38px] rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
-                        layerFilter === opt.id
-                          ? 'bg-sky-500 text-slate-950 font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
 
-                {(layerFilter === 'all' || layerFilter === 'structure') &&
-                  subLayerOptions.length > 2 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto max-w-[95vw] px-1">
-                      {subLayerOptions.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSubLayer(opt.id)}
-                          className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                            subLayer === opt.id
-                              ? 'border-sky-500/50 bg-sky-500/20 text-sky-200'
-                              : 'border-slate-800 bg-slate-900/90 text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          {opt.label} ({opt.count})
-                        </button>
-                      ))}
-                    </div>
-                  )}
-              </div>
-            )}
           </motion.div>
         )}
       </AnimatePresence>

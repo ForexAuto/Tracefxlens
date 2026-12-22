@@ -25,10 +25,8 @@ import {
   SignalType,
   TradingSignalResponse,
 } from '@/lib/trading-data';
-import { getStructureLayerCounts } from '@/lib/chart-markup';
 import { AnalysisProgress } from '@/components/analysis-progress';
 import { TraceFxVoice } from '@/components/tracefx-voice';
-import { ChartAnnotationInspector } from '@/components/chart-annotation-inspector';
 
 interface SignalResultProps {
   signal: TradingSignalResponse | null;
@@ -45,7 +43,6 @@ interface SignalResultProps {
   selectedPair: string;
   selectedTimeframe: string;
   hasChart: boolean;
-  chartImageDataUrl?: string | null;
   onStopAnalysis: () => void;
   onTriggerUpload: () => void;
   onRetry: () => void;
@@ -179,7 +176,6 @@ export function SignalResult({
   selectedPair,
   selectedTimeframe,
   hasChart,
-  chartImageDataUrl,
   onStopAnalysis,
   onTriggerUpload,
   onRetry,
@@ -218,11 +214,6 @@ export function SignalResult({
     const timer = window.setInterval(loadQuote, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [activeQuotePair]);
-
-  const structureCounts = useMemo(
-    () => getStructureLayerCounts(signal),
-    [signal]
-  );
 
   const handleCopyValue = async (key: string, text: string) => {
     try {
@@ -494,7 +485,6 @@ export function SignalResult({
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
             <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
             <button type="button" onClick={() => handleCopyValue('full-ticket', fullTicketText)} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white">{copiedKey === 'full-ticket' ? <><ClipboardCheck className="h-3.5 w-3.5 text-emerald-400" /><span>Copied</span></> : <><Copy className="h-3.5 w-3.5 text-slate-400" /><span>Copy Ticket</span></>}</button>
-            <ChartAnnotationInspector imageDataUrl={chartImageDataUrl} disabled={!signal.isValidChart} />
             <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
         </div>
@@ -884,43 +874,13 @@ export function SignalResult({
           </div>
         </section>
 
-        {(signal.keyLevels.length > 0 || structureCounts.total > 0) && (
+        {signal.keyLevels.length > 0 && (
           <div className="border-t border-slate-800/70 pt-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-300">
-                Mapped Market Structure &amp; SMC Zones
+                Additional Key Levels
               </h3>
-              {structureCounts.total > 0 && (
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
-                  {structureCounts.zones > 0 && (
-                    <span>{structureCounts.zones} Zones/OB</span>
-                  )}
-                  {structureCounts.fvg > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{structureCounts.fvg} FVG</span>
-                    </>
-                  )}
-                  {structureCounts.bosSwings > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{structureCounts.bosSwings} BOS/Swings</span>
-                    </>
-                  )}
-                  {structureCounts.liquidity > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{structureCounts.liquidity} Liquidity</span>
-                    </>
-                  )}
-                  {structureCounts.trendlines > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{structureCounts.trendlines} Trend</span>
-                    </>
-                  )}
-                </div>
-              )}
+
             </div>
 
             {signal.keyLevels.length > 0 && (

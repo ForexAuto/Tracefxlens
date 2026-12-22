@@ -1391,6 +1391,7 @@ Trigger & Tight Stop
             {/* Original chart screenshot for analysis context */}
             <ChartUploader
               imageDataUrl={displayedImageDataUrl}
+              signal={signal && (!isTopDownCrt || activeCrtSlot === 'm5') ? signal : null}
               onImageChange={handleImageChange}
               disabled={isBusy}
               isAnalyzing={isBusy}
@@ -1532,7 +1533,6 @@ Trigger & Tight Stop
               selectedPair={selectedPair}
               selectedTimeframe={isTopDownCrt ? topDownLabel : selectedTimeframe}
               hasChart={isReadyToAnalyze}
-              chartImageDataUrl={imageDataUrl}
               onStopAnalysis={requestStopAnalysis}
               onTriggerUpload={handleTriggerUpload}
               onRetry={handleAnalyze}
