@@ -1,5 +1,6 @@
 import type { DetectedCandleBar } from '@/lib/trading-data';
 import { SmartMoneyConcepts } from 'smart-money-concepts';
+import { scanChartOpticalGeometry } from '@/lib/chart-optical-scanner';
 import { scanChartOpticalGeometry, type ChartOpticalGeometry } from '@/lib/chart-optical-scanner';
 
 export type ChartAnnotationLayer = 'fvg' | 'structure' | 'liquidity' | 'order-blocks';
@@ -522,4 +523,74 @@ export function buildLibraryChartAnnotations(geo: ChartOpticalGeometry): ChartAn
 export function scanChartAnnotations(image: HTMLImageElement, engine: 'optical' | 'library' = 'optical'): ChartAnnotationResult | null {
   const geometry = scanChartOpticalGeometry(image);
   return geometry ? (engine === 'library' ? buildLibraryChartAnnotations(geometry) : buildChartAnnotations(geometry)) : null;
+}
+
+export async function scanChartAnnotationsPython(image: HTMLImageElement): Promise<ChartAnnotationResult | null> {
+  const geo = scanChartOpticalGeometry(image);
+  if (!geo) return null;
+  const candles = geo.candles.map((candle) => {
+    const high = 1000 - candle.highY;
+    const low = 1000 - candle.lowY;
+    let open = 1000 - (candle.bodyTopY + candle.bodyBottomY) / 2;
+    let close = open;
+    if (candle.polarity === 'bullish') {
+      open = 1000 - candle.bodyBottomY;
+      close = 1000 - candle.bodyTopY;
+    } else if (candle.polarity === 'bearish') {
+      open = 1000 - candle.bodyTopY;
+      close = 1000 - candle.bodyBottomY;
+    }
+    return { open, high, low, close, volume: 1 };
+  });
+  const response = await fetch('/api/chart-annotation/smc-python', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ candles, swing_length: Math.max(3, Math.min(12, Math.round(candles.length / 18))), liquidity_range_percent: 0.008 }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || data.detail || 'Python SMC request failed');
+  const annotations: ChartAnnotation[] = [];
+  const xAt = (index: number) => geo.candles[Math.max(0, Math.min(geo.candles.length - 1, index))]?.x ?? 0;
+  const yAt = (price: number) => 1000 - price;
+  const add = (item: ChartAnnotation) => annotations.push(item);
+  data.swings?.forEach((row: any, index: number) => {
+    if (row.HighLow == null || row.Level == null) return;
+    const kind = row.HighLow === 1 ? 'high' : 'low';
+    add({ id: 'py-swing-' + index, kind: 'SWING', label: kind === 'high' ? 'SH' : 'SL', tone: kind === 'high' ? 'bearish' : 'bullish', x1: xAt(index), y1: yAt(row.Level), x2: xAt(index), y2: yAt(row.Level), confidence: 'candidate' });
+  });
+  data.structure?.forEach((row: any, index: number) => {
+    if (row.BrokenIndex == null || row.Level == null) return;
+    const direction = (row.BOS ?? row.CHOCH) === 1 ? 'bullish' : 'bearish';
+    const kind = row.CHOCH != null ? 'CHoCH' : 'BOS';
+    const broken = Number(row.BrokenIndex);
+    add({ id: 'py-' + kind + '-' + index, kind, label: kind + (direction === 'bullish' ? ' ↑' : ' ↓'), tone: direction, x1: xAt(index), y1: yAt(row.Level), x2: xAt(broken), y2: yAt(row.Level), confidence: 'candidate' });
+  });
+  data.fvgs?.forEach((row: any, index: number) => {
+    if (row.FVG == null || row.Top == null || row.Bottom == null) return;
+    const end = row.MitigatedIndex == null || row.MitigatedIndex === 0 ? geo.candles.length - 1 : row.MitigatedIndex;
+    add({ id: 'py-fvg-' + index, kind: 'FVG', label: (row.FVG === 1 ? 'Bullish' : 'Bearish') + ' FVG' + (row.MitigatedIndex ? ' · mitigated' : ''), tone: row.FVG === 1 ? 'bullish' : 'bearish', x1: xAt(index), y1: yAt(row.Top), x2: xAt(end), y2: yAt(row.Bottom), confidence: 'candidate', mitigated: Boolean(row.MitigatedIndex) });
+  });
+  data.orderBlocks?.forEach((row: any, index: number) => {
+    if (row.OB == null || row.Top == null || row.Bottom == null) return;
+    add({ id: 'py-ob-' + index, kind: 'ORDER_BLOCK', label: (row.OB === 1 ? 'Bullish' : 'Bearish') + ' OB · Python SMC', tone: row.OB === 1 ? 'bullish' : 'bearish', x1: xAt(index), y1: yAt(row.Top), x2: geo.detectedPlotBox.rightX, y2: yAt(row.Bottom), confidence: 'candidate' });
+  });
+  data.liquidity?.forEach((row: any, index: number) => {
+    if (row.Liquidity == null || row.Level == null) return;
+    const isHigh = row.Liquidity === 1;
+    const end = row.End == null ? index : row.End;
+    add({ id: 'py-liq-' + index, kind: isHigh ? 'EQH' : 'EQL', label: (isHigh ? 'EQH · BSL' : 'EQL · SSL'), tone: 'neutral', x1: xAt(index), y1: yAt(row.Level), x2: xAt(end), y2: yAt(row.Level), confidence: 'candidate' });
+    if (row.Swept != null && row.Swept > 0) {
+      add({ id: 'py-sweep-' + index, kind: 'SWEEP', label: isHigh ? 'BSL sweep' : 'SSL sweep', tone: 'neutral', x1: xAt(row.Swept), y1: yAt(row.Level), x2: xAt(row.Swept), y2: yAt(row.Level), confidence: 'candidate' });
+    }
+  });
+  return {
+    plotBox: geo.detectedPlotBox,
+    annotations,
+    candleCount: candles.length,
+    pivotCount: annotations.filter((item) => item.kind === 'SWING').length,
+    fvgCount: annotations.filter((item) => item.kind === 'FVG').length,
+    structureCount: annotations.filter((item) => item.kind === 'BOS' || item.kind === 'CHoCH').length,
+    liquidityCount: annotations.filter((item) => item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP').length,
+    orderBlockCount: annotations.filter((item) => item.kind === 'ORDER_BLOCK').length,
+  };
 }

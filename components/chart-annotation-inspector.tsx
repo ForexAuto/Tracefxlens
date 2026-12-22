@@ -7,6 +7,7 @@ import {
   type ChartAnnotationResult,
   renderChartAnnotations,
   scanChartAnnotations,
+  scanChartAnnotationsPython,
 } from '@/lib/chart-annotation-engine';
 
 interface ChartAnnotationInspectorProps {
@@ -27,7 +28,7 @@ export function ChartAnnotationInspector({
 }: ChartAnnotationInspectorProps) {
   const [open, setOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [engineMode, setEngineMode] = useState<'optical' | 'library'>('optical');
+  const [engineMode, setEngineMode] = useState<'optical' | 'library' | 'python'>('optical');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ChartAnnotationResult | null>(null);
   const [visibleLayers, setVisibleLayers] = useState<Set<ChartAnnotationLayer>>(
@@ -43,11 +44,11 @@ export function ChartAnnotationInspector({
     setError(null);
     setResult(null);
     const image = new window.Image();
-    image.onload = () => {
+    image.onload = async () => {
       if (cancelled) return;
       imageRef.current = image;
       try {
-        const scanned = scanChartAnnotations(image, engineMode);
+        const scanned = engineMode === 'python' ? await scanChartAnnotationsPython(image) : scanChartAnnotations(image, engineMode === 'library' ? 'library' : 'optical');
         if (!scanned) {
           setError('The chart geometry could not be measured reliably. Try a clearer screenshot with visible candles.');
           setScanning(false);
@@ -56,7 +57,7 @@ export function ChartAnnotationInspector({
         setResult(scanned);
         setScanning(false);
       } catch {
-        setError('The optical chart scan could not be completed. Please try another screenshot.');
+        setError('The chart scan could not be completed. Please try again.');
         setScanning(false);
       }
     };
@@ -137,7 +138,7 @@ export function ChartAnnotationInspector({
                   <ScanLine className="h-4 w-4 shrink-0 text-sky-400" />
                   <h2 className="text-sm font-semibold text-slate-100 sm:text-base">Chart Structure Inspector</h2>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">{engineMode === 'library' ? 'Third-party TypeScript SMC engine · screenshot-derived approximate OHLC' : 'Optical candle detection · deterministic coordinate rendering · no AI-generated pixel positions'}</p>
+                <p className="mt-1 text-[11px] text-slate-500">{engineMode === 'python' ? 'Python Smart Money Concepts · Render API · screenshot-derived approximate OHLC' : engineMode === 'library' ? 'Third-party TypeScript SMC engine · screenshot-derived approximate OHLC' : 'Optical candle detection · deterministic coordinate rendering · no AI-generated pixel positions'}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close inspector" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white">
                 <X className="h-4 w-4" />
@@ -157,6 +158,7 @@ export function ChartAnnotationInspector({
               <div className="flex items-center gap-1 rounded-lg border border-slate-800 p-1">
                 <button type="button" onClick={() => setEngineMode('optical')} className={'rounded-md px-2 py-1 text-[10px] ' + (engineMode === 'optical' ? 'bg-sky-500/15 text-sky-200' : 'text-slate-500')}>Optical</button>
                 <button type="button" onClick={() => setEngineMode('library')} className={'rounded-md px-2 py-1 text-[10px] ' + (engineMode === 'library' ? 'bg-emerald-500/15 text-emerald-200' : 'text-slate-500')}>TS SMC</button>
+                <button type="button" onClick={() => setEngineMode('python')} className={'rounded-md px-2 py-1 text-[10px] ' + (engineMode === 'python' ? 'bg-violet-500/15 text-violet-200' : 'text-slate-500')}>Python SMC</button>
               </div>
               <span className="ml-auto text-[10px] text-slate-500">Dashed markings = candidates</span>
               <button
@@ -198,7 +200,7 @@ export function ChartAnnotationInspector({
                     ))}
                   </div>
                   <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
-                    {engineMode === 'library' ? 'TS SMC is running on normalized OHLC approximated from the detected screenshot candles, not verified market prices or broker OHLC. Results are for manual visual comparison only; volume, timestamps and price scale are synthetic.' : 'Optical FVGs and swing anchors are measured from visible candle pixels. BOS, CHoCH, liquidity and Order Block markings are heuristic candidates and should be visually checked before use. A screenshot alone cannot establish every ICT rule or confirm an actionable setup.'}
+                    {engineMode !== 'optical' ? 'This engine is running on normalized OHLC approximated from detected screenshot candles, not verified market prices or broker OHLC. Volume and timestamps are synthetic. Swing points require future candles for confirmation, so the latest swings can repaint.' : 'Optical FVGs and swing anchors are measured from visible candle pixels. BOS, CHoCH, liquidity and Order Block markings are heuristic candidates and should be visually checked before use. A screenshot alone cannot establish every ICT rule or confirm an actionable setup.'}
                   </p>
                 </>
               )}
