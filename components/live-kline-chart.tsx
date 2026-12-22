@@ -13,7 +13,7 @@ function normalize(raw:Record<string,unknown>):KLineData|null{
  if(!Number.isFinite(timestamp)||![open,high,low,close].every(v=>Number.isFinite(v)&&v>0)||high<Math.max(open,close,low)||low>Math.min(open,close,high))return null;
  return {timestamp,open,high,low,close,volume:Number(raw.volume??raw.tickVolume??0)||0};
 }
-export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimeframeChange}:{symbol:string;timeframe:string;precision:number;onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void;onBarsChange:(bars:MarketCandle[])=>void}){
+export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimeframeChange,onBarsChange}:{symbol:string;timeframe:string;precision:number;onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void;onBarsChange:(bars:MarketCandle[])=>void}){
  const host=useRef<HTMLDivElement>(null); const stops=useRef(new Map<string,()=>void>());
  const [error,setError]=useState<string|null>(null); const [status,setStatus]=useState<'connecting'|'live'|'delayed'>('connecting');
  const ticker=useMemo(()=>symbol.replace(/[^A-Z0-9]/gi,'').toUpperCase(),[symbol]);
@@ -30,7 +30,7 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
    async getBars({symbol:s,period:p,callback}){
     try{const qs=new URLSearchParams({symbol:s.ticker,interval:intervalFor(p),limit:'500'});const res=await fetch(`/api/live-chart/ohlc?${qs}`,{cache:'no-store'});const data=await res.json();if(!res.ok)throw new Error(data.error||'Unable to load candles.');
      const bars=(Array.isArray(data.bars)?data.bars:[]).map((b:Record<string,unknown>)=>normalize(b)).filter((b:KLineData|null):b is KLineData=>b!==null);
-     if(!bars.length)throw new Error('No valid candles returned for this market.');analysisBars=bars.map(b=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));if(!dead){setStatus('live');onBarsChange(analysisBars.slice(-160));}callback(bars,{forward:false,backward:false});
+     if(!bars.length)throw new Error('No valid candles returned for this market.');analysisBars=bars.map((b:KLineData)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));if(!dead){setStatus('live');onBarsChange(analysisBars.slice(-160));}callback(bars,{forward:false,backward:false});
     }catch(e){if(!dead){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');}callback([],{forward:false,backward:false});}
    },
    subscribeBar({symbol:s,period:p,callback}){
