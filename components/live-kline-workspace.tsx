@@ -1,9 +1,10 @@
 'use client';
 import React,{useMemo,useState} from 'react';
+import dynamic from 'next/dynamic';
 import {Activity,CandlestickChart,Info} from 'lucide-react';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 import {PairSelector} from '@/components/pair-selector';
-import {LiveKlineChart} from '@/components/live-kline-chart';
+const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 import {MARKET_PAIRS} from '@/lib/trading-data';
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 export function LiveKlineWorkspace(){
