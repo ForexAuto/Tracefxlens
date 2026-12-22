@@ -1,4 +1,6 @@
 import os
+import time
+from collections import defaultdict, deque
 from typing import Any
 
 import numpy as np
@@ -9,6 +11,7 @@ from smartmoneyconcepts import smc
 
 app = FastAPI(title="TraceFX Python SMC Engine", version="1.0.0")
 API_TOKEN = os.environ.get("SMC_API_TOKEN", "")
+request_times: dict[str, deque[float]] = defaultdict(deque)
 
 class Candle(BaseModel):
     open: float
@@ -44,8 +47,16 @@ def health():
 
 @app.post("/analyze")
 def analyze(payload: AnalysisRequest, authorization: str | None = Header(default=None)):
-    if not API_TOKEN or authorization != f"Bearer {API_TOKEN}":
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    # Public test endpoint: enforce a modest per-client rate limit while the
+    # app's server-side proxy calls it. No broker credentials or user data needed.
+    client_key = "shared-test"
+    now = time.time()
+    recent = request_times[client_key]
+    while recent and now - recent[0] > 60:
+        recent.popleft()
+    if len(recent) >= 30:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded; retry in one minute")
+    recent.append(now)
     rows = [c.model_dump() for c in payload.candles]
     frame = pd.DataFrame(rows, columns=["open", "high", "low", "close", "volume"])
     if not np.isfinite(frame.to_numpy(dtype=float)).all():

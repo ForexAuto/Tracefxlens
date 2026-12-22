@@ -5,8 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   const endpoint = process.env.SMC_PYTHON_API_URL;
-  const token = process.env.SMC_PYTHON_API_TOKEN;
-  if (!endpoint || !token) {
+  if (!endpoint) {
     return NextResponse.json({ error: 'Python SMC service is not configured.' }, { status: 503 });
   }
   try {
@@ -16,7 +15,7 @@ export async function POST(request: NextRequest) {
     }
     const response = await fetch(endpoint.replace(/\/$/, '') + '/analyze', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       cache: 'no-store',
       signal: AbortSignal.timeout(45000),
