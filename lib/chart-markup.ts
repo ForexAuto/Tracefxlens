@@ -577,9 +577,45 @@ export function computeResolvedChartMarkup(
     ...signal.keyLevels.map((k) => parseChartPrice(k.price)),
   ].filter((n): n is number => n !== null);
 
+  // Cross-check the model's axis calibration against the optically detected candle
+  // envelope. A wrong OCR tick pairing can produce a mathematically neat but incorrect
+  // scale; the chart's visible high/low prices and actual wick envelope provide an
+  // independent geometric check.
+  const envelopeHighPrice = highRefPrice;
+  const envelopeLowPrice = lowRefPrice;
+  const envelope = pixelGeo?.candleEnvelope;
+  const envelopePriceRange =
+    envelopeHighPrice !== null && envelopeLowPrice !== null
+      ? envelopeHighPrice - envelopeLowPrice
+      : 0;
+  const envelopePixelRange = envelope
+    ? envelope.maxLowY - envelope.minHighY
+    : 0;
+  const envelopeSlope =
+    envelopePriceRange > 0 && envelopePixelRange >= 80
+      ? envelopePixelRange / envelopePriceRange
+      : null;
+  const axisCalibrationNeedsCorrection =
+    calibratedSlope !== null &&
+    envelopeSlope !== null &&
+    Math.abs(calibratedSlope - envelopeSlope) / envelopeSlope > 0.22;
+
   let rawPriceToY: (price: number) => number;
 
-  if (calibratedSlope !== null) {
+  if (axisCalibrationNeedsCorrection && envelopeSlope !== null) {
+    // Keep the optically verified live-price line as the absolute anchor, while
+    // taking the price-per-pixel scale from the full candle range.
+    if (currentNum !== null && verifiedLiveY !== null) {
+      rawPriceToY = (p: number) =>
+        verifiedLiveY + (currentNum - p) * envelopeSlope;
+    } else if (envelopeHighPrice !== null && envelope) {
+      rawPriceToY = (p: number) =>
+        envelope.minHighY + (envelopeHighPrice - p) * envelopeSlope;
+    } else {
+      rawPriceToY = (p: number) =>
+        calibratedInterceptB - envelopeSlope * p;
+    }
+  } else if (calibratedSlope !== null) {
     // ONLY anchor intercept to verified live Y-axis badge if it agrees with the multi-tick Y-scale
     // (or if fewer than 2 regular scale ticks existed). Never let a stray line shift true axis ticks!
     if (currentNum !== null && verifiedLiveY !== null) {
