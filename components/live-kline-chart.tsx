@@ -26,9 +26,20 @@ function registerStructureOverlayTemplates(){
    if(coordinates.length<2)return [];
    const meta=(overlay.extendData||{}) as StructureOverlayMeta;
    const first=coordinates[0],last=coordinates[1];
+   const centerX=(first.x+last.x)/2,centerY=(first.y+last.y)/2;
+   const labelWidth=meta.label?Math.max(18,meta.label.length*7+10):0;
+   const halfGap=labelWidth/2;
+   const leftEdge=centerX-halfGap,rightEdge=centerX+halfGap;
+   const horizontal=Math.abs(last.y-first.y)<0.5;
+   const lineFigures=meta.label&&horizontal&&last.x-first.x>labelWidth+12
+    ?[
+      {type:'line' as const,attrs:{coordinates:[first,{x:leftEdge,y:centerY}]},styles:{color:meta.color,size:1.5,style:'dashed' as const}},
+      {type:'line' as const,attrs:{coordinates:[{x:rightEdge,y:centerY},last]},styles:{color:meta.color,size:1.5,style:'dashed' as const}}
+     ]
+    :[{type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}}];
    return [
-    {type:'line' as const,attrs:{coordinates},styles:{color:meta.color,size:1.5,style:'dashed' as const}},
-    ...(meta.label?[{type:'text' as const,attrs:{x:(first.x+last.x)/2,y:(first.y+last.y)/2,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(0,0,0,0)',paddingLeft:0,paddingRight:0,paddingTop:0,paddingBottom:0}}]:[])
+    ...lineFigures,
+    ...(meta.label?[{type:'text' as const,attrs:{x:centerX,y:centerY,text:meta.label,align:'center' as const,baseline:'middle' as const},styles:{color:meta.color,size:10,backgroundColor:'rgba(0,0,0,0)',paddingLeft:0,paddingRight:0,paddingTop:0,paddingBottom:0}}]:[])
    ];
   }
  });
