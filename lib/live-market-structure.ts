@@ -23,7 +23,7 @@ export interface MarketStructureSnapshot {
  candleCount:number;
 }
 export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnapshot|null{
- const candles=input.filter(c=>[c.timestamp,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).slice(-160);
+ const candles=input.filter(c=>[c.timestamp,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).slice(-500);
  if(candles.length<12)return null;
  const pivots:StructureSwingPoint[]=[];
  for(let i=2;i<candles.length-2;i++){
@@ -61,11 +61,11 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
    break;
   }
  }
- findings.push(...breakEvents.slice(-6));
+ findings.push(...breakEvents.slice(-40));
  if(structureDirection)bias=structureDirection;
  else if(previousBullish)bias='Bullish';else if(previousBearish)bias='Bearish';
  const sweepCandidates:StructureFinding[]=[];
- const recentSweepStart=Math.max(0,candles.length-24);
+ const recentSweepStart=0;
  for(let i=recentSweepStart;i<candles.length;i++){
   const candle=candles[i];
   const priorHighs=highs.filter(point=>point.timestamp<candle.timestamp&&candle.timestamp-point.timestamp<=60*(candles.length>1?(candles[1].timestamp-candles[0].timestamp):0));
@@ -84,8 +84,8 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   }
  }
  findings.push(...sweepCandidates.slice(-4));
- const recentStart=Math.max(0,candles.length-60);
- for(let i=Math.max(recentStart+2,candles.length-24);i<candles.length;i++){
+ const recentStart=0;
+ for(let i=Math.max(recentStart+2,2);i<candles.length;i++){
   const first=candles[i-2],third=candles[i];
   if(third.low>first.high){
    const zoneLow=first.high,zoneHigh=third.low;
@@ -99,14 +99,23 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   }
  }
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
-  if(items.length<2)return;const a=items[items.length-2],b=items[items.length-1];
-  if(Math.abs(a.price-b.price)<=Math.max(atr*0.12,Math.abs(last.close)*0.00003))findings.push({kind,direction:'Neutral',price:(a.price+b.price)/2,startTimestamp:a.timestamp,timestamp:b.timestamp,detail:'Two confirmed pivots are within the volatility-adjusted equality tolerance.'});
+  const matches:StructureFinding[]=[];
+  for(let j=1;j<items.length;j++){
+   for(let i=j-1;i>=0&&j-i<=60;i--){
+    const a=items[i],b=items[j];
+    if(Math.abs(a.price-b.price)<=Math.max(atr*0.12,Math.abs(last.close)*0.00003)){
+     matches.push({kind,direction:'Neutral',price:(a.price+b.price)/2,startTimestamp:a.timestamp,timestamp:b.timestamp,detail:'Two confirmed pivots are within the volatility-adjusted equality tolerance.'});
+     break;
+    }
+   }
+  }
+  findings.push(...matches.slice(-30));
  };
  compare(highs,'Equal highs');compare(lows,'Equal lows');
  const deduplicated=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i);
- const recentBreaks=deduplicated.filter(f=>f.kind==='BOS'||f.kind==='CHoCH').slice(-6);
- const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-10);
+ const recentBreaks=deduplicated.filter(f=>f.kind==='BOS'||f.kind==='CHoCH').slice(-40);
+ const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-100);
  const unique=[...recentBreaks,...otherFindings].sort((a,b)=>(b.timestamp??0)-(a.timestamp??0));
- return {bias,lastPrice:last.close,lastTimestamp:last.timestamp,swingHigh:lastHigh?.price??null,swingLow:lastLow?.price??null,swingPoints:pivots.slice(-10),findings:unique,candleCount:candles.length};
+ return {bias,lastPrice:last.close,lastTimestamp:last.timestamp,swingHigh:lastHigh?.price??null,swingLow:lastLow?.price??null,swingPoints:pivots.slice(-250),findings:unique,candleCount:candles.length};
 }
 export function formatStructurePrice(value:number,precision:number){return value.toFixed(precision);}
