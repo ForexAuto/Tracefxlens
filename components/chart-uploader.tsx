@@ -401,13 +401,13 @@ export function ChartUploader({
           )}
           {/* Minimal post-analysis controls: Entry, SL and TP only */}
           {hasValidSignal && signal && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3">
-              <button type="button" onClick={() => setShowMarkup((prev) => !prev)} className={`flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+            <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-x-auto overscroll-x-contain border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button type="button" onClick={() => setShowMarkup((prev) => !prev)} className={`flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 showMarkup ? 'border-sky-500/40 bg-sky-500/12 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-400 hover:text-slate-200'
               }`}>
                 {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
               </button>
-              <div className="flex items-center gap-1.5">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 <button type="button" disabled={isAiCalibrating} onClick={handleAiAxisCalibration} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-500/15 disabled:opacity-50 whitespace-nowrap">
                   <Sparkles className="h-3.5 w-3.5" /><span>{isAiCalibrating ? 'Reading axis...' : 'AI Calibrate'}</span>
                 </button>
