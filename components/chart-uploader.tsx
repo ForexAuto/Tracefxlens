@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { TradingSignalResponse } from '@/lib/trading-data';
@@ -18,6 +19,7 @@ import {
 } from '@/lib/chart-markup';
 import { AnnotatedChartOverlay } from '@/components/annotated-chart-overlay';
 import type { ManualAxisCalibration } from '@/lib/chart-markup';
+import { buildVisionEnhancementPayload } from '@/lib/chart-vision-enhancer';
 
 interface ChartUploaderProps {
   imageDataUrl: string | null;
@@ -125,6 +127,8 @@ export function ChartUploader({
   const [upperY, setUpperY] = useState<number | null>(null);
   const [lowerY, setLowerY] = useState<number | null>(null);
   const [manualAxisCalibration, setManualAxisCalibration] = useState<ManualAxisCalibration | null>(null);
+  const [isAiCalibrating, setIsAiCalibrating] = useState(false);
+  const [calibrationMessage, setCalibrationMessage] = useState<string | null>(null);
 
   const isSameSignal = markupViewState.signalRef === signal;
   const showMarkup = isSameSignal ? markupViewState.showMarkup : true;
@@ -194,6 +198,42 @@ export function ChartUploader({
     if (disabled) return;
     const file = e.dataTransfer.files?.[0];
     if (file) processFile(file);
+  };
+
+  const handleAiAxisCalibration = async () => {
+    if (!imageDataUrl || isAiCalibrating) return;
+    setIsAiCalibrating(true);
+    setCalibrationMessage(null);
+    try {
+      const vision = await buildVisionEnhancementPayload(imageDataUrl);
+      if (!vision?.rulerGridDataUrl || !vision.rightEdgeZoomDataUrl || !vision.detectedAxisTicks?.length) {
+        throw new Error('Could not locate enough readable price-axis tick positions. Try a clearer screenshot with the right price scale visible.');
+      }
+      const response = await fetch('/api/analyze/calibrate-axis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl,
+          rulerGridDataUrl: vision.rulerGridDataUrl,
+          rightEdgeZoomDataUrl: vision.rightEdgeZoomDataUrl,
+          detectedAxisTicks: vision.detectedAxisTicks,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.calibration) {
+        throw new Error(payload.error || 'AI could not verify the price axis.');
+      }
+      setManualAxisCalibration(payload.calibration as ManualAxisCalibration);
+      setCalibrationMessage(
+        `AI matched ${payload.matchedTickCount} price labels. Check the overlay before exporting.`
+      );
+      setCalibrationOpen(false);
+      setCaptureTarget(null);
+    } catch (error) {
+      setCalibrationMessage(error instanceof Error ? error.message : 'AI axis calibration failed.');
+    } finally {
+      setIsAiCalibrating(false);
+    }
   };
 
   const handleDownloadMarked = async () => {
@@ -364,6 +404,9 @@ export function ChartUploader({
             )}
           </div>
 
+          {hasValidSignal && calibrationMessage && (
+            <p className="border-t border-slate-800 bg-[#0B1220] px-3 py-2 text-[11px] leading-relaxed text-slate-300">{calibrationMessage}</p>
+          )}
           {hasValidSignal && signal && calibrationOpen && (
             <div className="border-t border-slate-800 bg-[#0B1220] p-3 space-y-3">
               <div>
@@ -396,6 +439,9 @@ export function ChartUploader({
                 {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
               </button>
               <div className="flex items-center gap-1.5">
+                <button type="button" disabled={isAiCalibrating} onClick={handleAiAxisCalibration} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-500/15 disabled:opacity-50 whitespace-nowrap">
+                  <Sparkles className="h-3.5 w-3.5" /><span>{isAiCalibrating ? 'Reading axis...' : 'AI Calibrate'}</span>
+                </button>
                 <button type="button" onClick={() => { setCalibrationOpen((open) => !open); setCaptureTarget(null); }} className={`flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${manualAxisCalibration ? 'border-emerald-500/40 text-emerald-300' : 'border-slate-800 bg-[#111726] text-slate-300 hover:text-white'}`}>
                   <span>{manualAxisCalibration ? 'Axis Calibrated' : 'Calibrate Axis'}</span>
                 </button>
