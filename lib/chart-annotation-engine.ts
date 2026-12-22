@@ -1,4 +1,5 @@
 import type { DetectedCandleBar } from '@/lib/trading-data';
+import { SmartMoneyConcepts } from 'smart-money-concepts';
 import { scanChartOpticalGeometry, type ChartOpticalGeometry } from '@/lib/chart-optical-scanner';
 
 export type ChartAnnotationLayer = 'fvg' | 'structure' | 'liquidity' | 'order-blocks';
@@ -403,7 +404,122 @@ export function renderChartAnnotations(
   }
 }
 
-export function scanChartAnnotations(image: HTMLImageElement): ChartAnnotationResult | null {
+
+/**
+ * Experimental third-party engine adapter.
+ * The library requires OHLCV; screenshot candles are therefore converted to
+ * normalized relative OHLC values from the optical scanner. These are NOT
+ * recovered market prices and the output is explicitly an approximate visual test.
+ */
+export function buildLibraryChartAnnotations(geo: ChartOpticalGeometry): ChartAnnotationResult {
+  const candles = geo.candles;
+  const annotations: ChartAnnotation[] = [];
+  const plot = geo.detectedPlotBox;
+  const xAt = (index: number) => candles[index]?.x ?? 0;
+  const yAt = (price: number) => 1000 - price;
+  const ohlc = candles.map((candle, index) => {
+    const high = 1000 - candle.highY;
+    const low = 1000 - candle.lowY;
+    let open: number;
+    let close: number;
+    if (candle.polarity === 'bullish') {
+      open = 1000 - candle.bodyBottomY;
+      close = 1000 - candle.bodyTopY;
+    } else if (candle.polarity === 'bearish') {
+      open = 1000 - candle.bodyTopY;
+      close = 1000 - candle.bodyBottomY;
+    } else {
+      open = close = 1000 - (candle.bodyTopY + candle.bodyBottomY) / 2;
+    }
+    return { time: (index + 1) * 3600, open, high, low, close, volume: 1 };
+  });
+
+  const smc = new SmartMoneyConcepts({
+    swingsLengthInput: Math.max(3, Math.min(12, Math.round(candles.length / 14))),
+    equalHighsLowsLengthInput: 3,
+    equalHighsLowsThresholdInput: 0.08,
+    swingOrderBlocksSizeInput: 4,
+    internalOrderBlocksSizeInput: 4,
+    onlyTradeFreshOBs: true,
+    maxOBMitigations: 1,
+    fairValueGapsThresholdInput: true,
+  });
+  const alerts = smc.updateBulk(ohlc);
+  alerts.forEach((alert, index) => {
+    const candle = candles[index];
+    if (!candle) return;
+    const add = (id: string, kind: ChartAnnotation['kind'], label: string, tone: ChartAnnotation['tone'], y: number) => {
+      annotations.push({ id: 'smc-' + id + '-' + index, kind, label, tone, x1: candle.x, y1: y, x2: candle.x, y2: y, confidence: 'candidate' });
+    };
+    if (alert.swingBullishBOS || alert.internalBullishBOS) add('bull-bos', 'BOS', 'BOS ↑', 'bullish', candle.highY);
+    if (alert.swingBearishBOS || alert.internalBearishBOS) add('bear-bos', 'BOS', 'BOS ↓', 'bearish', candle.lowY);
+    if (alert.swingBullishCHoCH || alert.internalBullishCHoCH) add('bull-choch', 'CHoCH', 'CHoCH ↑', 'bullish', candle.highY);
+    if (alert.swingBearishCHoCH || alert.internalBearishCHoCH) add('bear-choch', 'CHoCH', 'CHoCH ↓', 'bearish', candle.lowY);
+    if (alert.equalHighs) add('eqh', 'EQH', 'EQH · BSL', 'neutral', candle.highY);
+    if (alert.equalLows) add('eql', 'EQL', 'EQL · SSL', 'neutral', candle.lowY);
+    if (alert.liquidityGrab) add('grab', 'SWEEP', 'Liquidity grab', 'neutral', candle.polarity === 'bullish' ? candle.lowY : candle.highY);
+    if (alert.bullishFairValueGap && index >= 2) {
+      const top = candles[index].lowY;
+      const bottom = candles[index - 2].highY;
+      if (bottom > top) annotations.push({ id: 'smc-fvg-bull-' + index, kind: 'FVG', label: 'Bullish FVG', tone: 'bullish', x1: xAt(index - 1), y1: top, x2: plot.rightX, y2: bottom, confidence: 'candidate' });
+    }
+    if (alert.bearishFairValueGap && index >= 2) {
+      const top = candles[index - 2].lowY;
+      const bottom = candles[index].highY;
+      if (bottom > top) annotations.push({ id: 'smc-fvg-bear-' + index, kind: 'FVG', label: 'Bearish FVG', tone: 'bearish', x1: xAt(index - 1), y1: top, x2: plot.rightX, y2: bottom, confidence: 'candidate' });
+    }
+  });
+
+  const orderBlocks = smc.getOrderBlocks();
+  for (const [group, blocks] of [['swing', orderBlocks.swing], ['internal', orderBlocks.internal]] as const) {
+    for (const block of blocks) {
+      const index = Math.round(block.barTime / 3600) - 1;
+      if (index < 0 || index >= candles.length) continue;
+      const origin = candles[index];
+      annotations.push({
+        id: 'smc-ob-' + group + '-' + index,
+        kind: 'ORDER_BLOCK',
+        label: (block.bias === 1 ? 'Bullish' : 'Bearish') + ' OB · ' + group,
+        tone: block.bias === 1 ? 'bullish' : 'bearish',
+        x1: origin.x - origin.width / 2,
+        y1: origin.highY,
+        x2: plot.rightX,
+        y2: origin.lowY,
+        confidence: 'candidate',
+        mitigated: block.mitigated,
+      });
+    }
+  }
+
+  const liquidityGrabs = smc.getLiquidityGrabs(20);
+  for (const grab of liquidityGrabs) {
+    const index = grab.barIndex;
+    const candle = candles[index];
+    if (!candle) continue;
+    annotations.push({
+      id: 'smc-grab-detail-' + index,
+      kind: 'SWEEP',
+      label: grab.type === 'HighsGrab' ? 'BSL grab' : 'SSL grab',
+      tone: 'neutral',
+      x1: candle.x, y1: grab.type === 'HighsGrab' ? candle.highY : candle.lowY,
+      x2: candle.x, y2: grab.type === 'HighsGrab' ? candle.highY : candle.lowY,
+      confidence: 'candidate',
+    });
+  }
+
+  return {
+    plotBox: plot,
+    annotations,
+    candleCount: candles.length,
+    pivotCount: 0,
+    fvgCount: annotations.filter((item) => item.kind === 'FVG').length,
+    structureCount: annotations.filter((item) => item.kind === 'BOS' || item.kind === 'CHoCH').length,
+    liquidityCount: annotations.filter((item) => item.kind === 'EQH' || item.kind === 'EQL' || item.kind === 'SWEEP').length,
+    orderBlockCount: annotations.filter((item) => item.kind === 'ORDER_BLOCK').length,
+  };
+}
+
+export function scanChartAnnotations(image: HTMLImageElement, engine: 'optical' | 'library' = 'optical'): ChartAnnotationResult | null {
   const geometry = scanChartOpticalGeometry(image);
-  return geometry ? buildChartAnnotations(geometry) : null;
+  return geometry ? (engine === 'library' ? buildLibraryChartAnnotations(geometry) : buildChartAnnotations(geometry)) : null;
 }
