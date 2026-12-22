@@ -326,3 +326,46 @@ export async function loadWorkspaceState(): Promise<PersistedWorkspaceState | nu
 
   return null;
 }
+
+
+export interface PersistedLiveChartBars {
+  pair: string;
+  timeframe: string;
+  bars: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
+  updatedAt: number;
+}
+const LIVE_CHART_CACHE_KEY = 'live_chart_ohlc_cache_v1';
+export async function saveLiveChartBars(pair: string, timeframe: string, bars: PersistedLiveChartBars['bars']): Promise<void> {
+  if (typeof window === 'undefined' || !pair || !timeframe || !bars.length) return;
+  const payload: PersistedLiveChartBars = { pair, timeframe, bars: bars.slice(-500), updatedAt: Date.now() };
+  try {
+    const db = await openAppDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(payload, LIVE_CHART_CACHE_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart cache write failed')); };
+    });
+  } catch {
+    try { window.localStorage.setItem(LIVE_CHART_CACHE_KEY, JSON.stringify(payload)); } catch { /* Cache is optional. */ }
+  }
+}
+export async function loadLiveChartBars(pair: string, timeframe: string): Promise<PersistedLiveChartBars | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const db = await openAppDatabase();
+    const record = await new Promise<PersistedLiveChartBars | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(LIVE_CHART_CACHE_KEY);
+      req.onsuccess = () => { db.close(); resolve((req.result as PersistedLiveChartBars) || null); };
+      req.onerror = () => { db.close(); reject(req.error || new Error('Live chart cache read failed')); };
+    });
+    if (record?.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars)) return record;
+  } catch { /* Try the local fallback. */ }
+  try {
+    const raw = window.localStorage.getItem(LIVE_CHART_CACHE_KEY);
+    if (!raw) return null;
+    const record = JSON.parse(raw) as PersistedLiveChartBars;
+    return record.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars) ? record : null;
+  } catch { return null; }
+}

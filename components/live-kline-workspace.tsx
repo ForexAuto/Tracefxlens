@@ -6,10 +6,11 @@ import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/l
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 import {MARKET_PAIRS} from '@/lib/trading-data';
+import {loadLiveChartBars,saveLiveChartBars} from '@/lib/workspace-storage';
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
 export function LiveKlineWorkspace(){
- const [pair,setPair]=useState('XAU/USD');const [tf,setTf]=useState('H1');const [preferencesLoaded,setPreferencesLoaded]=useState(false);const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);
+ const [pair,setPair]=useState('XAU/USD');const [tf,setTf]=useState('H1');const [preferencesLoaded,setPreferencesLoaded]=useState(false);const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);const [cachedBarsLoaded,setCachedBarsLoaded]=useState(false);
  useEffect(()=>{
   try{
    const raw=localStorage.getItem(LIVE_CHART_PREFS_KEY);
@@ -24,10 +25,12 @@ export function LiveKlineWorkspace(){
   if(!preferencesLoaded)return;
   try{localStorage.setItem(LIVE_CHART_PREFS_KEY,JSON.stringify({pair,timeframe:tf}));}catch{/* Storage may be unavailable; chart remains usable. */}
  },[pair,tf,preferencesLoaded]);
+ useEffect(()=>{if(!preferencesLoaded)return;let active=true;setCachedBarsLoaded(false);void loadLiveChartBars(pair,tf).then(record=>{if(active&&record)setMarketBars(record.bars);}).finally(()=>{if(active)setCachedBarsLoaded(true);});return()=>{active=false;};},[pair,tf,preferencesLoaded]);
+ useEffect(()=>{if(!preferencesLoaded||!cachedBarsLoaded||marketBars.length<12)return;const timer=window.setTimeout(()=>{void saveLiveChartBars(pair,tf,marketBars);},500);return()=>window.clearTimeout(timer);},[pair,tf,marketBars,preferencesLoaded,cachedBarsLoaded]);
  const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);const precision=info?.decimals??(pair.includes('JPY')?3:5);const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
  return <div className="min-h-screen bg-[#090D16]"><AppHeaderWithSidebar activeRoute="live-chart"/><main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6">
   <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[.16em] text-sky-400"><CandlestickChart className="h-3.5 w-3.5"/>Live market workspace</div><h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Live Chart Analysis</h1></div></div>
-  {preferencesLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} onPairChange={(next)=>{setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
+  {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} initialBars={marketBars} onPairChange={(next)=>{setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
   <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
    <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2></div><span className="text-[10px] text-slate-500">OHLC-derived · ${tf}</span></div>
    {!structure?<p className="text-xs text-slate-500">Waiting for enough historical candles to confirm market structure…</p>:<>
