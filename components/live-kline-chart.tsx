@@ -18,7 +18,7 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
  const period=useMemo<Period>(()=>{const cfg:Record<string,Period>={M1:{span:1,type:'minute'},M5:{span:5,type:'minute'},M15:{span:15,type:'minute'},M30:{span:30,type:'minute'},H1:{span:1,type:'hour'},H4:{span:4,type:'hour'},D1:{span:1,type:'day'}};return cfg[timeframe]||cfg.H1;},[timeframe]);
  useEffect(()=>{
   if(!host.current)return; let dead=false; setError(null);setStatus('connecting');const el=host.current;
-  const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'}}}});
+  const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},tooltip:{showRule:'follow_cross'}}}});
   if(!chart) return;
   chart.setSymbol({ticker,pricePrecision:precision,volumePrecision:0});chart.setPeriod(period);
   chart.setDataLoader({
