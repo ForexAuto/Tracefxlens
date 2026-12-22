@@ -17,6 +17,7 @@ import {
   exportMarkedChartPng,
 } from '@/lib/chart-markup';
 import { AnnotatedChartOverlay } from '@/components/annotated-chart-overlay';
+import type { ManualAxisCalibration } from '@/lib/chart-markup';
 
 interface ChartUploaderProps {
   imageDataUrl: string | null;
@@ -117,6 +118,13 @@ export function ChartUploader({
     showMarkup: boolean;
   }>({ signalRef: signal, showMarkup: true });
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [captureTarget, setCaptureTarget] = useState<'upper' | 'lower' | null>(null);
+  const [upperPriceInput, setUpperPriceInput] = useState('');
+  const [lowerPriceInput, setLowerPriceInput] = useState('');
+  const [upperY, setUpperY] = useState<number | null>(null);
+  const [lowerY, setLowerY] = useState<number | null>(null);
+  const [manualAxisCalibration, setManualAxisCalibration] = useState<ManualAxisCalibration | null>(null);
 
   const isSameSignal = markupViewState.signalRef === signal;
   const showMarkup = isSameSignal ? markupViewState.showMarkup : true;
@@ -192,7 +200,7 @@ export function ChartUploader({
     if (!imageDataUrl || !signal || isExporting) return;
     setIsExporting(true);
     try {
-      await exportMarkedChartPng(imageDataUrl, signal, 'setup', 'all');
+      await exportMarkedChartPng(imageDataUrl, signal, 'setup', 'all', manualAxisCalibration);
     } finally {
       setIsExporting(false);
     }
@@ -294,6 +302,7 @@ export function ChartUploader({
                   layerFilter="setup"
                   subLayer="all"
                   visible={showMarkup}
+                  manualAxisCalibration={manualAxisCalibration}
                 />
               )}
 
@@ -355,6 +364,29 @@ export function ChartUploader({
             )}
           </div>
 
+          {hasValidSignal && signal && calibrationOpen && (
+            <div className="border-t border-slate-800 bg-[#0B1220] p-3 space-y-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-100">Calibrate the actual price axis</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Tap two printed price labels on the chart itself. Enter their exact prices; use an upper and a lower label. This overrides automatic axis guesses for this chart.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1 text-[11px] text-slate-400">Upper price
+                  <input inputMode="decimal" value={upperPriceInput} onChange={(e) => setUpperPriceInput(e.target.value)} placeholder="e.g. 3720.70" className="h-10 w-full rounded-lg border border-slate-700 bg-[#111827] px-2 text-sm text-white outline-none focus:border-sky-500" />
+                  <button type="button" onClick={() => setCaptureTarget('upper')} className={`w-full rounded-lg border px-2 py-2 text-xs ${upperY !== null ? 'border-emerald-500/40 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>{upperY !== null ? 'Upper point captured ✓' : 'Tap upper label on chart'}</button>
+                </label>
+                <label className="space-y-1 text-[11px] text-slate-400">Lower price
+                  <input inputMode="decimal" value={lowerPriceInput} onChange={(e) => setLowerPriceInput(e.target.value)} placeholder="e.g. 3569.20" className="h-10 w-full rounded-lg border border-slate-700 bg-[#111827] px-2 text-sm text-white outline-none focus:border-sky-500" />
+                  <button type="button" onClick={() => setCaptureTarget('lower')} className={`w-full rounded-lg border px-2 py-2 text-xs ${lowerY !== null ? 'border-emerald-500/40 text-emerald-300' : 'border-slate-700 text-slate-300'}`}>{lowerY !== null ? 'Lower point captured ✓' : 'Tap lower label on chart'}</button>
+                </label>
+              </div>
+              {captureTarget && <p className="text-xs font-medium text-sky-300">Now tap the {captureTarget} price label on the chart.</p>}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" onClick={() => { setCalibrationOpen(false); setCaptureTarget(null); }} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Cancel</button>
+                <button type="button" disabled={!Number.isFinite(Number(upperPriceInput)) || !Number.isFinite(Number(lowerPriceInput)) || Number(upperPriceInput) <= Number(lowerPriceInput) || upperY === null || lowerY === null || upperY >= lowerY} onClick={() => { setManualAxisCalibration({ upperPrice: Number(upperPriceInput), upperY: upperY!, lowerPrice: Number(lowerPriceInput), lowerY: lowerY! }); setCalibrationOpen(false); setCaptureTarget(null); }} className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Apply calibration</button>
+              </div>
+            </div>
+          )}
           {/* Minimal post-analysis controls: Entry, SL and TP only */}
           {hasValidSignal && signal && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3">
@@ -364,6 +396,9 @@ export function ChartUploader({
                 {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
               </button>
               <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => { setCalibrationOpen((open) => !open); setCaptureTarget(null); }} className={`flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${manualAxisCalibration ? 'border-emerald-500/40 text-emerald-300' : 'border-slate-800 bg-[#111726] text-slate-300 hover:text-white'}`}>
+                  <span>{manualAxisCalibration ? 'Axis Calibrated' : 'Calibrate Axis'}</span>
+                </button>
                 <button type="button" disabled={isExporting} onClick={handleDownloadMarked} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50 whitespace-nowrap">
                   <Download className="h-3.5 w-3.5 text-emerald-400" /><span>{isExporting ? 'Saving...' : 'Save PNG'}</span>
                 </button>
