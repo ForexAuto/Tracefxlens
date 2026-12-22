@@ -20,6 +20,8 @@ export function LiveKlineChart({symbol,timeframe,precision}:{symbol:string;timef
   if(!host.current)return; let dead=false; setError(null);setStatus('connecting');const el=host.current;
   const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},tooltip:{showRule:'follow_cross'}}}});
   if(!chart) return;
+  // Match the user's reference screenshot: approximately 15px per candle slot.
+  chart.setBarSpace(15);
   chart.setSymbol({ticker,pricePrecision:precision,volumePrecision:0});chart.setPeriod(period);
   chart.setDataLoader({
    async getBars({symbol:s,period:p,callback}){
