@@ -23,7 +23,7 @@ export interface MarketStructureSnapshot {
  candleCount:number;
 }
 export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnapshot|null{
- const candles=input.filter(c=>[c.timestamp,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).slice(-500);
+ const candles=input.filter(c=>[c.timestamp,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).sort((a,b)=>a.timestamp-b.timestamp).slice(-500);
  if(candles.length<12)return null;
  const pivots:StructureSwingPoint[]=[];
  for(let i=2;i<candles.length-2;i++){
