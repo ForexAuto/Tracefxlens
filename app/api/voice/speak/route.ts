@@ -79,8 +79,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (canUsePiper && piperUrl && piperToken) {
+    const requestId = crypto.randomUUID();
+    let response: Response;
     try {
-      const response = await fetch(`${piperUrl}/synthesize`, {
+      response = await fetch(`${piperUrl}/synthesize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${piperToken}` },
         body: JSON.stringify({ text }),
@@ -88,23 +90,68 @@ export async function POST(request: NextRequest) {
         signal: AbortSignal.timeout(85000),
         cache: 'no-store',
       });
-      const result = await response.json().catch(() => ({}));
-      if (response.ok && typeof result.audio === 'string' && result.audio) {
+    } catch (error) {
+      const cause = error instanceof Error && 'cause' in error ? (error as Error & { cause?: { code?: string } }).cause : undefined;
+      const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      const category = timedOut ? 'timeout' : 'connection';
+      console.error('[voice:piper] request failed', {
+        requestId,
+        category,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorCode: cause?.code || null,
+      });
+      if (requestedProvider === 'piper') {
+        return NextResponse.json({
+          error: timedOut
+            ? 'Piper did not respond before the 85-second limit. The service may be starting or synthesis may be too slow.'
+            : 'TraceFX could not connect to the Piper service. Check the Piper service status and network connection.',
+          diagnostic: { category, requestId },
+        }, { status: timedOut ? 504 : 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
+
+    if (response!) {
+      let result: { audio?: unknown; mimeType?: unknown; model?: unknown; detail?: unknown } = {};
+      let validJson = true;
+      try {
+        result = await response.json();
+      } catch {
+        validJson = false;
+      }
+
+      if (response.ok && validJson && typeof result.audio === 'string' && result.audio) {
         return NextResponse.json(
-          { audio: result.audio, mimeType: result.mimeType || 'audio/pcm;rate=24000', model: result.model || 'piper-en_GB-jarvis-high', provider: 'piper' },
+          { audio: result.audio, mimeType: typeof result.mimeType === 'string' ? result.mimeType : 'audio/pcm;rate=24000', model: typeof result.model === 'string' ? result.model : 'piper-en_GB-jarvis-high', provider: 'piper' },
           { headers: { 'Cache-Control': 'no-store' } },
         );
       }
-      const detail = typeof result.detail === 'string' ? result.detail : 'Piper could not generate the narration.';
+
+      const category = !validJson ? 'invalid_response' : response.status === 401 || response.status === 403 ? 'authentication'
+        : response.status === 429 ? 'busy' : response.status >= 500 ? 'piper_server' : 'http_error';
+      console.error('[voice:piper] service response failed', {
+        requestId,
+        category,
+        status: response.status,
+        validJson,
+        hasAudio: typeof result.audio === 'string' && Boolean(result.audio),
+      });
+
+      const detail = typeof result.detail === 'string' ? result.detail : '';
+      const safeError = category === 'authentication'
+        ? 'Piper rejected the service credentials. Check that PIPER_TTS_TOKEN matches PIPER_API_TOKEN.'
+        : category === 'busy'
+        ? 'Piper is already processing another narration. Please try again shortly.'
+        : category === 'invalid_response'
+        ? 'Piper returned an unreadable response. Check the Piper service logs.'
+        : category === 'piper_server'
+        ? 'Piper encountered an internal error while generating audio.'
+        : detail.slice(0, 300) || `Piper returned HTTP ${response.status}.`;
+
       if (requestedProvider === 'piper') {
-        return NextResponse.json({ error: detail.slice(0, 500) }, {
-          status: response.status === 429 ? 429 : response.status === 504 ? 504 : 502,
+        return NextResponse.json({ error: safeError, diagnostic: { category, status: response.status, requestId } }, {
+          status: response.status === 429 ? 429 : category === 'authentication' ? 502 : 502,
           headers: { 'Cache-Control': 'no-store' },
         });
-      }
-    } catch {
-      if (requestedProvider === 'piper') {
-        return NextResponse.json({ error: 'Piper voice service is temporarily unavailable or took too long to respond.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
     }
   } else if (requestedProvider === 'piper') {
