@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ScanLine, X, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ScanLine, X, Eye, EyeOff, Loader2, Download } from 'lucide-react';
 import {
   type ChartAnnotationLayer,
   type ChartAnnotationResult,
@@ -87,6 +87,27 @@ export function ChartAnnotationInspector({
     });
   };
 
+  const downloadMarkedChart = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !result) return;
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setError('The marked chart could not be exported. Please try again.');
+        return;
+      }
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tracefx-marked-chart-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    }, 'image/png');
+  };
+
   return (
     <>
       <button
@@ -133,6 +154,15 @@ export function ChartAnnotationInspector({
                 );
               })}
               <span className="ml-auto text-[10px] text-slate-500">Dashed markings = candidates</span>
+              <button
+                type="button"
+                onClick={downloadMarkedChart}
+                disabled={!result || scanning}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 text-[11px] font-medium text-sky-200 transition-colors hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download chart
+              </button>
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
