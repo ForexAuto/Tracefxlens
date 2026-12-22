@@ -76,6 +76,7 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
   let analysisBars:MarketCandle[]=initialBars.slice(-500);
   chart.setDataLoader({
    async getBars({symbol:s,period:p,callback}){
+    if(initialBars.length>=12){const cached=initialBars.slice(-500).map((b)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));callback(cached,{forward:false,backward:false});}
     try{const qs=new URLSearchParams({symbol:s.ticker,interval:intervalFor(p),limit:'500'});const res=await fetch(`/api/live-chart/ohlc?${qs}`,{cache:'no-store'});const data=await res.json();if(!res.ok)throw new Error(data.error||'Unable to load candles.');
      const bars=(Array.isArray(data.bars)?data.bars:[]).map((b:Record<string,unknown>)=>normalize(b)).filter((b:KLineData|null):b is KLineData=>b!==null);
      if(!bars.length)throw new Error('No valid candles returned for this market.');analysisBars=bars.map((b:KLineData)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));if(!dead){setStatus('live');onBarsChange(analysisBars.slice(-500));}callback(bars,{forward:false,backward:false});
