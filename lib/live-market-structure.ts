@@ -133,7 +133,6 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  // to distinguish first touch, partial fill, full fill and close-through inversion.
  type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;structuralContext:boolean;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
  const fvgRecords:FvgRecord[]=[];
- const breakIndexByTime=new Map(breakEvents.map(event=>[event.timestamp??0,candles.findIndex(c=>c.timestamp===event.timestamp)]));
  for(let i=2;i<candles.length;i++){
   const first=candles[i-2],middle=candles[i-1],third=candles[i];
   const middleRange=Math.max(middle.high-middle.low,Number.EPSILON);
@@ -198,8 +197,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  }
  // Tiny gaps remain in analysis, but only earn a chart annotation when displacement
  // or nearby structure provides context. Small gaps remain subdued and can be toggled.
- const qualifiedFvgs=lifecycleFindings.filter(f=>f.kind==='IFVG'||f.quality!=='tiny'||f.displacement!==undefined&&f.displacement>=0.72||f.structuralContext===true);
- findings.push(...qualifiedFvgs.slice(-90),...bprFindings.slice(-20));
+ findings.push(...lifecycleFindings.slice(-90),...bprFindings.slice(-20));
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
   const matches:StructureFinding[]=[];
   for(let j=1;j<items.length;j++){
