@@ -439,6 +439,21 @@ export async function saveLiveChartSignal(
     });
   } catch { /* The localStorage mirror preserves the generated result if IndexedDB is unavailable. */ }
 }
+export async function clearLiveChartSignal(pair: string, timeframe: string): Promise<void> {
+  if (typeof window === 'undefined' || !pair || !timeframe) return;
+  const key = liveChartSignalKey(pair, timeframe);
+  try { window.localStorage.removeItem(key); } catch { /* Continue with IndexedDB cleanup. */ }
+  try {
+    const db = await openAppDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart signal clear failed')); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('Live chart signal clear aborted')); };
+    });
+  } catch { /* localStorage copy has already been removed. */ }
+}
 export async function loadLiveChartSignal(pair: string, timeframe: string): Promise<PersistedLiveChartSignal | null> {
   if (typeof window === 'undefined' || !pair || !timeframe) return null;
   const key = liveChartSignalKey(pair, timeframe);
