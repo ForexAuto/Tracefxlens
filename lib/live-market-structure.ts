@@ -1,7 +1,7 @@
 export interface MarketCandle { timestamp:number; open:number; high:number; low:number; close:number; volume?:number; }
 export interface StructureSwingPoint { timestamp:number; price:number; kind:'high'|'low'; }
 export interface StructureFinding {
- kind:'BOS'|'CHoCH'|'Liquidity sweep'|'FVG'|'IFVG'|'BPR'|'Equal highs'|'Equal lows';
+ kind:'BOS'|'CHoCH'|'Liquidity sweep'|'FVG'|'IFVG'|'BPR'|'Order Block'|'Equal highs'|'Equal lows';
  direction:'Bullish'|'Bearish'|'Neutral';
  price?:number;
  zoneHigh?:number;
@@ -105,6 +105,42 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
   }
  }
  findings.push(...breakEvents.slice(-40));
+ // Order Blocks are sourced only from confirmed structural breaks. For each break,
+ // use the final opposing candle immediately before the displacement leg, then
+ // retain the zone only if price has not revisited it since confirmation.
+ const orderBlockFindings:StructureFinding[]=[];
+ const seenOrderBlocks=new Set<string>();
+ for(const event of breakEvents){
+  const breakIndex=candles.findIndex(c=>c.timestamp===event.timestamp);
+  if(breakIndex<2||event.price===undefined)continue;
+  const originStart=Math.max(0,breakIndex-8);
+  let originIndex=-1;
+  for(let j=breakIndex-1;j>=originStart;j--){
+   const candidate=candles[j];
+   const opposing=event.direction==='Bullish'?candidate.close<candidate.open:candidate.close>candidate.open;
+   if(opposing){originIndex=j;break;}
+  }
+  if(originIndex<0)continue;
+  const origin=candles[originIndex],breakCandle=candles[breakIndex];
+  const directionalMove=event.direction==='Bullish'?breakCandle.close-origin.close:origin.close-breakCandle.close;
+  const body=Math.abs(breakCandle.close-breakCandle.open);
+  // Require meaningful displacement as well as the already-confirmed close beyond structure.
+  if(directionalMove<atr*0.8&&body<atr*0.65)continue;
+  const zoneHigh=origin.high,zoneLow=origin.low;
+  if(!(zoneHigh>zoneLow))continue;
+  const key=event.direction+':'+origin.timestamp;
+  if(seenOrderBlocks.has(key))continue;
+  seenOrderBlocks.add(key);
+  const revisited=candles.slice(breakIndex+1).some(c=>c.high>=zoneLow&&c.low<=zoneHigh);
+  if(revisited)continue;
+  orderBlockFindings.push({
+   kind:'Order Block',direction:event.direction,price:(zoneHigh+zoneLow)/2,
+   zoneHigh,zoneLow,startTimestamp:origin.timestamp,timestamp:breakCandle.timestamp,
+   mitigated:false,zoneState:'fresh',
+   detail:`Fresh ${event.direction.toLowerCase()} order block: final opposing candle before a confirmed ${event.kind} displacement; full candle range, not yet revisited.`
+  });
+ }
+ findings.push(...orderBlockFindings.slice(-30));
  if(structureDirection)bias=structureDirection;
  else if(previousBullish)bias='Bullish';
  else if(previousBearish)bias='Bearish';
