@@ -397,13 +397,15 @@ export async function saveLiveChartSignal(
   const key = liveChartSignalKey(pair, timeframe);
   try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* IndexedDB remains primary. */ }
   const db = await openAppDatabase();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(payload, key);
-    tx.oncomplete = () => { db.close(); resolve(); };
-    tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart signal write failed')); };
-    tx.onabort = () => { db.close(); reject(tx.error || new Error('Live chart signal write aborted')); };
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(payload, key);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart signal write failed')); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('Live chart signal write aborted')); };
+    });
+  } catch { /* The localStorage mirror preserves the generated result if IndexedDB is unavailable. */ }
 }
 export async function loadLiveChartSignal(pair: string, timeframe: string): Promise<PersistedLiveChartSignal | null> {
   if (typeof window === 'undefined' || !pair || !timeframe) return null;
