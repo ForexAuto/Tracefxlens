@@ -4,7 +4,7 @@ import { createGeminiFallbackStream, createGeminiHydrogenStream, hasGeminiApiKey
 import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import { analyzeMarketStructure, type MarketCandle } from '@/lib/live-market-structure';
 import type { TradingSignalResponse } from '@/lib/trading-data';
-import { normalizeAndValidateOrderType, normalizeSignalType, parseNumPrice } from '@/lib/signal-sanitizer';
+import { normalizeAndValidateOrderType, normalizeSignalType } from '@/lib/signal-sanitizer';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
