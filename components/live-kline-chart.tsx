@@ -61,7 +61,7 @@ function normalize(raw:Record<string,unknown>):KLineData|null{
  if(!Number.isFinite(timestamp)||![open,high,low,close].every(v=>Number.isFinite(v)&&v>0)||high<Math.max(open,close,low)||low>Math.min(open,close,high))return null;
  return {timestamp,open,high,low,close,volume:Number(raw.volume??raw.tickVolume??0)||0};
 }
-export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimeframeChange,onBarsChange,structure,initialBars}:{symbol:string;timeframe:string;precision:number;initialBars:MarketCandle[];onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void;onBarsChange:(bars:MarketCandle[])=>void;structure:MarketStructureSnapshot|null}){
+function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimeframeChange,onBarsChange,structure,structureOverlayKey,initialBars}:{symbol:string;timeframe:string;precision:number;initialBars:MarketCandle[];onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void;onBarsChange:(bars:MarketCandle[])=>void;structure:MarketStructureSnapshot|null;structureOverlayKey:string}){
  const host=useRef<HTMLDivElement>(null); const stops=useRef(new Map<string,()=>void>()); const chartRef=useRef<ReturnType<typeof init>|null>(null);
  const [error,setError]=useState<string|null>(null); const [status,setStatus]=useState<'connecting'|'live'|'delayed'>('connecting'); const [structureVisible,setStructureVisible]=useState(true); const [layerMenuOpen,setLayerMenuOpen]=useState(false); const [layers,setLayers]=useState({swings:false,breaks:true,sweeps:false,fvgs:true,tinyFvgs:false,bprs:false,orderBlocks:true,liquidity:false});
  useEffect(()=>{try{const raw=window.localStorage.getItem('tracefx-live-chart-overlay-prefs-v4');if(!raw)return;const saved=JSON.parse(raw) as {structureVisible?:boolean;layers?:Partial<typeof layers>};if(typeof saved.structureVisible==='boolean')setStructureVisible(saved.structureVisible);if(saved.layers)setLayers(current=>({...current,...saved.layers,bprs:false}));}catch{/* Ignore invalid overlay preferences. */}},[]);
@@ -69,11 +69,12 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
  const ticker=useMemo(()=>symbol.replace(/[^A-Z0-9]/gi,'').toUpperCase(),[symbol]);
  const period=useMemo<Period>(()=>{const cfg:Record<string,Period>={M1:{span:1,type:'minute'},M5:{span:5,type:'minute'},M15:{span:15,type:'minute'},M30:{span:30,type:'minute'},H1:{span:1,type:'hour'},H4:{span:4,type:'hour'},D1:{span:1,type:'day'}};return cfg[timeframe]||cfg.H1;},[timeframe]);
  const structureRef=useRef(structure);structureRef.current=structure;
- const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
+ const overlaySignaturesRef=useRef(new Map<string,string>());
+
  useEffect(()=>{
   if(!host.current)return; let dead=false; setError(null);setStatus('connecting');const el=host.current;
   registerStructureOverlayTemplates(); const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},tooltip:{showRule:'follow_cross'}}}});
-  if(!chart) return; chartRef.current=chart;
+  if(!chart) return; chartRef.current=chart;overlaySignaturesRef.current.clear();
   // Keep candles compact like the user's reference: show more historical bars at once.
   chart.setBarSpace(7);
   chart.setSymbol({ticker,pricePrecision:precision,volumePrecision:0});chart.setPeriod(period);
@@ -133,7 +134,15 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
  },[ticker,precision,period]);
  useEffect(()=>{
   const chart=chartRef.current;if(!chart)return;
-  chart.removeOverlay({groupId:'tracefx-market-structure'});
+  const previous=overlaySignaturesRef.current;
+  const next=new Map<string,string>();
+  const upsertOverlay=(config:Parameters<typeof chart.createOverlay>[0])=>{
+   const id=config.id;if(!id)return;
+   const signature=JSON.stringify(config);next.set(id,signature);
+   if(previous.get(id)===signature)return;
+   if(previous.has(id))chart.overrideOverlay(config as Parameters<typeof chart.overrideOverlay>[0]);
+   else upsertOverlay(config);
+  };
   const currentStructure=structureRef.current;
   if(!structureVisible||!currentStructure)return;
   const groupId='tracefx-market-structure';
@@ -177,6 +186,8 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     addTag('tracefx-bpr-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
    }
   });
+  previous.forEach((_signature,id)=>{if(!next.has(id))chart.removeOverlay({id});});
+  overlaySignaturesRef.current=next;
  },[structureOverlayKey,structureVisible,layers]);
  return <section className="relative -mx-3 w-[calc(100%+1.5rem)] min-w-0 overflow-hidden rounded-none border-y border-x-0 border-slate-800/80 bg-[#0B111D] sm:mx-0 sm:w-full sm:rounded-xl sm:border">
   <div className="relative flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2"><div className="min-w-0"><PairSelector compact value={symbol} onChange={onPairChange}/></div><div className="flex min-w-0 items-center gap-2"><div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">{['M1','M5','M15','M30','H1','H4','D1'].map(item=><button key={item} type="button" onClick={()=>onTimeframeChange(item)} aria-pressed={timeframe===item} className={`shrink-0 rounded-md px-1.5 py-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold transition-colors ${timeframe===item?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}>{item}</button>)}</div><button type="button" onClick={()=>setStructureVisible(v=>!v)} aria-pressed={structureVisible} className={`shrink-0 rounded-md px-2 py-1.5 text-[10px] font-semibold transition-colors ${structureVisible?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800'}`}>Structure</button><div className="relative shrink-0"><button type="button" onClick={()=>setLayerMenuOpen(v=>!v)} aria-expanded={layerMenuOpen} aria-label="Structure overlay settings" className="rounded-md border border-slate-800 px-2 py-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"><span className="text-[10px]">Layers</span></button>{layerMenuOpen&&<div className="absolute right-0 top-full z-30 mt-2 w-44 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">{([{key:'swings',label:'Swing highs / lows'},{key:'breaks',label:'BOS / CHoCH'},{key:'sweeps',label:'Liquidity sweeps'},{key:'fvgs',label:'FVGs and IFVGs'},{key:'tinyFvgs',label:'Show tiny FVGs'},{key:'bprs',label:'Balanced price ranges'},{key:'orderBlocks',label:'Order Blocks'},{key:'liquidity',label:'Equal highs / lows'}] as const).map(item=><label key={item.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={layers[item.key]} onChange={e=>setLayers(current=>({...current,[item.key]:e.target.checked}))} className="accent-sky-400"/>{item.label}</label>)}</div>}</div><span role="status" aria-label={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} title={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} className={`inline-flex h-3 w-3 shrink-0 rounded-full ${status==='live'?'bg-emerald-400':status==='connecting'?'bg-amber-400 animate-pulse':'bg-rose-400'}`}/></div></div>
@@ -184,3 +195,4 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
   {error&&<p role="status" className="border-t border-rose-500/20 bg-rose-500/5 px-3 py-2 text-xs text-rose-300">{error}</p>}
  </section>;
 }
+export const LiveKlineChart=React.memo(LiveKlineChartInner,(previous,next)=>previous.symbol===next.symbol&&previous.timeframe===next.timeframe&&previous.precision===next.precision&&previous.structureOverlayKey===next.structureOverlayKey&&previous.onPairChange===next.onPairChange&&previous.onTimeframeChange===next.onTimeframeChange&&previous.onBarsChange===next.onBarsChange);
