@@ -369,3 +369,62 @@ export async function loadLiveChartBars(pair: string, timeframe: string): Promis
     return record.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars) ? record : null;
   } catch { return null; }
 }
+
+export interface PersistedLiveChartSignal {
+  pair: string;
+  timeframe: string;
+  signal: TradingSignalResponse;
+  generatedAt: string;
+  modelRoute: TradingSignalResponse['modelRoute'];
+  updatedAt: number;
+}
+const LIVE_CHART_SIGNAL_PREFIX = 'live_chart_signal_v1';
+function liveChartSignalKey(pair: string, timeframe: string) {
+  return `${LIVE_CHART_SIGNAL_PREFIX}:${pair}:${timeframe}`;
+}
+export async function saveLiveChartSignal(
+  pair: string,
+  timeframe: string,
+  signal: TradingSignalResponse,
+  generatedAt: string
+): Promise<void> {
+  if (typeof window === 'undefined' || !pair || !timeframe || !signal) return;
+  const payload: PersistedLiveChartSignal = {
+    pair, timeframe, signal, generatedAt,
+    modelRoute: signal.modelRoute,
+    updatedAt: Date.now(),
+  };
+  const key = liveChartSignalKey(pair, timeframe);
+  try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* IndexedDB remains primary. */ }
+  const db = await openAppDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(payload, key);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart signal write failed')); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Live chart signal write aborted')); };
+  });
+}
+export async function loadLiveChartSignal(pair: string, timeframe: string): Promise<PersistedLiveChartSignal | null> {
+  if (typeof window === 'undefined' || !pair || !timeframe) return null;
+  const key = liveChartSignalKey(pair, timeframe);
+  let indexed: PersistedLiveChartSignal | null = null;
+  try {
+    const db = await openAppDatabase();
+    indexed = await new Promise<PersistedLiveChartSignal | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => { db.close(); resolve((req.result as PersistedLiveChartSignal) || null); };
+      req.onerror = () => { db.close(); reject(req.error || new Error('Live chart signal read failed')); };
+    });
+  } catch { /* Read localStorage mirror below. */ }
+  let local: PersistedLiveChartSignal | null = null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) local = JSON.parse(raw) as PersistedLiveChartSignal;
+  } catch { /* Ignore unavailable or malformed fallback data. */ }
+  const candidates = [indexed, local].filter((item): item is PersistedLiveChartSignal =>
+    Boolean(item && item.pair === pair && item.timeframe === timeframe && item.signal && Number.isFinite(item.updatedAt))
+  );
+  return candidates.sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+}
