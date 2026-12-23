@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
     }
 
     const rationale = Array.isArray(raw.technicalRationale)
-      ? raw.technicalRationale.filter((x: unknown): x is string => typeof x === 'string' && x.trim()).slice(0, 6)
+      ? raw.technicalRationale.filter((x: unknown): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 6)
       : [];
     if (geometryError) rationale.unshift(geometryError);
     const keyLevels = Array.isArray(raw.keyLevels) ? raw.keyLevels.slice(0, 12).map((level: Record<string, unknown>) => ({
