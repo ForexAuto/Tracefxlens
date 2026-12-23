@@ -1,16 +1,34 @@
 'use client';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {CandlestickChart,Info,Activity} from 'lucide-react';
+import {CandlestickChart,Info,Activity,Sparkles,LoaderCircle} from 'lucide-react';
 import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/lib/live-market-structure';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
-const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
+import {SignalResult} from '@/components/signal-result';
+import {recordSignalToHistory} from '@/lib/history-storage';
+import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
 import {loadLiveChartBars,saveLiveChartBars} from '@/lib/workspace-storage';
+const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
+const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
+type ModelCode='FB'|'GS'|'GA'|'HY'|'GM'|'QW';
+function readSelectedModel():ModelCode{
+ try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='PR')return 'GS';return ['GS','GA','HY','GM','QW'].includes(value||'')?value as ModelCode:'FB';}catch{return 'FB';}
+}
 export function LiveKlineWorkspace(){
- const [pair,setPair]=useState('XAU/USD');const [tf,setTf]=useState('H1');const [preferencesLoaded,setPreferencesLoaded]=useState(false);const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);const [cachedBarsLoaded,setCachedBarsLoaded]=useState(false);
+ const [pair,setPair]=useState('XAU/USD');
+ const [tf,setTf]=useState('H1');
+ const [preferencesLoaded,setPreferencesLoaded]=useState(false);
+ const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);
+ const [cachedBarsLoaded,setCachedBarsLoaded]=useState(false);
+ const [signal,setSignal]=useState<TradingSignalResponse|null>(null);
+ const [isGenerating,setIsGenerating]=useState(false);
+ const [signalError,setSignalError]=useState<string|null>(null);
+ const [generatedAt,setGeneratedAt]=useState<string|null>(null);
+ const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
+ const requestRef=useRef<AbortController|null>(null);
  useEffect(()=>{
   try{
    const raw=localStorage.getItem(LIVE_CHART_PREFS_KEY);
@@ -18,33 +36,92 @@ export function LiveKlineWorkspace(){
     if(typeof saved.pair==='string'&&MARKET_PAIRS.some(item=>item.symbol===saved.pair))setPair(saved.pair);
     if(typeof saved.timeframe==='string'&&TFS.includes(saved.timeframe))setTf(saved.timeframe);
    }
-  }catch{/* Ignore unavailable or malformed local preferences. */}
+  }catch{/* Ignore invalid local preferences. */}
+  setSelectedModel(readSelectedModel());
   setPreferencesLoaded(true);
  },[]);
  useEffect(()=>{
+  const sync=()=>setSelectedModel(readSelectedModel());
+  window.addEventListener('storage',sync);window.addEventListener('focus',sync);window.addEventListener('tracefxlens:analysis-model-changed',sync);
+  return()=>{window.removeEventListener('storage',sync);window.removeEventListener('focus',sync);window.removeEventListener('tracefxlens:analysis-model-changed',sync);};
+ },[]);
+ useEffect(()=>{
   if(!preferencesLoaded)return;
-  try{localStorage.setItem(LIVE_CHART_PREFS_KEY,JSON.stringify({pair,timeframe:tf}));}catch{/* Storage may be unavailable; chart remains usable. */}
+  try{localStorage.setItem(LIVE_CHART_PREFS_KEY,JSON.stringify({pair,timeframe:tf}));}catch{/* Storage may be unavailable. */}
  },[pair,tf,preferencesLoaded]);
- useEffect(()=>{if(!preferencesLoaded)return;let active=true;setCachedBarsLoaded(false);void loadLiveChartBars(pair,tf).then(record=>{if(active&&record)setMarketBars(record.bars);}).finally(()=>{if(active)setCachedBarsLoaded(true);});return()=>{active=false;};},[pair,tf,preferencesLoaded]);
- useEffect(()=>{if(!preferencesLoaded||!cachedBarsLoaded||marketBars.length<12)return;const timer=window.setTimeout(()=>{void saveLiveChartBars(pair,tf,marketBars.map(c=>({...c,volume:c.volume??0})));},500);return()=>window.clearTimeout(timer);},[pair,tf,marketBars,preferencesLoaded,cachedBarsLoaded]);
- const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);const precision=info?.decimals??(pair.includes('JPY')?3:5);const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
- return <div className="min-h-screen bg-[#090D16]"><AppHeaderWithSidebar activeRoute="live-chart"/><main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[.16em] text-sky-400"><CandlestickChart className="h-3.5 w-3.5"/>Live market workspace</div><h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Live Chart Analysis</h1></div></div>
-  {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} initialBars={marketBars} onPairChange={(next)=>{setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
-  <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
-   <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2></div><span className="text-[10px] text-slate-500">OHLC-derived · ${tf}</span></div>
-   {!structure?<p className="text-xs text-slate-500">Waiting for enough historical candles to confirm market structure…</p>:<>
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-     <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Directional bias</p><p className={`mt-1 text-base font-semibold ${structure.bias==='Bullish'?'text-emerald-400':structure.bias==='Bearish'?'text-rose-400':'text-slate-200'}`}>{structure.bias}</p></div>
-     <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Latest close</p><p className="mt-1 font-mono text-sm text-slate-100">{formatStructurePrice(structure.lastPrice,precision)}</p></div>
-     <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Swing high</p><p className="mt-1 font-mono text-sm text-slate-100">{structure.swingHigh===null?'—':formatStructurePrice(structure.swingHigh,precision)}</p></div>
-     <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Swing low</p><p className="mt-1 font-mono text-sm text-slate-100">{structure.swingLow===null?'—':formatStructurePrice(structure.swingLow,precision)}</p></div>
+ useEffect(()=>{
+  if(!preferencesLoaded)return;let active=true;setCachedBarsLoaded(false);
+  void loadLiveChartBars(pair,tf).then(record=>{if(active&&record)setMarketBars(record.bars);}).finally(()=>{if(active)setCachedBarsLoaded(true);});
+  return()=>{active=false;};
+ },[pair,tf,preferencesLoaded]);
+ useEffect(()=>{
+  if(!preferencesLoaded||!cachedBarsLoaded||marketBars.length<12)return;
+  const timer=window.setTimeout(()=>{void saveLiveChartBars(pair,tf,marketBars.map(c=>({...c,volume:c.volume??0})));},500);
+  return()=>window.clearTimeout(timer);
+ },[pair,tf,marketBars,preferencesLoaded,cachedBarsLoaded]);
+ useEffect(()=>()=>{requestRef.current?.abort();},[]);
+ const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);
+ const precision=info?.decimals??(pair.includes('JPY')?3:5);
+ const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
+ const generateSignal=async()=>{
+  if(marketBars.length<30||isGenerating)return;
+  requestRef.current?.abort();
+  const controller=new AbortController();requestRef.current=controller;
+  setIsGenerating(true);setSignalError(null);setSignal(null);setGeneratedAt(null);
+  try{
+   const response=await fetch('/api/live-chart/signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pair,timeframe:tf,selectedModel,candles:marketBars.slice(-200)}),signal:controller.signal,cache:'no-store'});
+   const payload=await response.json();
+   if(!response.ok)throw new Error(payload.error||'Signal generation failed.');
+   const nextSignal=payload.signal as TradingSignalResponse;
+   if(!nextSignal||!nextSignal.isValidChart)throw new Error('The signal service returned an invalid result.');
+   setSignal(nextSignal);setGeneratedAt(new Date().toISOString());
+   void recordSignalToHistory(nextSignal,null);
+  }catch(error){
+   if(controller.signal.aborted)return;
+   setSignalError(error instanceof Error?error.message:'Signal generation failed. Please try again.');
+  }finally{
+   if(requestRef.current===controller)requestRef.current=null;
+   if(!controller.signal.aborted)setIsGenerating(false);
+  }
+ };
+ return <div className="min-h-screen bg-[#090D16]">
+  <AppHeaderWithSidebar activeRoute="live-chart"/>
+  <main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6">
+   <div className="flex flex-wrap items-start justify-between gap-3">
+    <div><div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[.16em] text-sky-400"><CandlestickChart className="h-3.5 w-3.5"/>Live market workspace</div><h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Live Chart Analysis</h1></div>
+   </div>
+   {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} initialBars={marketBars} onPairChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
+   <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+     <div className="min-w-0"><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Signal Generation</h2></div><p className="mt-1 text-[11px] leading-relaxed text-slate-500">Manual analysis using the latest 200 candles and the deterministic market-structure audit. No background signal generation.</p></div>
+     <button type="button" onClick={()=>void generateSignal()} disabled={marketBars.length<30||isGenerating} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
+      {isGenerating?<><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Generating…</>:<><Sparkles className="h-3.5 w-3.5"/>Generate Signal</>}
+     </button>
     </div>
-    <div className="mt-3 flex items-center justify-between text-[10px] text-slate-500"><span>{Math.min(structure.candleCount,200)}-candle structure window</span><span>{structure.findings.length} findings</span></div>
-    {structure.findings.length>0?<div className="mt-2 divide-y divide-slate-800/70">{structure.findings.map((finding,index)=><div key={finding.kind+String(finding.timestamp)+index} className="flex items-start justify-between gap-3 py-2"><div className="min-w-0"><p className="text-xs font-medium text-slate-200">{finding.kind}</p><p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{finding.detail}</p></div><div className="shrink-0 text-right"><p className={`text-[10px] font-semibold ${finding.direction==='Bullish'?'text-emerald-400':finding.direction==='Bearish'?'text-rose-400':'text-slate-400'}`}>{finding.direction}</p>{finding.price!==undefined&&<p className="mt-0.5 font-mono text-[10px] text-slate-400">{formatStructurePrice(finding.price,precision)}</p>}</div></div>)}</div>:<p className="mt-3 text-xs text-slate-500">No recent structure breaks, sweeps, imbalances or equal-level clusters detected.</p>}
-   </>}
-   <p className="mt-3 text-[10px] leading-relaxed text-slate-600">Swing points require two candles of confirmation on each side. FVGs are graded against formation-time ATR and displacement; the engine tracks touch, partial fill, full fill and close-through inversion. IFVG and overlapping BPR zones are detected as rule-based candidates, not trade signals.</p>
-  </section>
-  <div className="flex items-start gap-2 rounded-xl border border-slate-800/70 bg-[#0D1320]/70 px-3 py-3 text-xs leading-relaxed text-slate-400"><Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400"/><p>The chart currently uses BiQuote's broker-aggregated mid-price feed. Historical candles are limited to the provider's rolling window. Model analysis, structured ICT annotations and Analyze-style signal results will be connected after the live chart and data feed are validated.</p></div>
- </main></div>;
+    {marketBars.length<30&&<p className="mt-3 text-[11px] text-amber-300/80">Waiting for at least 30 valid candles before signal generation is enabled.</p>}
+    {signalError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{signalError}</p>}
+    {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, structure, liquidity and fresh zones…</div>}
+    {signal&&<div className="mt-4 border-t border-slate-800/80 pt-4">
+     <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-medium uppercase tracking-[.14em] text-slate-500">Generated just now · {signal.detectedPair} · {signal.detectedTimeframe}</p><span className="text-[10px] text-slate-500">{selectedModel==='GS'||selectedModel==='GA'?'PR':selectedModel==='FB'?'FB':selectedModel}</span></div>
+     <SignalResult signal={signal} analysisMode="single" stages={[]} progressPct={100} isRejected={false} isStopped={false} isLoading={false} isCompleting={false} error={null} selectedPair={pair} selectedTimeframe={tf} hasChart={marketBars.length>=30} onStopAnalysis={()=>{}} onTriggerUpload={()=>{}} onRetry={()=>void generateSignal()}/>
+     {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
+    </div>}
+   </section>
+   <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
+    <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2></div><span className="text-[10px] text-slate-500">OHLC-derived · {tf}</span></div>
+    {!structure?<p className="text-xs text-slate-500">Waiting for enough historical candles to confirm market structure…</p>:<>
+     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Directional bias</p><p className={`mt-1 text-base font-semibold ${structure.bias==='Bullish'?'text-emerald-400':structure.bias==='Bearish'?'text-rose-400':'text-slate-200'}`}>{structure.bias}</p></div>
+      <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Latest close</p><p className="mt-1 font-mono text-sm text-slate-100">{formatStructurePrice(structure.lastPrice,precision)}</p></div>
+      <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Swing high</p><p className="mt-1 font-mono text-sm text-slate-100">{structure.swingHigh===null?'—':formatStructurePrice(structure.swingHigh,precision)}</p></div>
+      <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Swing low</p><p className="mt-1 font-mono text-sm text-slate-100">{structure.swingLow===null?'—':formatStructurePrice(structure.swingLow,precision)}</p></div>
+     </div>
+     <div className="mt-3 flex items-center justify-between text-[10px] text-slate-500"><span>{Math.min(structure.candleCount,200)}-candle structure window</span><span>{structure.findings.length} findings</span></div>
+     {structure.findings.length>0?<div className="mt-2 divide-y divide-slate-800/70">{structure.findings.map((finding,index)=><div key={finding.kind+String(finding.timestamp)+index} className="flex items-start justify-between gap-3 py-2"><div className="min-w-0"><p className="text-xs font-medium text-slate-200">{finding.kind}</p><p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{finding.detail}</p></div><div className="shrink-0 text-right"><p className={`text-[10px] font-semibold ${finding.direction==='Bullish'?'text-emerald-400':finding.direction==='Bearish'?'text-rose-400':'text-slate-400'}`}>{finding.direction}</p>{finding.price!==undefined&&<p className="mt-0.5 font-mono text-[10px] text-slate-400">{formatStructurePrice(finding.price,precision)}</p>}</div></div>)}</div>:<p className="mt-3 text-xs text-slate-500">No recent structure breaks, sweeps, imbalances or equal-level clusters detected.</p>}
+    </>}
+    <p className="mt-3 text-[10px] leading-relaxed text-slate-600">Swing points require two candles of confirmation on each side. FVGs are graded against formation-time ATR and displacement; the engine tracks touch, partial fill, full fill and close-through inversion. IFVG and overlapping BPR zones are detected as rule-based candidates, not trade signals.</p>
+   </section>
+   <div className="flex items-start gap-2 rounded-xl border border-slate-800/70 bg-[#0D1320]/70 px-3 py-3 text-xs leading-relaxed text-slate-400"><Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400"/><p>The chart uses BiQuote broker-aggregated mid-price candles. Historical depth is limited to the provider's rolling window. Signals are generated only when you press Generate Signal.</p></div>
+  </main>
+ </div>;
 }
