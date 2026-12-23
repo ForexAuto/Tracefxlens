@@ -135,8 +135,12 @@ export function LiveKlineWorkspace(){
      {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
     </div>}
    </section>
-   <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
-    <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2></div><span className="text-[10px] text-slate-500">OHLC-derived · {tf}</span></div>
+   <details className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+     <div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2><span className="text-[10px] text-slate-500">OHLC-derived · {tf}</span></div>
+     <span className="text-[10px] text-slate-500">Expand</span>
+    </summary>
+    <div className="mt-3">
     {!structure?<p className="text-xs text-slate-500">Waiting for enough historical candles to confirm market structure…</p>:<>
      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <div className="rounded-lg bg-slate-900/70 p-3"><p className="text-[10px] uppercase tracking-wider text-slate-500">Directional bias</p><p className={`mt-1 text-base font-semibold ${structure.bias==='Bullish'?'text-emerald-400':structure.bias==='Bearish'?'text-rose-400':'text-slate-200'}`}>{structure.bias}</p></div>
@@ -148,7 +152,8 @@ export function LiveKlineWorkspace(){
      {structure.findings.length>0?<div className="mt-2 divide-y divide-slate-800/70">{structure.findings.map((finding,index)=><div key={finding.kind+String(finding.timestamp)+index} className="flex items-start justify-between gap-3 py-2"><div className="min-w-0"><p className="text-xs font-medium text-slate-200">{finding.kind}</p><p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{finding.detail}</p></div><div className="shrink-0 text-right"><p className={`text-[10px] font-semibold ${finding.direction==='Bullish'?'text-emerald-400':finding.direction==='Bearish'?'text-rose-400':'text-slate-400'}`}>{finding.direction}</p>{finding.price!==undefined&&<p className="mt-0.5 font-mono text-[10px] text-slate-400">{formatStructurePrice(finding.price,precision)}</p>}</div></div>)}</div>:<p className="mt-3 text-xs text-slate-500">No recent structure breaks, sweeps, imbalances or equal-level clusters detected.</p>}
     </>}
     <p className="mt-3 text-[10px] leading-relaxed text-slate-600">Swing points require two candles of confirmation on each side. FVGs are graded against formation-time ATR and displacement; the engine tracks touch, partial fill, full fill and close-through inversion. IFVG and overlapping BPR zones are detected as rule-based candidates, not trade signals.</p>
-   </section>
+    </div>
+   </details>
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>
   <ConfirmDialog open={regenerateConfirmOpen} title="Regenerate Signal?" description="This will run a fresh analysis using the latest available candles and replace the current Live Chart signal. Your previously saved signals in History will remain unchanged." confirmLabel="Regenerate Signal" cancelLabel="Keep Current Signal" variant="primary" icon={<RotateCcw className="h-4 w-4 text-sky-400"/>} onConfirm={()=>{setRegenerateConfirmOpen(false);void generateSignal();}} onCancel={()=>setRegenerateConfirmOpen(false)}/>
