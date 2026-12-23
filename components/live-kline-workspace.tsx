@@ -116,7 +116,6 @@ export function LiveKlineWorkspace(){
     {signalError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{signalError}</p>}
     {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, structure, liquidity and fresh zones…</div>}
     {signal&&<div className="mt-4 border-t border-slate-800/80 pt-4">
-     <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-medium uppercase tracking-[.14em] text-slate-500">Generated just now · {signal.detectedPair} · {signal.detectedTimeframe}</p><span className="text-[10px] text-slate-500">{signal.modelRoute==='GS'||signal.modelRoute==='GA'?'PR':signal.modelRoute==='FB'?'FB':signal.modelRoute}</span></div>
      <SignalResult signal={signal} analysisMode="single" stages={[]} progressPct={100} isRejected={false} isStopped={false} isLoading={false} isCompleting={false} error={null} selectedPair={pair} selectedTimeframe={tf} hasChart={marketBars.length>=30} onStopAnalysis={()=>{}} onTriggerUpload={()=>{}} onRetry={()=>void generateSignal()}/>
      {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
     </div>}
