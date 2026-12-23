@@ -428,8 +428,8 @@ export async function saveLiveChartSignal(
   };
   const key = liveChartSignalKey(pair, timeframe);
   try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* IndexedDB remains primary. */ }
-  const db = await openAppDatabase();
   try {
+    const db = await openAppDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(payload, key);
