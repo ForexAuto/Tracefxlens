@@ -136,11 +136,11 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
   const chart=chartRef.current;if(!chart)return;
   const previous=overlaySignaturesRef.current;
   const next=new Map<string,string>();
-  const upsertOverlay=(config:Parameters<typeof chart.createOverlay>[0])=>{
+  const upsertOverlay=(config:Parameters<typeof chart.overrideOverlay>[0])=>{
    const id=config.id;if(!id)return;
    const signature=JSON.stringify(config);next.set(id,signature);
    if(previous.get(id)===signature)return;
-   if(previous.has(id))chart.overrideOverlay(config as Parameters<typeof chart.overrideOverlay>[0]);
+   if(previous.has(id))chart.overrideOverlay(config);
    else chart.createOverlay(config);
   };
   const currentStructure=structureRef.current;
