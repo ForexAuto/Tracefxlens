@@ -1,7 +1,7 @@
 'use client';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {CandlestickChart,Activity,Sparkles,LoaderCircle,Square,RotateCcw} from 'lucide-react';
+import {CandlestickChart,Activity,Sparkles,LoaderCircle,Square,RotateCcw,Trash2} from 'lucide-react';
 import {StopConfirmDialog} from '@/components/stop-confirm-dialog';
 import {ConfirmDialog} from '@/components/confirm-dialog';
 import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/lib/live-market-structure';
@@ -10,7 +10,7 @@ import {SignalResult} from '@/components/signal-result';
 import {recordSignalToHistory} from '@/lib/history-storage';
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
-import {loadLiveChartBars,saveLiveChartBars,loadLiveChartSignal,saveLiveChartSignal} from '@/lib/workspace-storage';
+import {loadLiveChartBars,saveLiveChartBars,loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
 const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
@@ -29,6 +29,7 @@ export function LiveKlineWorkspace(){
  const [isGenerating,setIsGenerating]=useState(false);
  const [stopConfirmOpen,setStopConfirmOpen]=useState(false);
  const [regenerateConfirmOpen,setRegenerateConfirmOpen]=useState(false);
+ const [clearSignalConfirmOpen,setClearSignalConfirmOpen]=useState(false);
  const [signalError,setSignalError]=useState<string|null>(null);
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
  const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
@@ -118,9 +119,12 @@ export function LiveKlineWorkspace(){
    </div>
    {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
-    <div className="flex items-center justify-start">
+    <div className="flex items-center justify-start gap-2">
      <button type="button" onClick={()=>isGenerating?requestStopGeneration():signal?setRegenerateConfirmOpen(true):void generateSignal()} disabled={marketBars.length<30} className={`inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${isGenerating?'bg-rose-500/15 text-rose-200 hover:bg-rose-500/25':'bg-sky-500 text-slate-950 hover:bg-sky-400'}`}>
       {isGenerating?<><Square className="h-3.5 w-3.5 fill-current"/>Stop</>:signal?<><RotateCcw className="h-3.5 w-3.5"/>Regenerate</>:<><Sparkles className="h-3.5 w-3.5"/>Generate Signal</>}
+     </button>
+     <button type="button" onClick={()=>setClearSignalConfirmOpen(true)} disabled={!signal||isGenerating} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40">
+      <Trash2 className="h-3.5 w-3.5"/>Clear
      </button>
     </div>
     {marketBars.length<30&&<p className="mt-3 text-[11px] text-amber-300/80">Waiting for at least 30 valid candles before signal generation is enabled.</p>}
@@ -148,5 +152,6 @@ export function LiveKlineWorkspace(){
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>
   <ConfirmDialog open={regenerateConfirmOpen} title="Regenerate Signal?" description="This will run a fresh analysis using the latest available candles and replace the current Live Chart signal. Your previously saved signals in History will remain unchanged." confirmLabel="Regenerate Signal" cancelLabel="Keep Current Signal" variant="primary" icon={<RotateCcw className="h-4 w-4 text-sky-400"/>} onConfirm={()=>{setRegenerateConfirmOpen(false);void generateSignal();}} onCancel={()=>setRegenerateConfirmOpen(false)}/>
+  <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} signal from this Live Chart workspace and its saved local copy. Previously archived signals in History will remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setSignalError(null);void clearLiveChartSignal(pair,tf);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
  </div>;
 }
