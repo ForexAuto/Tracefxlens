@@ -64,7 +64,7 @@ export function VoiceNarrationWorkspace() {
       <AppHeaderWithSidebar activeRoute="voice-narration" />
       <main className="w-full px-4 py-7 sm:px-6 lg:px-8">
         <div className="mb-8">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Voice Narration</h1>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Voice Assistant</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
             Manage the voice engine used by Analyse. Gemini narration can be switched off while the app is in development.
           </p>
