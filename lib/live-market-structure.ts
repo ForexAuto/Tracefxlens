@@ -104,7 +104,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
    protectedLow=null;
   }
  }
- findings.push(...breakEvents.slice(-40));
+ findings.push(...breakEvents);
  // Order Blocks are sourced only from confirmed structural breaks. For each break,
  // use the final opposing candle immediately before the displacement leg, then
  // retain the zone only if price has not revisited it since confirmation.
@@ -140,12 +140,12 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
    detail:`Fresh ${event.direction.toLowerCase()} order block: final opposing candle before a confirmed ${event.kind} displacement; full candle range, not yet revisited.`
   });
  }
- findings.push(...orderBlockFindings.slice(-30));
+ findings.push(...orderBlockFindings);
  if(structureDirection)bias=structureDirection;
  else if(previousBullish)bias='Bullish';
  else if(previousBearish)bias='Bearish';
  const sweepCandidates:StructureFinding[]=[];
- const recentSweepStart=0;
+ const recentSweepStart=Math.max(0,candles.length-200);
  for(let i=recentSweepStart;i<candles.length;i++){
   const candle=candles[i];
   const interval=candles.length>1?candles[1].timestamp-candles[0].timestamp:0;
@@ -164,7 +164,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
    sweepCandidates.push({kind:'Liquidity sweep',direction:'Bullish',price:lowPool.price,wickPrice:candle.low,startTimestamp:origin.timestamp,timestamp:candle.timestamp,detail:'Price swept below the prior swing-low liquidity level and closed back above it (sell-side liquidity sweep).'});
   }
  }
- findings.push(...sweepCandidates.slice(-4));
+ findings.push(...sweepCandidates);
  // FVG lifecycle: create three-candle gaps, grade them, then replay subsequent candles
  // to distinguish first touch, partial fill, full fill and close-through inversion.
  type FvgRecord={direction:'Bullish'|'Bearish';zoneHigh:number;zoneLow:number;startTimestamp:number;timestamp:number;formationIndex:number;quality:'tiny'|'small'|'standard'|'strong';gapAtr:number;displacement:number;structuralContext:boolean;state:'fresh'|'touched'|'partial'|'filled'|'invalidated';inversionIndex?:number};
@@ -237,7 +237,7 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
  }
  // Tiny gaps remain in analysis, but only earn a chart annotation when displacement
  // or nearby structure provides context. Small gaps remain subdued and can be toggled.
- findings.push(...lifecycleFindings.slice(-90),...bprFindings.slice(-20));
+ findings.push(...lifecycleFindings,...bprFindings);
  const compare=(items:StructureSwingPoint[],kind:'Equal highs'|'Equal lows')=>{
   const matches:StructureFinding[]=[];
   for(let j=1;j<items.length;j++){
@@ -249,13 +249,16 @@ export function analyzeMarketStructure(input:MarketCandle[]):MarketStructureSnap
     }
    }
   }
-  findings.push(...matches.slice(-30));
+  findings.push(...matches);
  };
  compare(highs,'Equal highs');compare(lows,'Equal lows');
  const deduplicated=findings.filter((f,i,all)=>all.findIndex(x=>x.kind===f.kind&&x.timestamp===f.timestamp&&x.price===f.price)===i);
- const recentBreaks=deduplicated.filter(f=>f.kind==='BOS'||f.kind==='CHoCH').slice(-40);
- const otherFindings=deduplicated.filter(f=>f.kind!=='BOS'&&f.kind!=='CHoCH').slice(-140);
- const unique=[...recentBreaks,...otherFindings].sort((a,b)=>(b.timestamp??0)-(a.timestamp??0));
+ const windowStart=candles[Math.max(0,candles.length-200)].timestamp;
+ // The panel is a rolling 200-candle event log; older context still informs
+ // swing confirmation and bias, but only events formed inside this window list.
+ const unique=deduplicated
+  .filter(f=>f.timestamp!==undefined&&f.timestamp>=windowStart)
+  .sort((a,b)=>(b.timestamp??0)-(a.timestamp??0));
  return {bias,lastPrice:last.close,lastTimestamp:last.timestamp,swingHigh:lastHigh?.price??null,swingLow:lastLow?.price??null,swingPoints:pivots.slice(-250),findings:unique,candleCount:candles.length};
 }
 export function formatStructurePrice(value:number,precision:number){return value.toFixed(precision);}
