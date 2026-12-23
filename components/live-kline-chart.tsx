@@ -68,6 +68,8 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
  useEffect(()=>{try{window.localStorage.setItem('tracefx-live-chart-overlay-prefs-v4',JSON.stringify({structureVisible,layers}));}catch{/* Chart remains usable when storage is unavailable. */}},[structureVisible,layers]);
  const ticker=useMemo(()=>symbol.replace(/[^A-Z0-9]/gi,'').toUpperCase(),[symbol]);
  const period=useMemo<Period>(()=>{const cfg:Record<string,Period>={M1:{span:1,type:'minute'},M5:{span:5,type:'minute'},M15:{span:15,type:'minute'},M30:{span:30,type:'minute'},H1:{span:1,type:'hour'},H4:{span:4,type:'hour'},D1:{span:1,type:'day'}};return cfg[timeframe]||cfg.H1;},[timeframe]);
+ const structureRef=useRef(structure);structureRef.current=structure;
+ const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
  useEffect(()=>{
   if(!host.current)return; let dead=false; setError(null);setStatus('connecting');const el=host.current;
   registerStructureOverlayTemplates(); const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},tooltip:{showRule:'follow_cross'}}}});
@@ -132,15 +134,16 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
  useEffect(()=>{
   const chart=chartRef.current;if(!chart)return;
   chart.removeOverlay({groupId:'tracefx-market-structure'});
-  if(!structureVisible||!structure)return;
+  const currentStructure=structureRef.current;
+  if(!structureVisible||!currentStructure)return;
   const groupId='tracefx-market-structure';
   const addTag=(id:string,timestamp:number,value:number,label:string,color:string)=>{
    chart.createOverlay({name:'tracefxStructureTag',id,groupId,lock:true,points:[{timestamp,value}],extendData:{label,color}});
   };
   if(layers.swings){
-   structure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+index,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
+   currentStructure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+index,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
   }
-  structure.findings.forEach((finding,index)=>{
+  currentStructure.findings.forEach((finding,index)=>{
    if((finding.kind==='BOS'||finding.kind==='CHoCH')&&layers.breaks&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
     chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
@@ -159,22 +162,22 @@ export function LiveKlineChart({symbol,timeframe,precision,onPairChange,onTimefr
     const inverse=finding.kind==='IFVG';
     const color=inverse?'rgba(250,204,21,.48)':finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)';
     const fill=inverse?'rgba(250,204,21,.12)':finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)';
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
     addTag('tracefx-fvg-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,inverse?'IFVG':'FVG',inverse?'#FACC15':finding.direction==='Bullish'?'#34D399':'#FB7185');
    }
    if(finding.kind==='Order Block'&&layers.orderBlocks&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
     const bullish=finding.direction==='Bullish';
     const color=bullish?'rgba(52,211,153,.58)':'rgba(251,113,133,.58)';
     const fill=bullish?'rgba(52,211,153,.14)':'rgba(251,113,133,.14)';
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
     addTag('tracefx-order-block-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'OB',bullish?'#34D399':'#FB7185');
    }
    if(finding.kind==='BPR'&&layers.bprs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:structure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
+    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
     addTag('tracefx-bpr-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
    }
   });
- },[structure,structureVisible,layers]);
+ },[structureOverlayKey,structureVisible,layers]);
  return <section className="relative -mx-3 w-[calc(100%+1.5rem)] min-w-0 overflow-hidden rounded-none border-y border-x-0 border-slate-800/80 bg-[#0B111D] sm:mx-0 sm:w-full sm:rounded-xl sm:border">
   <div className="relative flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2"><div className="min-w-0"><PairSelector compact value={symbol} onChange={onPairChange}/></div><div className="flex min-w-0 items-center gap-2"><div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">{['M1','M5','M15','M30','H1','H4','D1'].map(item=><button key={item} type="button" onClick={()=>onTimeframeChange(item)} aria-pressed={timeframe===item} className={`shrink-0 rounded-md px-1.5 py-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold transition-colors ${timeframe===item?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}>{item}</button>)}</div><button type="button" onClick={()=>setStructureVisible(v=>!v)} aria-pressed={structureVisible} className={`shrink-0 rounded-md px-2 py-1.5 text-[10px] font-semibold transition-colors ${structureVisible?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800'}`}>Structure</button><div className="relative shrink-0"><button type="button" onClick={()=>setLayerMenuOpen(v=>!v)} aria-expanded={layerMenuOpen} aria-label="Structure overlay settings" className="rounded-md border border-slate-800 px-2 py-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"><span className="text-[10px]">Layers</span></button>{layerMenuOpen&&<div className="absolute right-0 top-full z-30 mt-2 w-44 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">{([{key:'swings',label:'Swing highs / lows'},{key:'breaks',label:'BOS / CHoCH'},{key:'sweeps',label:'Liquidity sweeps'},{key:'fvgs',label:'FVGs and IFVGs'},{key:'tinyFvgs',label:'Show tiny FVGs'},{key:'bprs',label:'Balanced price ranges'},{key:'orderBlocks',label:'Order Blocks'},{key:'liquidity',label:'Equal highs / lows'}] as const).map(item=><label key={item.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={layers[item.key]} onChange={e=>setLayers(current=>({...current,[item.key]:e.target.checked}))} className="accent-sky-400"/>{item.label}</label>)}</div>}</div><span role="status" aria-label={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} title={status==='live'?'Live feed':status==='connecting'?'Connecting to feed':'Feed delayed'} className={`inline-flex h-3 w-3 shrink-0 rounded-full ${status==='live'?'bg-emerald-400':status==='connecting'?'bg-amber-400 animate-pulse':'bg-rose-400'}`}/></div></div>
   <div ref={host} className="h-[min(66vh,620px)] min-h-[390px] w-full sm:h-[620px]"/>
