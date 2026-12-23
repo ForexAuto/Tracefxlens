@@ -334,40 +334,72 @@ export interface PersistedLiveChartBars {
   bars: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
   updatedAt: number;
 }
-const LIVE_CHART_CACHE_KEY = 'live_chart_ohlc_cache_v1';
+const LIVE_CHART_CACHE_PREFIX = 'live_chart_ohlc_cache_v2';
+const LEGACY_LIVE_CHART_CACHE_KEY = 'live_chart_ohlc_cache_v1';
+function liveChartBarsKey(pair: string, timeframe: string) {
+  return `${LIVE_CHART_CACHE_PREFIX}:${pair}:${timeframe}`;
+}
 export async function saveLiveChartBars(pair: string, timeframe: string, bars: PersistedLiveChartBars['bars']): Promise<void> {
   if (typeof window === 'undefined' || !pair || !timeframe || !bars.length) return;
   const payload: PersistedLiveChartBars = { pair, timeframe, bars: bars.slice(-500), updatedAt: Date.now() };
+  const key = liveChartBarsKey(pair, timeframe);
+  try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* IndexedDB remains primary. */ }
   try {
     const db = await openAppDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(payload, LIVE_CHART_CACHE_KEY);
+      tx.objectStore(STORE_NAME).put(payload, key);
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error || new Error('Live chart cache write failed')); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('Live chart cache write aborted')); };
     });
-  } catch {
-    try { window.localStorage.setItem(LIVE_CHART_CACHE_KEY, JSON.stringify(payload)); } catch { /* Cache is optional. */ }
-  }
+  } catch { /* The localStorage mirror keeps the latest candle cache available. */ }
 }
 export async function loadLiveChartBars(pair: string, timeframe: string): Promise<PersistedLiveChartBars | null> {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !pair || !timeframe) return null;
+  const key = liveChartBarsKey(pair, timeframe);
+  let indexed: PersistedLiveChartBars | null = null;
   try {
     const db = await openAppDatabase();
-    const record = await new Promise<PersistedLiveChartBars | null>((resolve, reject) => {
+    indexed = await new Promise<PersistedLiveChartBars | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(LIVE_CHART_CACHE_KEY);
+      const req = tx.objectStore(STORE_NAME).get(key);
       req.onsuccess = () => { db.close(); resolve((req.result as PersistedLiveChartBars) || null); };
       req.onerror = () => { db.close(); reject(req.error || new Error('Live chart cache read failed')); };
     });
-    if (record?.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars)) return record;
-  } catch { /* Try the local fallback. */ }
+  } catch { /* Read the local mirror below. */ }
+  let local: PersistedLiveChartBars | null = null;
   try {
-    const raw = window.localStorage.getItem(LIVE_CHART_CACHE_KEY);
-    if (!raw) return null;
-    const record = JSON.parse(raw) as PersistedLiveChartBars;
-    return record.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars) ? record : null;
-  } catch { return null; }
+    const raw = window.localStorage.getItem(key);
+    if (raw) local = JSON.parse(raw) as PersistedLiveChartBars;
+  } catch { /* Ignore malformed fallback data. */ }
+  const matches = (record: PersistedLiveChartBars | null): record is PersistedLiveChartBars =>
+    Boolean(record && record.pair === pair && record.timeframe === timeframe && Array.isArray(record.bars));
+  const current = [indexed, local].filter(matches).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  if (current) return current;
+
+  // One-time migration from the previous single-pair cache key.
+  let legacy: PersistedLiveChartBars | null = null;
+  try {
+    const db = await openAppDatabase();
+    legacy = await new Promise<PersistedLiveChartBars | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(LEGACY_LIVE_CHART_CACHE_KEY);
+      req.onsuccess = () => { db.close(); resolve((req.result as PersistedLiveChartBars) || null); };
+      req.onerror = () => { db.close(); reject(req.error || new Error('Legacy chart cache read failed')); };
+    });
+  } catch { /* Try the legacy localStorage mirror. */ }
+  if (!matches(legacy)) {
+    try {
+      const raw = window.localStorage.getItem(LEGACY_LIVE_CHART_CACHE_KEY);
+      legacy = raw ? JSON.parse(raw) as PersistedLiveChartBars : null;
+    } catch { legacy = null; }
+  }
+  if (matches(legacy)) {
+    await saveLiveChartBars(pair, timeframe, legacy.bars);
+    return legacy;
+  }
+  return null;
 }
 
 export interface PersistedLiveChartSignal {
