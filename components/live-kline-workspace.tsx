@@ -1,5 +1,5 @@
 'use client';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
 import {CandlestickChart,Activity,Sparkles,LoaderCircle} from 'lucide-react';
 import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/lib/live-market-structure';
@@ -73,6 +73,9 @@ export function LiveKlineWorkspace(){
  const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);
  const precision=info?.decimals??(pair.includes('JPY')?3:5);
  const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
+ const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
+ const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setPair(next);},[]);
+ const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setTf(next);},[]);
  const generateSignal=async()=>{
   if(marketBars.length<30||isGenerating)return;
   requestRef.current?.abort();
@@ -101,7 +104,7 @@ export function LiveKlineWorkspace(){
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[.16em] text-sky-400"><CandlestickChart className="h-3.5 w-3.5"/>Live market workspace</div><h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Live Chart Analysis</h1></div>
    </div>
-   {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} initialBars={marketBars} onPairChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
+   {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
      <div className="min-w-0"><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Signal Generation</h2></div></div>
