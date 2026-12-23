@@ -100,7 +100,7 @@ export function LiveKlineWorkspace(){
  };
  return <div className="min-h-screen bg-[#090D16]">
   <AppHeaderWithSidebar activeRoute="live-chart"/>
-  <main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6">
+  <main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6 [&_*]:!border-0">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[.16em] text-sky-400"><CandlestickChart className="h-3.5 w-3.5"/>Live market workspace</div><h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Live Chart Analysis</h1></div>
    </div>
