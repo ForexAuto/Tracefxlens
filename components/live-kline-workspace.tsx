@@ -106,8 +106,7 @@ export function LiveKlineWorkspace(){
    </div>
    {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-     <div className="min-w-0"><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Signal Generation</h2></div></div>
+    <div className="flex items-center justify-start">
      <button type="button" onClick={()=>void generateSignal()} disabled={marketBars.length<30||isGenerating} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
       {isGenerating?<><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Generating…</>:<><Sparkles className="h-3.5 w-3.5"/>Generate Signal</>}
      </button>
