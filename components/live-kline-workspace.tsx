@@ -80,8 +80,7 @@ export function LiveKlineWorkspace(){
    if(controller.signal.aborted)return;
    setSignalError(error instanceof Error?error.message:'Signal generation failed. Please try again.');
   }finally{
-   if(requestRef.current===controller)requestRef.current=null;
-   if(!controller.signal.aborted)setIsGenerating(false);
+   if(requestRef.current===controller){requestRef.current=null;setIsGenerating(false);}
   }
  };
  return <div className="min-h-screen bg-[#090D16]">
