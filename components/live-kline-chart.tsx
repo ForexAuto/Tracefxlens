@@ -141,13 +141,13 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
    const signature=JSON.stringify(config);next.set(id,signature);
    if(previous.get(id)===signature)return;
    if(previous.has(id))chart.overrideOverlay(config as Parameters<typeof chart.overrideOverlay>[0]);
-   else upsertOverlay(config);
+   else chart.createOverlay(config);
   };
   const currentStructure=structureRef.current;
-  if(!structureVisible||!currentStructure)return;
+  if(!structureVisible||!currentStructure){previous.forEach((_signature,id)=>chart.removeOverlay({id}));overlaySignaturesRef.current.clear();return;}
   const groupId='tracefx-market-structure';
   const addTag=(id:string,timestamp:number,value:number,label:string,color:string)=>{
-   chart.createOverlay({name:'tracefxStructureTag',id,groupId,lock:true,points:[{timestamp,value}],extendData:{label,color}});
+   upsertOverlay({name:'tracefxStructureTag',id,groupId,lock:true,points:[{timestamp,value}],extendData:{label,color}});
   };
   if(layers.swings){
    currentStructure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+index,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
@@ -155,34 +155,34 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
   currentStructure.findings.forEach((finding,index)=>{
    if((finding.kind==='BOS'||finding.kind==='CHoCH')&&layers.breaks&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
-    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
    }
    if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined&&finding.wickPrice!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
     const id='tracefx-sweep-'+index;
-    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.direction==='Bullish'?'SSL':'BSL'}});
-    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.direction==='Bullish'?'SSL':'BSL'}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
    }
    if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
-    chart.createOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
    }
    if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!finding.structuralContext&&!layers.tinyFvgs)){
     const inverse=finding.kind==='IFVG';
     const color=inverse?'rgba(250,204,21,.48)':finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)';
     const fill=inverse?'rgba(250,204,21,.12)':finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)';
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
     addTag('tracefx-fvg-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,inverse?'IFVG':'FVG',inverse?'#FACC15':finding.direction==='Bullish'?'#34D399':'#FB7185');
    }
    if(finding.kind==='Order Block'&&layers.orderBlocks&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
     const bullish=finding.direction==='Bullish';
     const color=bullish?'rgba(52,211,153,.58)':'rgba(251,113,133,.58)';
     const fill=bullish?'rgba(52,211,153,.14)':'rgba(251,113,133,.14)';
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
     addTag('tracefx-order-block-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'OB',bullish?'#34D399':'#FB7185');
    }
    if(finding.kind==='BPR'&&layers.bprs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
-    chart.createOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
     addTag('tracefx-bpr-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
    }
   });
