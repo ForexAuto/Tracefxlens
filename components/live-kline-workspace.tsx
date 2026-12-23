@@ -1,14 +1,14 @@
 'use client';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {CandlestickChart,Info,Activity,Sparkles,LoaderCircle} from 'lucide-react';
+import {CandlestickChart,Activity,Sparkles,LoaderCircle} from 'lucide-react';
 import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/lib/live-market-structure';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 import {SignalResult} from '@/components/signal-result';
 import {recordSignalToHistory} from '@/lib/history-storage';
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
-import {loadLiveChartBars,saveLiveChartBars} from '@/lib/workspace-storage';
+import {loadLiveChartBars,saveLiveChartBars,loadLiveChartSignal,saveLiveChartSignal} from '@/lib/workspace-storage';
 const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
@@ -59,6 +59,16 @@ export function LiveKlineWorkspace(){
   const timer=window.setTimeout(()=>{void saveLiveChartBars(pair,tf,marketBars.map(c=>({...c,volume:c.volume??0})));},500);
   return()=>window.clearTimeout(timer);
  },[pair,tf,marketBars,preferencesLoaded,cachedBarsLoaded]);
+ useEffect(()=>{
+  if(!preferencesLoaded)return;let active=true;
+  setSignal(null);setGeneratedAt(null);setSignalError(null);
+  void loadLiveChartSignal(pair,tf).then(record=>{
+   if(!active||!record)return;
+   setSignal(record.signal);
+   setGeneratedAt(record.generatedAt);
+  });
+  return()=>{active=false;};
+ },[pair,tf,preferencesLoaded]);
  useEffect(()=>()=>{requestRef.current?.abort();},[]);
  const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);
  const precision=info?.decimals??(pair.includes('JPY')?3:5);
@@ -67,14 +77,16 @@ export function LiveKlineWorkspace(){
   if(marketBars.length<30||isGenerating)return;
   requestRef.current?.abort();
   const controller=new AbortController();requestRef.current=controller;
-  setIsGenerating(true);setSignalError(null);setSignal(null);setGeneratedAt(null);
+  setIsGenerating(true);setSignalError(null);
   try{
    const response=await fetch('/api/live-chart/signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pair,timeframe:tf,selectedModel,candles:marketBars.slice(-200)}),signal:controller.signal,cache:'no-store'});
    const payload=await response.json();
    if(!response.ok)throw new Error(payload.error||'Signal generation failed.');
    const nextSignal=payload.signal as TradingSignalResponse;
    if(!nextSignal||!nextSignal.isValidChart)throw new Error('The signal service returned an invalid result.');
-   setSignal(nextSignal);setGeneratedAt(new Date().toISOString());
+   const createdAt=new Date().toISOString();
+   await saveLiveChartSignal(pair,tf,nextSignal,createdAt);
+   setSignal(nextSignal);setGeneratedAt(createdAt);
    void recordSignalToHistory(nextSignal,null);
   }catch(error){
    if(controller.signal.aborted)return;
@@ -92,7 +104,7 @@ export function LiveKlineWorkspace(){
    {preferencesLoaded&&cachedBarsLoaded?<LiveKlineChart key={pair+':'+tf} symbol={pair} timeframe={tf} precision={precision} structure={structure} initialBars={marketBars} onPairChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setPair(next);}} onTimeframeChange={(next)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setTf(next);}} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-     <div className="min-w-0"><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Signal Generation</h2></div><p className="mt-1 text-[11px] leading-relaxed text-slate-500">Manual analysis using the latest 200 candles and the deterministic market-structure audit. No background signal generation.</p></div>
+     <div className="min-w-0"><div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Signal Generation</h2></div></div>
      <button type="button" onClick={()=>void generateSignal()} disabled={marketBars.length<30||isGenerating} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50">
       {isGenerating?<><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Generating…</>:<><Sparkles className="h-3.5 w-3.5"/>Generate Signal</>}
      </button>
@@ -101,7 +113,7 @@ export function LiveKlineWorkspace(){
     {signalError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{signalError}</p>}
     {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, structure, liquidity and fresh zones…</div>}
     {signal&&<div className="mt-4 border-t border-slate-800/80 pt-4">
-     <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-medium uppercase tracking-[.14em] text-slate-500">Generated just now · {signal.detectedPair} · {signal.detectedTimeframe}</p><span className="text-[10px] text-slate-500">{selectedModel==='GS'||selectedModel==='GA'?'PR':selectedModel==='FB'?'FB':selectedModel}</span></div>
+     <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-medium uppercase tracking-[.14em] text-slate-500">Generated just now · {signal.detectedPair} · {signal.detectedTimeframe}</p><span className="text-[10px] text-slate-500">{signal.modelRoute==='GS'||signal.modelRoute==='GA'?'PR':signal.modelRoute==='FB'?'FB':signal.modelRoute}</span></div>
      <SignalResult signal={signal} analysisMode="single" stages={[]} progressPct={100} isRejected={false} isStopped={false} isLoading={false} isCompleting={false} error={null} selectedPair={pair} selectedTimeframe={tf} hasChart={marketBars.length>=30} onStopAnalysis={()=>{}} onTriggerUpload={()=>{}} onRetry={()=>void generateSignal()}/>
      {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
     </div>}
@@ -120,7 +132,6 @@ export function LiveKlineWorkspace(){
     </>}
     <p className="mt-3 text-[10px] leading-relaxed text-slate-600">Swing points require two candles of confirmation on each side. FVGs are graded against formation-time ATR and displacement; the engine tracks touch, partial fill, full fill and close-through inversion. IFVG and overlapping BPR zones are detected as rule-based candidates, not trade signals.</p>
    </section>
-   <div className="flex items-start gap-2 rounded-xl border border-slate-800/70 bg-[#0D1320]/70 px-3 py-3 text-xs leading-relaxed text-slate-400"><Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400"/><p>The chart uses BiQuote broker-aggregated mid-price candles. Historical depth is limited to the provider's rolling window. Signals are generated only when you press Generate Signal.</p></div>
   </main>
  </div>;
 }
