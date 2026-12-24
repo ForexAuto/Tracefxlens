@@ -100,7 +100,6 @@ export function ChartUploader({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [replaceMenuOpen, setReplaceMenuOpen] = useState(false);
-  const chartPreviewRef = useRef<HTMLDivElement>(null);
   const replaceMenuRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -117,7 +116,6 @@ export function ChartUploader({
     const handleOutsidePointer = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
-        !chartPreviewRef.current?.contains(event.target) &&
         !replaceMenuRef.current?.contains(event.target)
       ) {
         setReplaceMenuOpen(false);
@@ -240,7 +238,6 @@ export function ChartUploader({
           {/* Original chart preview — no trade-level drawing or overlay */}
           <div className="relative flex w-full items-center justify-center overflow-hidden bg-[#070A12]">
             <div
-              ref={chartPreviewRef}
               className="relative mx-auto w-fit max-w-full"
               onContextMenu={(event) => {
                 event.preventDefault();
