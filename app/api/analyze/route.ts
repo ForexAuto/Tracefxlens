@@ -1,4 +1,5 @@
 import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
+import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
 import {
   createOpenAIResponseStream,
   hasOpenAIApiKey,
@@ -44,14 +45,15 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare';
+  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare' | 'xkiro';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'XK'): ModelCandidate[] {
+  if (selectedModel === 'XK') return hasXkiroApiKey() ? [{ provider: 'xkiro', model: XKIRO_QWEN_MAX_MODEL, label: 'Qwen3.8 Max (XK · xKiro)', firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000 }] : [];
   if (selectedModel === 'GM' || selectedModel === 'QW') {
     const isGemma = selectedModel === 'GM';
     return hasCloudflareCredentials() ? [{
@@ -360,7 +362,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'XK' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -375,7 +377,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW','XK'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -414,8 +416,8 @@ export async function POST(req: NextRequest) {
 
   const MODEL_CANDIDATES = buildModelCandidates(selectedModel);
   if (MODEL_CANDIDATES.length === 0) {
-    const requiredKey = selectedModel === 'GM' || selectedModel === 'QW' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
-    const providerName = selectedModel === 'GM' || selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+    const requiredKey = selectedModel === 'XK' ? 'XKIRO_API_KEY' : selectedModel === 'GM' || selectedModel === 'QW' ? 'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY';
+    const providerName = selectedModel === 'XK' ? 'xKiro' : selectedModel === 'GM' || selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
     return NextResponse.json(
       { error: `${providerName} is not configured. Add a valid ${requiredKey} environment variable in Render to use the selected model.` },
       { status: 503 }
@@ -1380,6 +1382,8 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
                       input: [{ role: 'user', content: multimodalParts }],
                       signal: attemptController.signal,
                     })
+                  : candidate.provider === 'xkiro'
+                  ? createXkiroChatStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000 })
                   : createOpenAIResponseStream({
                       model: candidate.model,
                       instructions: systemInstruction,
