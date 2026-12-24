@@ -428,7 +428,7 @@ export function HighImpactNewsWorkspace() {
   const fetchAiBriefForEvent = useCallback(
     async (ev: MacroCalendarEvent, forceRefresh = false) => {
       const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
-      const selectedModel = storedModel === 'PR' ? 'GS' : storedModel === 'GA' || storedModel === 'GS' || storedModel === 'HY' ? storedModel : 'FB';
+      const selectedModel = storedModel === 'PR' ? 'GS' : storedModel === 'GA' || storedModel === 'GS' ? storedModel : 'FB';
       const cacheKey = `${ev.eventId}|${ev.actual || 'pending'}|${selectedModel}`;
       if (!forceRefresh && briefMapRef.current[cacheKey]) return;
 
