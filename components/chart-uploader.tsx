@@ -238,27 +238,8 @@ export function ChartUploader({
     }
   };
 
-  const markedPrefix = customMarkedPrefix || 'AI Marked Chart';
-
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label className="text-xs font-medium text-slate-400">
-          {hasValidSignal && showMarkup
-            ? `${markedPrefix} · Entry, SL & TP`
-            : customLabel || 'Chart Screenshot'}
-        </label>
-        {isAnalyzing ? (
-          <span className="text-xs font-medium text-sky-400">
-            Preparing trade-level markings...
-          </span>
-        ) : hasValidSignal ? (
-          <span className="text-xs text-emerald-400">
-            Trade levels mapped
-          </span>
-        ) : null}
-      </div>
-
       <input
         ref={fileInputRef}
         type="file"
@@ -414,9 +395,6 @@ export function ChartUploader({
                 </button>
                 <button type="button" onClick={() => setLightboxOpen(true)} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap">
                   <Maximize2 className="h-3.5 w-3.5 text-sky-400" /><span>Expand</span>
-                </button>
-                <button type="button" disabled={disabled} onClick={() => fileInputRef.current?.click()} aria-label="Replace chart screenshot" className="flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-800 bg-[#111726] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-50 whitespace-nowrap">
-                  <ImagePlus className="h-3.5 w-3.5 text-slate-400" /><span>Replace</span>
                 </button>
                 <button type="button" disabled={disabled} onClick={() => onImageChange(null)} aria-label="Remove chart screenshot" className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-rose-400 transition-colors hover:border-slate-700 hover:bg-slate-800/60 disabled:opacity-50">
                   <Trash2 className="h-3.5 w-3.5" />
