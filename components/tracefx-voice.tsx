@@ -406,7 +406,7 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
-      {!loading && !audioUrl && voiceSettingsLoaded && voiceEnabled && (
+      {!loading && !audioUrl && (
         <button
           type="button"
           onClick={() => void generateAndPlay(false)}
