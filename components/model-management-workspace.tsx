@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Cpu } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
-type ModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW';
+type ModelCode = 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'XK';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
@@ -15,6 +15,7 @@ const models: Array<{ code: ModelCode; name: string; provider: string; detail: s
   { code: 'GA', name: 'GPT 6.3 Astra', provider: 'OpenAI', detail: 'Flagship reasoning model · Direct OpenAI Responses API route' },
   { code: 'GM', name: 'Gemma 4 26B A4B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 256K context · Workers AI allowance applies' },
   { code: 'QW', name: 'Qwen 3.8 27B', provider: 'Cloudflare Workers AI', detail: 'Vision + reasoning · 262K context · Workers AI allowance applies' },
+  { code: 'XK', name: 'Qwen3.8 Max (Free)', provider: 'xKiro', detail: '1M context · reasoning · vision · daily free-token allowance' },
 ];
 
 export function ModelManagementWorkspace() {
@@ -25,7 +26,7 @@ export function ModelManagementWorkspace() {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
       if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
-      else if (stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW') setSelected(stored);
+      else if (stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW' || stored === 'XK') setSelected(stored);
       else {
         setSelected('FB');
         if (stored !== 'FB') window.localStorage.setItem(MODEL_KEY, 'FB');
