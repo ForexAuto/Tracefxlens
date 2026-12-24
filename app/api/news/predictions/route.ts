@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const selectedPair = typeof body?.pair === 'string' ? body.pair.trim() : '';
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
-    const selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    const selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' ? body.selectedModel : 'FB';
     const requestedTimestamp = Number(body?.timestampUtcMs);
     if ((!eventId || eventId.length > 180) && (!requestedCurrency || !requestedTitle || !Number.isFinite(requestedTimestamp))) {
       return NextResponse.json({ error: 'A valid calendar event reference is required.' }, { status: 400 });
@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
 
     const response = selectedModel === 'GA' || selectedModel === 'GS'
       ? await createOpenAIResponse({ model: selectedModel === 'GA' ? 'gpt-6.3-astra' : 'gpt-6.1-sol', instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal })
-      : await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, selectedModel === 'HY' ? GEMINI_HYDROGEN_MODEL : GEMINI_FALLBACK_MODEL);
+      : await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, GEMINI_FALLBACK_MODEL);
     const raw = extractJson(extractOpenAIOutputText(response));
     const signalValue = raw?.signal;
     const confidence = Number(raw?.confidence);
@@ -253,7 +253,7 @@ export async function POST(req: NextRequest) {
         quality: evidence.quality,
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
-      modelVersion: selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : selectedModel === 'HY' ? 'gemini-4-hydrogen-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
+      modelVersion: selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
     const saved = await createNewsPredictionVersion({
