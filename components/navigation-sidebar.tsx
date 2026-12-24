@@ -169,59 +169,6 @@ export function AppHeaderWithSidebar({
             </Link>
           </div>
 
-          {/* Center Zone: Clean Unboxed Desktop Route Links (4 single-line items max) */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-xs font-medium"
-          >
-            <Link
-              href="/"
-              className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
-                activeRoute === 'analyze'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Analyze Chart
-            </Link>
-            <Link href="/live-chart" className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${activeRoute === 'live-chart' ? 'border-sky-400 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>Live Chart Analysis</Link>
-            <Link
-              href="/news"
-              className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
-                activeRoute === 'news'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Impact News
-            </Link>
-            <Link
-              href="/history"
-              className={`flex items-center gap-1.5 py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${
-                activeRoute === 'history'
-                  ? 'border-sky-400 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>Signal History</span>
-              {stats.total > 0 && (
-                <span className="font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">
-                  ({stats.total})
-                </span>
-              )}
-            </Link>
-            <Link href="/trace-journal" className={`py-1 transition-colors border-b-2 whitespace-nowrap shrink-0 ${activeRoute === 'trace-journal' ? 'border-sky-400 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>Trace Journal</Link>
-            {!isInstalled && (
-              <button
-                type="button"
-                onClick={() => void triggerInstallOrGuide()}
-                className="py-1 text-sky-400 hover:text-sky-300 transition-colors border-b-2 border-transparent hover:border-sky-400/50 whitespace-nowrap shrink-0"
-              >
-                Install App
-              </button>
-            )}
-          </nav>
-
           {/* Right Zone: Contextual Page Action */}
           <div className="flex items-center shrink-0">{rightAction}</div>
         </div>
