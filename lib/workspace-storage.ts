@@ -17,6 +17,9 @@ export const HISTORY_STORE_NAME = 'signal_history';
 export const TRACE_JOURNAL_STORE_NAME = 'trace_journal';
 export const TRACE_JOURNAL_TOMBSTONE_STORE_NAME = 'trace_journal_deleted';
 const RECORD_KEY = 'active_analyze_session';
+const SINGLE_WORKSPACE_KEY = 'analyze_workspace_single_v1';
+const CRT_WORKSPACE_KEY = 'analyze_workspace_crt_v1';
+const workspaceRecordKey = (mode: AnalysisMode) => mode === 'top_down_crt' ? CRT_WORKSPACE_KEY : SINGLE_WORKSPACE_KEY;
 const PREFS_LOCAL_KEY = 'tracefx_lens_prefs_v1';
 
 export interface PersistedWorkspaceState {
@@ -198,7 +201,7 @@ export async function saveWorkspaceState(
         ...state,
         updatedAt: Date.now(),
       };
-      store.put(payload, RECORD_KEY);
+      store.put(payload, workspaceRecordKey(state.analysisMode || 'single'));
       tx.oncomplete = () => {
         db.close();
         resolve();
@@ -213,7 +216,7 @@ export async function saveWorkspaceState(
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(
-          RECORD_KEY,
+          workspaceRecordKey(state.analysisMode || 'single'),
           JSON.stringify({ ...state, updatedAt: Date.now() })
         );
       } catch {
@@ -246,15 +249,17 @@ function sanitizePersistedSignal(
   };
 }
 
-export async function loadWorkspaceState(): Promise<PersistedWorkspaceState | null> {
+export async function loadWorkspaceState(mode?: AnalysisMode): Promise<PersistedWorkspaceState | null> {
   const fallbackPrefs = loadLightweightPrefs();
+  const requestedMode = mode || fallbackPrefs?.analysisMode || 'single';
+  const requestedKey = workspaceRecordKey(requestedMode);
 
   try {
     const db = await openDatabase();
     const record = await new Promise<PersistedWorkspaceState | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.get(RECORD_KEY);
+      const req = store.get(requestedKey);
       req.onsuccess = () => {
         db.close();
         resolve((req.result as PersistedWorkspaceState) || null);
@@ -288,7 +293,7 @@ export async function loadWorkspaceState(): Promise<PersistedWorkspaceState | nu
     // Fallback read from localStorage if IndexedDB is unavailable
     if (typeof window !== 'undefined') {
       try {
-        const raw = window.localStorage.getItem(RECORD_KEY);
+        const raw = window.localStorage.getItem(requestedKey);
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedWorkspaceState;
           return {
@@ -308,7 +313,21 @@ export async function loadWorkspaceState(): Promise<PersistedWorkspaceState | nu
     }
   }
 
-  if (fallbackPrefs) {
+  // Migrate the previous shared record only into the mode it originally represented.
+  try {
+    const db = await openDatabase();
+    const legacy = await new Promise<PersistedWorkspaceState | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(RECORD_KEY);
+      req.onsuccess = () => { db.close(); resolve((req.result as PersistedWorkspaceState) || null); };
+      req.onerror = () => { db.close(); reject(req.error || new Error('Legacy workspace read failed')); };
+    });
+    if (legacy && (legacy.analysisMode || 'single') === requestedMode) {
+      return { ...legacy, analysisMode: requestedMode, macroImageDataUrl: legacy.macroImageDataUrl ?? null, signal: sanitizePersistedSignal(legacy.signal) };
+    }
+  } catch { /* Legacy record is optional after migration. */ }
+
+  if (fallbackPrefs && requestedMode === (fallbackPrefs.analysisMode || 'single')) {
     return {
       selectedPair: fallbackPrefs.selectedPair,
       selectedTimeframe: fallbackPrefs.selectedTimeframe,
