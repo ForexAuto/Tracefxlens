@@ -82,9 +82,10 @@ export function AnalyzeWorkspace() {
       try {
         const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
         setSelectedAnalysisModel(
-          stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW' || stored === 'QM' ? stored : 'FB'
+          stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW' || stored === 'QM' ? stored : 'FB'
         );
-        if (stored === 'PR') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GS');
+        if (stored === 'XK') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'QM');
+        else if (stored === 'PR') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GS');
       } catch {
         setSelectedAnalysisModel('FB');
       }
@@ -259,7 +260,7 @@ export function AnalyzeWorkspace() {
         const selectedAnalysisModel = (() => {
           try {
             const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
-            return storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'GM', 'QW', 'QM'].includes(storedModel || '')
+            return storedModel === 'XK' ? 'QM' : storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'GM', 'QW', 'QM'].includes(storedModel || '')
               ? storedModel
               : 'FB';
           } catch {
