@@ -298,11 +298,11 @@ export function ChartUploader({
             >
               <div className="flex items-center gap-2 text-xs text-slate-300">
                 <span className="font-[family-name:var(--font-mono)] font-semibold text-white tabular-nums">
-                  {signal?.detectedPair || selectedPair}
+                  {selectedPair}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-[family-name:var(--font-mono)] tabular-nums">
-                  {signal?.detectedTimeframe || selectedTimeframe}
+                  {selectedTimeframe}
                 </span>
 
 
