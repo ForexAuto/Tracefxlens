@@ -146,7 +146,7 @@ export async function loadLocalHistory(): Promise<SignalHistoryRecord[]> {
       const req = store.getAll();
       req.onsuccess = () => {
         db.close();
-        resolve(((req.result as SignalHistoryRecord[]) || []).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute })));
+        resolve(((req.result as SignalHistoryRecord[]) || []).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'XK' ? 'QM' : (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute })));
       };
       req.onerror = () => {
         db.close();
