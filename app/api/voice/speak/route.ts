@@ -23,11 +23,9 @@ function errorMessage(message: string, status: number) {
 
 export async function POST(request: NextRequest) {
   let text: string;
-  let manual = false;
   try {
     const body = await request.json();
     text = typeof body?.text === 'string' ? body.text.trim() : '';
-    manual = body?.manual === true;
   } catch {
     return NextResponse.json({ error: 'Invalid voice briefing request.' }, { status: 400 });
   }
@@ -37,7 +35,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const enabled = await getGeminiTtsEnabled();
-    if (!enabled && !manual) {
+    if (!enabled) {
       return NextResponse.json(
         { error: 'Gemini TTS is disabled in Voice Narration settings.' },
         { status: 423, headers: { 'Cache-Control': 'no-store' } },
