@@ -476,7 +476,7 @@ export function HighImpactNewsWorkspace() {
   }, []);
 
   const storedBriefModel = typeof window !== 'undefined' ? window.localStorage.getItem('tracefxlens.active-analysis-model') : null;
-  const activeBriefModel = storedBriefModel === 'PR' ? 'GS' : storedBriefModel === 'GA' || storedBriefModel === 'GS' || storedBriefModel === 'HY' ? storedBriefModel : 'FB';
+  const activeBriefModel = storedBriefModel === 'PR' ? 'GS' : storedBriefModel === 'GA' || storedBriefModel === 'GS' ? storedBriefModel : 'FB';
   const activeBriefKey = selectedEvent
     ? `${selectedEvent.eventId}|${selectedEvent.actual || 'pending'}|${activeBriefModel}`
     : '';
