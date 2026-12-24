@@ -8,16 +8,16 @@ type ModelCode = 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
-const providers: Array<{ name: string; models: Array<{ code: ModelCode; name: string; detail: string }> }> = [
-  { name: 'XKIRO', models: [{ code: 'QM', name: 'Qwen3.8 Max (Free)', detail: '1M context · reasoning · vision · daily free-token allowance' }] },
+const providers: Array<{ name: string; models: Array<{ code: ModelCode; name: string }> }> = [
+  { name: 'XKIRO', models: [{ code: 'QM', name: 'Qwen3.8 Max' }] },
   { name: 'OPENAI', models: [
-    { code: 'GS', name: 'GPT 6.1 Sol', detail: 'Direct OpenAI Responses API route' },
-    { code: 'GA', name: 'GPT 6.3 Astra', detail: 'Flagship reasoning model · Direct OpenAI Responses API route' },
+    { code: 'GS', name: 'GPT 6.1 Sol' },
+    { code: 'GA', name: 'GPT 6.3 Astra' },
   ] },
-  { name: 'GEMINI', models: [{ code: 'FB', name: 'Gemini 3.1 Flash Lite', detail: 'Direct Gemini API route' }] },
+  { name: 'GEMINI', models: [{ code: 'FB', name: 'Gemini 3.1 Flash Lite' }] },
   { name: 'CLOUDFLARE', models: [
-    { code: 'GM', name: 'Gemma 4 26B A4B', detail: 'Vision + reasoning · 256K context · Workers AI allowance applies' },
-    { code: 'QW', name: 'Qwen 3.8 27B', detail: 'Vision + reasoning · 262K context · Workers AI allowance applies' },
+    { code: 'GM', name: 'Gemma 4 26B A4B' },
+    { code: 'QW', name: 'Qwen 3.8 27B' },
   ] },
 ];
 
@@ -86,7 +86,6 @@ export function ModelManagementWorkspace() {
                           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${active ? 'border-violet-400/50 bg-violet-400/10 text-violet-300' : 'border-slate-700 bg-slate-900 text-slate-400'}`}>{model.code}</span>
                           <span className="min-w-0">
                             <span className="block text-sm font-semibold text-slate-100">{model.name}</span>
-                            <span className="mt-1 block text-xs text-slate-500">{model.detail}</span>
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
