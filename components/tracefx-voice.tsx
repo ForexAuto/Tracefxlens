@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, Volume2 } from 'lucide-react';
+import { Pause, Play, Volume2, RefreshCw } from 'lucide-react';
 import type { TradingSignalResponse } from '@/lib/trading-data';
 import { loadVoiceBriefing, saveVoiceBriefing } from '@/lib/workspace-storage';
 
@@ -96,6 +96,7 @@ export function TraceFxVoice({
   const [streamingAudioAvailable, setStreamingAudioAvailable] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [briefingLoaded, setBriefingLoaded] = useState(false);
+  const [manualRetryAvailable, setManualRetryAvailable] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioUrlRef = useRef('');
   const mountedRef = useRef(false);
@@ -219,7 +220,7 @@ export function TraceFxVoice({
     }
   }, []);
 
-  const generateAndPlay = useCallback(async () => {
+  const generateAndPlay = useCallback(async (automatic = false) => {
     const requestId = ++requestIdRef.current;
     setError('');
     setPlaybackBlocked(false);
@@ -298,6 +299,7 @@ export function TraceFxVoice({
       if (mountedRef.current) setAudioUrl(url);
 
       // Playback begins on the first PCM chunk; persistence completes after streaming.
+      setManualRetryAvailable(false);
       try {
         await saveVoiceBriefing({
           status: 'ready',
@@ -317,7 +319,11 @@ export function TraceFxVoice({
       }
     } catch (err) {
       if (requestId === requestIdRef.current && mountedRef.current) {
-        setError(err instanceof Error ? err.message : 'Voice generation failed.');
+        const message = err instanceof Error ? err.message : 'Voice generation failed.';
+        setError(message);
+        if (automatic && !/disabled in Voice|paused until settings|settings are unavailable/i.test(message)) {
+          setManualRetryAvailable(true);
+        }
       }
     } finally {
       if (requestId === requestIdRef.current && mountedRef.current) setLoading(false);
@@ -361,7 +367,7 @@ export function TraceFxVoice({
     if (autoTriggeredRef.current) return;
     autoTriggeredRef.current = true;
     onAutoPlayHandled?.();
-    void generateAndPlay();
+    void generateAndPlay(true);
   }, [autoPlay, briefingLoaded, generateAndPlay, onAutoPlayHandled]);
 
   useEffect(() => () => {
@@ -382,6 +388,17 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
+      {manualRetryAvailable && !loading && !audioUrl && (
+        <button
+          type="button"
+          onClick={() => void generateAndPlay(false)}
+          aria-label="Generate narration manually"
+          title="Generate narration manually"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-cyan-400/30 bg-cyan-400/[0.07] text-cyan-200 transition-colors hover:border-cyan-300/60 hover:bg-cyan-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </button>
+      )}
       {(streamingAudioAvailable || (audioUrl && !loading)) && (
         <button
           type="button"
