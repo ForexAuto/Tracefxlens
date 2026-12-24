@@ -96,7 +96,6 @@ export function TraceFxVoice({
   const [streamingAudioAvailable, setStreamingAudioAvailable] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [briefingLoaded, setBriefingLoaded] = useState(false);
-  const [manualRetryAvailable, setManualRetryAvailable] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioUrlRef = useRef('');
   const mountedRef = useRef(false);
@@ -257,6 +256,7 @@ export function TraceFxVoice({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: narration,
+          manual: !automatic,
         }),
       });
       if (!response.ok || !response.body) {
@@ -299,7 +299,6 @@ export function TraceFxVoice({
       if (mountedRef.current) setAudioUrl(url);
 
       // Playback begins on the first PCM chunk; persistence completes after streaming.
-      setManualRetryAvailable(false);
       try {
         await saveVoiceBriefing({
           status: 'ready',
@@ -321,9 +320,6 @@ export function TraceFxVoice({
       if (requestId === requestIdRef.current && mountedRef.current) {
         const message = err instanceof Error ? err.message : 'Voice generation failed.';
         setError(message);
-        if (automatic && !/disabled in Voice|paused until settings|settings are unavailable/i.test(message)) {
-          setManualRetryAvailable(true);
-        }
       }
     } finally {
       if (requestId === requestIdRef.current && mountedRef.current) setLoading(false);
@@ -388,7 +384,7 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
-      {manualRetryAvailable && !loading && !audioUrl && (
+      {!loading && !audioUrl && (
         <button
           type="button"
           onClick={() => void generateAndPlay(false)}
