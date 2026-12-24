@@ -156,7 +156,7 @@ export function AppHeaderWithSidebar({
               }}
               aria-label="Open navigation sidebar"
               aria-expanded={sidebarOpen}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="md:hidden flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <PanelLeft className="h-4 w-4 text-sky-400" />
             </button>
@@ -173,6 +173,24 @@ export function AppHeaderWithSidebar({
           <div className="flex items-center shrink-0">{rightAction}</div>
         </div>
       </header>
+
+      {/* Persistent desktop icon rail */}
+      <aside aria-label="Primary navigation" className="fixed inset-y-0 left-0 z-40 hidden w-14 flex-col items-center border-r border-slate-800/80 bg-[#0B101B] py-4 md:flex">
+        <Link href="/" aria-label="Analyze Chart" title="Analyze Chart" className={`mb-5 flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${activeRoute === 'analyze' ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-[#111726] hover:text-white'}`}><ScanLine className="h-5 w-5" /></Link>
+        <nav className="flex flex-1 flex-col items-center gap-2">
+          {[
+            { href: '/live-chart', label: 'Live Chart Analysis', icon: CandlestickChart, route: 'live-chart' },
+            { href: '/news', label: 'High Impact News', icon: CalendarClock, route: 'news' },
+            { href: '/trace-journal', label: 'Trace Journal', icon: BookOpen, route: 'trace-journal' },
+            { href: '/history', label: 'Signal History', icon: History, route: 'history' },
+            { href: '/voice-narration', label: 'Voice Narration', icon: Volume2, route: 'voice-narration' },
+            { href: '/model-management', label: 'Model Management', icon: Cpu, route: 'model-management' },
+          ].map(({ href, label, icon: Icon, route }) => (
+            <Link key={route} href={href} aria-label={label} title={label} className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${activeRoute === route ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-[#111726] hover:text-white'}`}><Icon className="h-[18px] w-[18px]" /></Link>
+          ))}
+        </nav>
+        <button type="button" onClick={() => { refreshStats(); void refreshJournalStats(); setSidebarOpen(true); }} aria-label="Open full navigation" title="Open full navigation" className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 text-slate-400 hover:bg-[#111726] hover:text-white"><PanelLeft className="h-[18px] w-[18px]" /></button>
+      </aside>
 
       {/* Non-Sticky Mobile Install Strip (0% sticky height impact; auto-hidden when installed or dismissed) */}
       {!isInstalled && !bannerDismissed && (
