@@ -10,7 +10,7 @@ function getSupabase() {
 }
 
 function mapRow(row: Record<string, any>) {
-  return { id: String(row.id), publicId: `tracefxlens-signal${row.journal_number}`, journalNumber: Number(row.journal_number), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
+  return { id: String(row.id), publicId: `tracefxlens-signal${row.journal_number}`, journalNumber: Number(row.journal_number), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route === 'XK' ? 'QM' : row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
 }
 
 export async function GET(req: NextRequest) {
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
     const payload = {
       tradingSession,
       orderLifecycle: [{ status: isPendingOrder ? 'PENDING' : 'OPEN', recordedAt: loggedAt, source: 'SIGNAL_LOGGED' }],
-      id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route || null,
+      id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route === 'XK' ? 'QM' : signal.model_route || null,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
       signalConfidence: typeof signal.signal_confidence === 'number' ? signal.signal_confidence : null,
       currentMarketPrice: signal.current_market_price, entryPrice: signal.entry_price, stopLoss: signal.stop_loss,
@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
     };
     const { data: inserted, error: insertError } = await supabase.from('trace_journal').insert({
       id: crypto.randomUUID(), source_signal_id: signalId, pair: signal.pair, signal_type: signal.signal_type,
-      timeframe: signal.timeframe, model_route: signal.model_route || null, payload, status: isPendingOrder ? 'PENDING' : 'OPEN',
+      timeframe: signal.timeframe, model_route: signal.model_route === 'XK' ? 'QM' : signal.model_route || null, payload, status: isPendingOrder ? 'PENDING' : 'OPEN',
       created_at: signalCreatedAt,
     }).select('*').single();
     if (insertError) {
