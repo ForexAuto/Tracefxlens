@@ -14,7 +14,7 @@ const TIMEFRAME_MS: Record<string, number> = {
   M1: 60_000, M5: 300_000, M15: 900_000, M30: 1_800_000,
   H1: 3_600_000, H4: 14_400_000, D1: 86_400_000,
 };
-const MODEL_CODES = ['FB', 'GS', 'GA', 'HY', 'GM', 'QW', 'XK'] as const;
+const MODEL_CODES = ['FB', 'GS', 'GA', 'HY', 'GM', 'QW', 'QM'] as const;
 type ModelCode = typeof MODEL_CODES[number];
 
 function cleanText(value: unknown, fallback = ''): string {
@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
     const instructions = 'You are TraceFX Lens signal analyst. Be conservative, price-precise and internally consistent. Do not fabricate evidence. If data is stale or the market context is unclear, return HOLD. Output strict JSON only.';
     let stream: AsyncIterable<string>;
     let modelRoute: TradingSignalResponse['modelRoute'] = selectedModel;
-    if (selectedModel === 'XK') {
+    if (selectedModel === 'QM') {
       if (!hasXkiroApiKey()) throw new Error('xKiro is not configured. Add XKIRO_API_KEY to the server environment.');
       stream = await createXkiroChatStream({ model: XKIRO_QWEN_MAX_MODEL, input: prompt, instructions, signal: request.signal, maxOutputTokens: 5000 });
     } else if (selectedModel === 'GS' || selectedModel === 'GA') {
