@@ -9,9 +9,11 @@ import {
   ImagePlus,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import type { TradingSignalResponse } from '@/lib/trading-data';
 
 interface ChartUploaderProps {
   imageDataUrl: string | null;
+  signal?: TradingSignalResponse | null;
   onImageChange: (dataUrl: string | null) => void;
   disabled?: boolean;
   isAnalyzing?: boolean;
