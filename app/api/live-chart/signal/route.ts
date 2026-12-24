@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAIResponseStream, OPENAI_ASTRA_MODEL, OPENAI_SOL_MODEL, hasOpenAIApiKey } from '@/lib/openai';
-import { createGeminiFallbackStream, createGeminiHydrogenStream, hasGeminiApiKey } from '@/lib/gemini';
+import { createGeminiFallbackStream, hasGeminiApiKey } from '@/lib/gemini';
 import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
 import { analyzeMarketStructure, type MarketCandle } from '@/lib/live-market-structure';
@@ -116,9 +116,7 @@ export async function POST(request: NextRequest) {
       });
     } else if (selectedModel === 'FB') {
       if (!hasGeminiApiKey()) throw new Error('Gemini is not configured on the server.');
-      stream = selectedModel === 'HY'
-        ? await createGeminiHydrogenStream({ input: prompt, instructions, signal: request.signal })
-        : await createGeminiFallbackStream({ input: prompt, instructions, signal: request.signal });
+      stream = await createGeminiFallbackStream({ input: prompt, instructions, signal: request.signal });
     } else {
       if (!hasCloudflareCredentials()) throw new Error('Cloudflare Workers AI is not configured on the server.');
       stream = await createCloudflareVisionStream({
