@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Upload,
   X,
@@ -99,6 +99,42 @@ export function ChartUploader({
   const [isDragging, setIsDragging] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [replaceMenuOpen, setReplaceMenuOpen] = useState(false);
+  const chartPreviewRef = useRef<HTMLDivElement>(null);
+  const replaceMenuRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!replaceMenuOpen) return;
+    const handleOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !chartPreviewRef.current?.contains(event.target) &&
+        !replaceMenuRef.current?.contains(event.target)
+      ) {
+        setReplaceMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setReplaceMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointer);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [replaceMenuOpen]);
+
+  useEffect(() => clearLongPressTimer, [clearLongPressTimer]);
 
   const processFile = useCallback(
     async (file: File) => {
@@ -203,14 +239,40 @@ export function ChartUploader({
         <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0B101B]">
           {/* Original chart preview — no trade-level drawing or overlay */}
           <div className="relative flex w-full items-center justify-center overflow-hidden bg-[#070A12]">
-            <div className="relative mx-auto w-fit max-w-full">
+            <div
+              ref={chartPreviewRef}
+              className="relative mx-auto w-fit max-w-full"
+              onContextMenu={(event) => {
+                event.preventDefault();
+                if (!disabled && !isAnalyzing) setReplaceMenuOpen(true);
+              }}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageDataUrl}
                 alt={`Open ${selectedPair} ${selectedTimeframe} chart fullscreen`}
                 role="button"
                 tabIndex={0}
-                onClick={() => setLightboxOpen(true)}
+                onPointerDown={(event) => {
+                  if (event.pointerType !== 'touch' || disabled || isAnalyzing) return;
+                  suppressNextClickRef.current = false;
+                  clearLongPressTimer();
+                  longPressTimerRef.current = setTimeout(() => {
+                    setReplaceMenuOpen(true);
+                    suppressNextClickRef.current = true;
+                    longPressTimerRef.current = null;
+                  }, 550);
+                }}
+                onPointerUp={clearLongPressTimer}
+                onPointerCancel={clearLongPressTimer}
+                onPointerLeave={clearLongPressTimer}
+                onClick={() => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    return;
+                  }
+                  if (!replaceMenuOpen) setLightboxOpen(true);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -220,6 +282,27 @@ export function ChartUploader({
                 referrerPolicy="no-referrer"
                 className={`block w-auto max-w-full cursor-zoom-in object-contain transition-opacity duration-200 max-h-[480px] sm:max-h-[560px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${isAnalyzing ? 'opacity-80' : 'opacity-100'}`}
               />
+
+              {replaceMenuOpen && !disabled && !isAnalyzing && (
+                <div
+                  ref={replaceMenuRef}
+                  className="absolute right-3 top-3 z-20"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplaceMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700/90 bg-slate-950/95 px-4 text-sm font-medium text-slate-100 shadow-xl shadow-black/40 backdrop-blur-md transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    <Upload className="h-4 w-4 text-sky-400" />
+                    Replace chart
+                  </button>
+                </div>
+              )}
 
               {/* Optical GPU Scan Beam Overlay During Active Analysis */}
               {isAnalyzing && (
