@@ -292,10 +292,6 @@ export function AppHeaderWithSidebar({
               </div>
 
               <div className="p-3 space-y-1.5">
-                <p className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-slate-500">
-                  Workspace Navigation
-                </p>
-
                 <Link
                   href="/"
                   onClick={() => setSidebarOpen(false)}
