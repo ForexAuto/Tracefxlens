@@ -105,9 +105,6 @@ export function AnalysisProgress({
             <div className="font-[family-name:var(--font-mono)] text-2xl font-semibold tabular-nums tracking-tight text-slate-100 sm:text-3xl">
               {formattedElapsed}
             </div>
-            <div className="mt-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              {isRejected ? 'Declined' : isStopped ? 'Stopped' : isCompleting ? 'Completed' : 'Elapsed'}
-            </div>
           </div>
         </div>
       </section>
@@ -187,18 +184,11 @@ export function AnalysisProgress({
                         ? 'Scan stopped before this stage could run.'
                         : currentStage.waitingText}
                 </p>
-                <div className="mt-5 flex items-center justify-between gap-3 text-xs text-slate-500">
-                  <span className="font-[family-name:var(--font-mono)] tabular-nums">{completedCount} of {stages.length} verified</span>
-                  <span>{currentStage.status === 'active' ? 'Live stage updates' : currentIsDone ? 'Stage complete' : 'Waiting for previous stage'}</span>
-                </div>
               </motion.article>
             )}
           </AnimatePresence>
         </div>
 
-        <div className="mt-4 flex items-center justify-end px-4 sm:px-5">
-          <span className="text-[11px] text-slate-500">Automatic stage progression</span>
-        </div>
       </section>
 
       {isRejected && (
