@@ -13,6 +13,8 @@ import {
   ClipboardCheck,
   ChevronDown,
   History,
+  BookmarkPlus,
+  CheckCircle2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -46,6 +48,9 @@ interface SignalResultProps {
   onStopAnalysis: () => void;
   onTriggerUpload: () => void;
   onRetry: () => void;
+  onSaveHistory?: () => void;
+  isSavingHistory?: boolean;
+  isSavedToHistory?: boolean;
 }
 
 function getSignalMeta(
@@ -179,6 +184,9 @@ export function SignalResult({
   onStopAnalysis,
   onTriggerUpload,
   onRetry,
+  onSaveHistory,
+  isSavingHistory = false,
+  isSavedToHistory = false,
 }: SignalResultProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
@@ -483,7 +491,25 @@ export function SignalResult({
           <div className="mt-1.5 flex items-center justify-between text-[9px] font-medium uppercase tracking-[0.14em] text-slate-600"><span>Lower confluence</span><span>Stronger confluence</span></div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
-            <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
+            {onSaveHistory ? (
+              <button
+                type="button"
+                onClick={onSaveHistory}
+                disabled={isSavingHistory || isSavedToHistory}
+                aria-label={isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                title={isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all disabled:cursor-default disabled:opacity-75 ${
+                  isSavedToHistory
+                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                    : 'border-sky-500/35 bg-sky-500/10 text-sky-200 hover:border-sky-400/60 hover:bg-sky-500/15'
+                }`}
+              >
+                {isSavedToHistory ? <CheckCircle2 className="h-3.5 w-3.5" /> : <BookmarkPlus className={`h-3.5 w-3.5 ${isSavingHistory ? 'animate-pulse' : ''}`} />}
+                <span>{isSavingHistory ? 'Saving…' : isSavedToHistory ? 'Saved' : 'Save to History'}</span>
+              </button>
+            ) : (
+              <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
+            )}
             <button type="button" onClick={() => handleCopyValue('full-ticket', fullTicketText)} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white">{copiedKey === 'full-ticket' ? <><ClipboardCheck className="h-3.5 w-3.5 text-emerald-400" /><span>Copied</span></> : <><Copy className="h-3.5 w-3.5 text-slate-400" /><span>Copy Ticket</span></>}</button>
             <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
