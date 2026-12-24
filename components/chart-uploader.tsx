@@ -106,8 +106,6 @@ export function ChartUploader({
   selectedPair,
   selectedTimeframe,
   fileInputRef,
-  customLabel,
-  customMarkedPrefix,
   uploadTitle,
   uploadDescription,
   enableGlobalPaste = true,
