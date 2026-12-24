@@ -8,8 +8,6 @@ import {
 } from '@/lib/openai';
 import {
   createGeminiFallbackStream,
-  createGeminiHydrogenStream,
-  GEMINI_HYDROGEN_MODEL,
   GEMINI_FALLBACK_MODEL,
   hasGeminiApiKey,
 } from '@/lib/gemini';
@@ -45,14 +43,14 @@ import {
 } from '@/lib/signal-sanitizer';
 
 interface ModelCandidate {
-  provider: 'openai' | 'gemini' | 'gemini-hydrogen' | 'cloudflare' | 'xkiro';
+  provider: 'openai' | 'gemini' | 'cloudflare' | 'xkiro';
   model: string;
   label: string;
   firstChunkTimeoutMs: number;
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'QM'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM'): ModelCandidate[] {
   if (selectedModel === 'QM') return hasXkiroApiKey() ? [{ provider: 'xkiro', model: XKIRO_QWEN_MAX_MODEL, label: 'Qwen3.8 Max (QM · xKiro)', firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000 }] : [];
   if (selectedModel === 'GM' || selectedModel === 'QW') {
     const isGemma = selectedModel === 'GM';
@@ -70,16 +68,6 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 
       provider: 'gemini',
       model: GEMINI_FALLBACK_MODEL,
       label: 'Gemini 3.1 Flash Lite (FB · Google AI Studio)',
-      firstChunkTimeoutMs: 360000,
-      stallTimeoutMs: 360000,
-    }] : [];
-  }
-
-  if (selectedModel === 'HY') {
-    return hasGeminiApiKey() ? [{
-      provider: 'gemini-hydrogen',
-      model: GEMINI_HYDROGEN_MODEL,
-      label: 'Gemini 4 Hydrogen (HY · Google AI Studio)',
       firstChunkTimeoutMs: 360000,
       stallTimeoutMs: 360000,
     }] : [];
@@ -377,7 +365,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','HY','GM','QW','QM'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','GM','QW','QM'].includes(body.selectedModel) ? body.selectedModel : 'FB';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -1266,7 +1254,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'gemini-hydrogen' ? 'HY' : activeCandidate?.provider === 'gemini' ? 'FB' : selectedModel,
+            modelRoute: activeCandidate?.provider === 'gemini' ? 'FB' : selectedModel,
             validationMessage: '',
             analysisMode,
             crtContext,
