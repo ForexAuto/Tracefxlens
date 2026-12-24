@@ -4,9 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Upload,
   Maximize2,
-  Trash2,
   X,
-  ImagePlus,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { TradingSignalResponse } from '@/lib/trading-data';
@@ -241,33 +239,12 @@ export function ChartUploader({
                 <div className="absolute right-2.5 bottom-2.5 left-2.5 flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    disabled={disabled}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900/90 px-3.5 text-xs font-medium text-slate-100 backdrop-blur-md border border-slate-700/80 transition-colors hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                    onClick={() => setLightboxOpen(true)}
+                    aria-label="Inspect chart fullscreen"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900/90 text-slate-200 backdrop-blur-md border border-slate-700/80 transition-colors hover:bg-slate-800"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-sky-400" />
-                    <span>Replace</span>
+                    <Maximize2 className="h-4 w-4" />
                   </button>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setLightboxOpen(true)}
-                      aria-label="Inspect chart fullscreen"
-                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900/90 text-slate-200 backdrop-blur-md border border-slate-700/80 transition-colors hover:bg-slate-800"
-                    >
-                      <Maximize2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => onImageChange(null)}
-                      aria-label="Remove chart screenshot"
-                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900/90 text-rose-400 backdrop-blur-md border border-slate-700/80 transition-colors hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
                 </div>
               </>
             )}
