@@ -17,7 +17,7 @@ const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
 const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
 type ModelCode='FB'|'GS'|'GA'|'HY'|'GM'|'QW'|'QM';
 function readSelectedModel():ModelCode{
- try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='PR')return 'GS';return ['GS','GA','HY','GM','QW','QM'].includes(value||'')?value as ModelCode:'FB';}catch{return 'FB';}
+ try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';return ['GS','GA','HY','GM','QW','QM'].includes(value||'')?value as ModelCode:'FB';}catch{return 'FB';}
 }
 export function LiveKlineWorkspace(){
  const [pair,setPair]=useState('XAU/USD');
