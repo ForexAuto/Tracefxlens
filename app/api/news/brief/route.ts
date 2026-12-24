@@ -70,13 +70,13 @@ function extractFirstJson(raw: string): Record<string, unknown> | null {
 export async function POST(req: NextRequest) {
   let event: MacroCalendarEvent | null = null;
   let forceRefresh = false;
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' = 'FB';
 
   try {
     const body = await req.json();
     event = (body?.event as MacroCalendarEvent) || null;
     forceRefresh = Boolean(body?.forceRefresh);
-    selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' || body?.selectedModel === 'HY' ? body.selectedModel : 'FB';
+    selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' ? body.selectedModel : 'FB';
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }
@@ -139,7 +139,7 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
           input: prompt,
           responseFormat: 'json_object',
           signal: req.signal,
-        }, selectedModel === 'HY' ? GEMINI_HYDROGEN_MODEL : GEMINI_FALLBACK_MODEL);
+        }, GEMINI_FALLBACK_MODEL);
 
     const parsed = extractFirstJson(extractOpenAIOutputText(response));
     if (!parsed || !parsed.headlineVerdict) {
