@@ -942,6 +942,9 @@ export function AnalyzeWorkspace() {
     if (!loadedModesRef.current[nextMode]) {
       const persistedDestination = await loadWorkspaceState(nextMode);
       if (persistedDestination) {
+        setSelectedPair(persistedDestination.selectedPair);
+        setSelectedTimeframe(persistedDestination.selectedTimeframe);
+        setTopDownPairId(resolveTopDownTimeframePair(persistedDestination.topDownPairId || topDownPairId).id);
         if (nextMode === 'single') {
           modeWorkspaceRef.current.single = {
             imageDataUrl: persistedDestination.imageDataUrl,
@@ -1003,6 +1006,7 @@ export function AnalyzeWorkspace() {
     }
 
     const nextWorkspace = modeWorkspaceRef.current.single;
+    setMacroImageDataUrl(null);
     setImageDataUrl(nextWorkspace.imageDataUrl);
     setSignal(nextWorkspace.signal);
     setStages(nextWorkspace.stages);
