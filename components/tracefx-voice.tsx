@@ -376,7 +376,8 @@ export function TraceFxVoice({
       autoTriggeredRef.current = false;
       return;
     }
-    if (!voiceSettingsLoaded || !voiceEnabled) {
+    if (!voiceSettingsLoaded) return;
+    if (!voiceEnabled) {
       autoTriggeredRef.current = true;
       onAutoPlayHandled?.();
       return;
