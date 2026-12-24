@@ -177,8 +177,7 @@ export function HistoryWorkspace() {
         );
         const hay = `${rec.pair} ${rec.timeframe} ${rec.signalType} ${orderDisplay.label} ${rec.executionCategory} ${rec.marketStructure}`.toUpperCase();
         if (!hay.includes(q)) return false;
-      }
-      return true;
+      }      return true;
     });
   }, [records, searchQuery]);
 
@@ -303,18 +302,7 @@ export function HistoryWorkspace() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <AppHeaderWithSidebar
-        activeRoute="history"
-        rightAction={
-          <Link
-            href="/"
-            className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 whitespace-nowrap"
-          >
-            <ScanLine className="h-3.5 w-3.5" />
-            <span>Analyze Chart</span>
-          </Link>
-        }
-      />
+      <AppHeaderWithSidebar activeRoute="history" />
 
       <main className={`w-full flex-1 px-4 pt-4 ${isSelectionMode ? "pb-32" : "pb-14"} sm:px-6 sm:pt-8 lg:px-8`}>
         {/* Editorial Page Header */}
@@ -357,8 +345,7 @@ export function HistoryWorkspace() {
               </button>
               <button type="button" onClick={handleExportData} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-800 bg-[#0D1320] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:border-sky-500/40 hover:text-white">
                 <Download className="h-4 w-4 text-sky-400" />
-                Export Data
-              </button>
+                Export Data              </button>
               {isSelectionMode && (
                 <span className="px-1 text-xs font-medium tabular-nums text-slate-400">
                   {selectedIds.length} selected
@@ -537,8 +524,7 @@ export function HistoryWorkspace() {
                         <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300">AI Recommended Main Target</span>
                         <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">TP {rec.preferredTakeProfit} · Use this</span>
                       </div>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-200">{rec.preferredTakeProfitReason || 'Selected by the model as the preferred target for this setup.'}</p>
-                    </div>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-200">{rec.preferredTakeProfitReason || 'Selected by the model as the preferred target for this setup.'}</p>                    </div>
                   )}
 
                   {/* Bottom Action & Inspection Bar */}
@@ -757,8 +743,7 @@ export function HistoryWorkspace() {
         title="Unable to complete action"
         description={logError}
         confirmLabel="Okay"
-        showCancel={false}
-        onConfirm={() => setLogError('')}
+        showCancel={false}        onConfirm={() => setLogError('')}
         onCancel={() => setLogError('')}
       />
 
