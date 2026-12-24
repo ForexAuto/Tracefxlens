@@ -1,14 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import {
-  ArrowUpRight,
-  ArrowDownRight,
   ExternalLink,
   RotateCcw,
   X,
-  ScanLine,
 } from 'lucide-react';
 import {
   EventAiMacroBrief,
@@ -497,63 +493,7 @@ export function NewsEventOverview({
       </div>
 
 
-      {/* 6. Directly Affected TraceFX Pairs -> 1-Click Analyze Handoff */}
-      <div className={fullBleed ? 'py-5' : 'p-5 sm:p-6'}>
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-slate-200">
-            Directly Affected Pairs
-          </h3>
-          <span className="text-[11px] text-slate-500">
-            Stronger {event.currency} reaction
-          </span>
-        </div>
 
-        <div className="divide-y divide-slate-800/70">
-          {event.affectedPairs.map((pair) => {
-            const isUp = pair.bullishCurrencyEffect === 'UP';
-            return (
-              <div
-                key={pair.symbol}
-                className="flex min-h-[46px] items-center justify-between gap-3 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-white tabular-nums">
-                      {pair.symbol}
-                    </span>
-                    <span className="text-slate-600" aria-hidden="true">
-                      ·
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${
-                        isUp ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {isUp ? (
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      ) : (
-                        <ArrowDownRight className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isUp ? 'Upside' : 'Downside'}</span>
-                    </span>
-                  </div>
-                  <p className="truncate text-[11px] text-slate-500">
-                    {pair.relationship}
-                  </p>
-                </div>
-
-                <Link
-                  href={`/?pair=${encodeURIComponent(pair.symbol)}`}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 text-xs font-medium text-sky-300 transition-colors hover:border-sky-500/40 hover:bg-sky-500/10 hover:text-sky-200 whitespace-nowrap shrink-0"
-                >
-                  <ScanLine className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Analyze</span>
-                </Link>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }
