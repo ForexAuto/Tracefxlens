@@ -1,5 +1,5 @@
 import { createOpenAIResponse, extractOpenAIOutputText, hasOpenAIApiKey } from '@/lib/openai';
-import { createGoogleModelResponse, GEMINI_FALLBACK_MODEL, GEMINI_HYDROGEN_MODEL, hasGeminiApiKey } from '@/lib/gemini';
+import { createGoogleModelResponse, GEMINI_FALLBACK_MODEL, hasGeminiApiKey } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import type { EventAiMacroBrief, MacroCalendarEvent } from '@/lib/macro-news';
 
