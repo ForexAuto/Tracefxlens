@@ -1,2 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+
+@media (min-width: 768px) {
+  body { padding-left: 3.5rem; }
+}
