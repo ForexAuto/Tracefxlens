@@ -8,8 +8,6 @@ import {
   Square,
   Check,
   ArrowLeftRight,
-  BookmarkPlus,
-  CheckCircle2,
 } from 'lucide-react';
 import { PairSelector } from '@/components/pair-selector';
 import {
@@ -1556,30 +1554,10 @@ Trigger & Tight Stop
               onStopAnalysis={requestStopAnalysis}
               onTriggerUpload={handleTriggerUpload}
               onRetry={handleAnalyze}
+              onSaveHistory={() => void handleSaveToHistory()}
+              isSavingHistory={isSavingHistory}
+              isSavedToHistory={isSavedToHistory}
             />
-            {signal?.isValidChart && (
-              <div className="mt-3 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void handleSaveToHistory()}
-                  disabled={isSavingHistory || isSavedToHistory}
-                  aria-label={isSavedToHistory ? 'Saved to History' : 'Save to History'}
-                  title={isSavedToHistory ? 'Saved to History' : 'Save to History'}
-                  className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-default disabled:opacity-70 ${
-                    isSavedToHistory
-                      ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-300'
-                      : 'border-slate-700 bg-[#111726] text-slate-300 hover:border-sky-500/40 hover:text-sky-300'
-                  }`}
-                >
-                  {isSavedToHistory ? (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <BookmarkPlus className={`h-3.5 w-3.5 ${isSavingHistory ? 'animate-pulse' : ''}`} />
-                  )}
-                  {isSavingHistory ? 'Saving…' : isSavedToHistory ? 'Saved to History' : 'Save to History'}
-                </button>
-              </div>
-            )}
           </section>
         </div>
       </main>
