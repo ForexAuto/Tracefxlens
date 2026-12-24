@@ -778,7 +778,13 @@ export function AnalyzeWorkspace() {
     loadLocalHistory().then((records) => {
       if (!cancelled) {
         const fingerprint = buildSignalFingerprint(signal);
-        setIsSavedToHistory(records.some((record) => record.fingerprint === fingerprint));
+        setIsSavedToHistory(
+          records.some(
+            (record) =>
+              record.fingerprint === fingerprint ||
+              buildSignalFingerprint(record) === fingerprint
+          )
+        );
       }
     }).catch(() => {
       if (!cancelled) setIsSavedToHistory(false);
