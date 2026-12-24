@@ -42,6 +42,30 @@ import {
   syncHistoryWithServer,
 } from '@/lib/history-storage';
 
+function playSignalReadyTone(context: AudioContext) {
+  const now = context.currentTime;
+  const master = context.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.exponentialRampToValueAtTime(0.12, now + 0.025);
+  master.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+  master.connect(context.destination);
+
+  [880, 1174.66].forEach((frequency, index) => {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = now + index * 0.16;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.7, start + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+    oscillator.connect(gain);
+    gain.connect(master);
+    oscillator.start(start);
+    oscillator.stop(start + 0.24);
+  });
+}
+
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
 const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
 type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
@@ -116,6 +140,40 @@ export function AnalyzeWorkspace() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const notificationAudioContextRef = useRef<AudioContext | null>(null);
+  const notificationAudioReadyRef = useRef(false);
+
+  const prepareSignalReadyAlert = useCallback(() => {
+    try {
+      const AudioContextConstructor = window.AudioContext;
+      if (!AudioContextConstructor) return;
+      const context = notificationAudioContextRef.current || new AudioContextConstructor();
+      notificationAudioContextRef.current = context;
+      void context.resume().then(() => {
+        notificationAudioReadyRef.current = context.state === 'running';
+      }).catch(() => {
+        notificationAudioReadyRef.current = false;
+      });
+    } catch {
+      notificationAudioReadyRef.current = false;
+    }
+  }, []);
+
+  const playSignalReadyAlert = useCallback(() => {
+    const context = notificationAudioContextRef.current;
+    if (!context || !notificationAudioReadyRef.current) return;
+    try {
+      if (context.state !== 'running') {
+        void context.resume().then(() => {
+          if (context.state === 'running') playSignalReadyTone(context);
+        }).catch(() => {});
+        return;
+      }
+      playSignalReadyTone(context);
+    } catch {
+      // Audio is best-effort; never interfere with a completed signal.
+    }
+  }, []);
   const ohlcAssistEnabledRef = useRef<boolean>(true);
   const latestStateRef = useRef({
     selectedPair: 'XAU/USD',
@@ -538,6 +596,7 @@ export function AnalyzeWorkspace() {
             setActiveCrtSlot('m5');
           }
           setSignal(verifiedSignal);
+          playSignalReadyAlert();
           setAutoNarrationPending(true);
           setIsCompletingScan(false);
         } else {
@@ -574,7 +633,7 @@ export function AnalyzeWorkspace() {
         });
       }
     },
-    []
+    [playSignalReadyAlert]
   );
 
   // Restore saved workspace state on boot & automatically resume if browser was killed mid-scan
@@ -1210,6 +1269,8 @@ export function AnalyzeWorkspace() {
 
   const handleAnalyze = () => {
     if (isBusy) return;
+    // Prime audio during the user's Generate click for browser playback permission.
+    prepareSignalReadyAlert();
     if (isTopDownCrt) {
       if (!macroImageDataUrl || !imageDataUrl) return;
       void executeAnalysis(
