@@ -1637,7 +1637,7 @@ Trigger & Tight Stop
       <ConfirmDialog
         open={newScanConfirmOpen}
         title="Start a New Scan?"
-        description={isTopDownCrt ? "This will clear the Macro and Execution charts and the current CRT analysis only. Your separate Single Chart workspace and saved History will remain unchanged." : "This will clear the Single Chart upload and its analysis result only. Your separate Top-Down CRT workspace and saved History will remain unchanged."}
+        description={isTopDownCrt ? "This will clear the Macro and Execution charts and the current CRT analysis only." : "This will clear the Single Chart upload and its analysis result only."}
         confirmLabel="Start New Scan"
         cancelLabel="Keep Current Scan"
         variant="primary"
