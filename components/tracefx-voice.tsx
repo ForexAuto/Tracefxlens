@@ -96,6 +96,8 @@ export function TraceFxVoice({
   const [streamingAudioAvailable, setStreamingAudioAvailable] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [briefingLoaded, setBriefingLoaded] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceSettingsLoaded, setVoiceSettingsLoaded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioUrlRef = useRef('');
   const mountedRef = useRef(false);
@@ -116,6 +118,20 @@ export function TraceFxVoice({
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
+    void fetch('/api/voice/settings', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Voice settings unavailable');
+        return response.json();
+      })
+      .then((settings) => {
+        if (!cancelled) setVoiceEnabled(settings?.enabled === true);
+      })
+      .catch(() => {
+        if (!cancelled) setVoiceEnabled(false);
+      })
+      .finally(() => {
+        if (!cancelled) setVoiceSettingsLoaded(true);
+      });
     void loadVoiceBriefing().then((saved) => {
       if (cancelled) return;
       if (saved?.status === 'ready' && saved.audio) {
@@ -360,11 +376,16 @@ export function TraceFxVoice({
       autoTriggeredRef.current = false;
       return;
     }
+    if (!voiceSettingsLoaded || !voiceEnabled) {
+      autoTriggeredRef.current = true;
+      onAutoPlayHandled?.();
+      return;
+    }
     if (autoTriggeredRef.current) return;
     autoTriggeredRef.current = true;
     onAutoPlayHandled?.();
     void generateAndPlay(true);
-  }, [autoPlay, briefingLoaded, generateAndPlay, onAutoPlayHandled]);
+  }, [autoPlay, briefingLoaded, generateAndPlay, onAutoPlayHandled, voiceEnabled, voiceSettingsLoaded]);
 
   useEffect(() => () => {
     if (audioRef.current) audioRef.current.pause();
@@ -384,7 +405,7 @@ export function TraceFxVoice({
         {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
-      {!loading && !audioUrl && (
+      {!loading && !audioUrl && voiceSettingsLoaded && voiceEnabled && (
         <button
           type="button"
           onClick={() => void generateAndPlay(false)}
