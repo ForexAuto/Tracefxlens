@@ -323,7 +323,7 @@ export interface VisionVerificationMeta {
 
 export interface TradingSignalResponse {
   isValidChart: boolean;
-  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'XK';
+  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'QM';
   validationMessage?: string;
   analysisMode?: AnalysisMode;
   crtContext?: CrtTopDownContext;
@@ -395,7 +395,7 @@ export function getSignalConfidencePercent(
 
 export interface SignalHistoryRecord {
   id: string;
-  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'XK';
+  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'QM';
   fingerprint: string;
   pair: string;
   timeframe: string;
