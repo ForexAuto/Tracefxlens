@@ -350,7 +350,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'HY' | 'GM' | 'QW' | 'QM' = 'FB';
+  let selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM' = 'FB';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -1358,12 +1358,6 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
               const streamPromise =
                 candidate.provider === 'cloudflare'
                   ? createCloudflareVisionStream({ model: candidate.model, instructions: systemInstruction, input: [{ role: 'user', content: multimodalParts }], signal: attemptController.signal, maxOutputTokens: 12000, onStreamDiagnostics: (metadata) => { cloudflareStreamMeta = metadata; } })
-                  : candidate.provider === 'gemini-hydrogen'
-                  ? createGeminiHydrogenStream({
-                      instructions: systemInstruction,
-                      input: [{ role: 'user', content: multimodalParts }],
-                      signal: attemptController.signal,
-                    })
                   : candidate.provider === 'gemini'
                   ? createGeminiFallbackStream({
                       instructions: systemInstruction,
