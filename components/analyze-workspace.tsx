@@ -639,6 +639,7 @@ export function AnalyzeWorkspace() {
           setImageDataUrl(pairSwitchedViaUrl ? null : persisted.imageDataUrl);
           setSignal(pairSwitchedViaUrl ? null : persisted.signal);
 
+          loadedModesRef.current[persistedMode] = true;
           if (persistedMode === 'top_down_crt') {
             setActiveCrtSlot(
               !pairSwitchedViaUrl && persisted.signal
@@ -839,6 +840,8 @@ export function AnalyzeWorkspace() {
     setStopConfirmOpen(false);
   }, []);
 
+  const loadedModesRef = useRef({ single: false, top_down_crt: false });
+
   const modeWorkspaceRef = useRef({
     single: {
       imageDataUrl: null as string | null,
@@ -862,8 +865,7 @@ export function AnalyzeWorkspace() {
     },
   });
 
-  // Keep the in-memory snapshots current, including after persisted state hydrates.
-  // The execution image is deliberately shared with the Single Chart workspace.
+  // Keep independent in-memory snapshots current, including after persisted state hydrates.
   useEffect(() => {
     if (analysisMode === 'single') {
       modeWorkspaceRef.current.single = {
@@ -875,7 +877,6 @@ export function AnalyzeWorkspace() {
         isStopped,
         error,
       };
-      modeWorkspaceRef.current.top_down_crt.imageDataUrl = imageDataUrl;
       return;
     }
 
@@ -890,7 +891,6 @@ export function AnalyzeWorkspace() {
       error,
       activeCrtSlot,
     };
-    modeWorkspaceRef.current.single.imageDataUrl = imageDataUrl;
   }, [
     analysisMode,
     imageDataUrl,
@@ -904,7 +904,7 @@ export function AnalyzeWorkspace() {
     activeCrtSlot,
   ]);
 
-  const handleModeChange = (nextMode: AnalysisMode) => {
+  const handleModeChange = async (nextMode: AnalysisMode) => {
     if (isBusy || nextMode === analysisMode) return;
 
     // Save the workspace being left without moving or clearing its chart/result.
@@ -918,7 +918,6 @@ export function AnalyzeWorkspace() {
         isStopped,
         error,
       };
-      modeWorkspaceRef.current.top_down_crt.imageDataUrl = imageDataUrl;
     } else {
       modeWorkspaceRef.current.top_down_crt = {
         imageDataUrl,
@@ -931,8 +930,44 @@ export function AnalyzeWorkspace() {
         error,
         activeCrtSlot,
       };
-      // The CRT execution slot and Single Chart are the same chart workspace.
-      modeWorkspaceRef.current.single.imageDataUrl = imageDataUrl;
+    }
+
+    // Persist the workspace being left before loading the destination independently.
+    await saveWorkspaceState({
+      selectedPair, selectedTimeframe, topDownPairId, analysisMode,
+      imageDataUrl, macroImageDataUrl: analysisMode === 'top_down_crt' ? macroImageDataUrl : null,
+      signal, rejectedFinding: isRejected ? stages[0]?.finding || null : null, wasAnalyzing: false,
+    });
+
+    if (!loadedModesRef.current[nextMode]) {
+      const persistedDestination = await loadWorkspaceState(nextMode);
+      if (persistedDestination) {
+        if (nextMode === 'single') {
+          modeWorkspaceRef.current.single = {
+            imageDataUrl: persistedDestination.imageDataUrl,
+            signal: persistedDestination.signal,
+            stages: createInitialAnalysisStages(persistedDestination.selectedPair, persistedDestination.selectedTimeframe, 'single'),
+            progressPct: 0,
+            isRejected: Boolean(persistedDestination.rejectedFinding),
+            isStopped: false,
+            error: null,
+          };
+        } else {
+          const pair = resolveTopDownTimeframePair(persistedDestination.topDownPairId || topDownPairId);
+          modeWorkspaceRef.current.top_down_crt = {
+            imageDataUrl: persistedDestination.imageDataUrl,
+            macroImageDataUrl: persistedDestination.macroImageDataUrl ?? null,
+            signal: persistedDestination.signal,
+            stages: createInitialAnalysisStages(persistedDestination.selectedPair, pair.label, 'top_down_crt', { macroTf: pair.macroTf, executionTf: pair.executionTf }),
+            progressPct: 0,
+            isRejected: Boolean(persistedDestination.rejectedFinding),
+            isStopped: false,
+            error: null,
+            activeCrtSlot: persistedDestination.signal ? 'm5' : persistedDestination.macroImageDataUrl ? 'm5' : 'h1',
+          };
+        }
+      }
+      loadedModesRef.current[nextMode] = true;
     }
 
     setAnalysisMode(nextMode);
