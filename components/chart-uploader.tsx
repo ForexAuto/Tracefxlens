@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Upload,
-  Maximize2,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -208,9 +207,18 @@ export function ChartUploader({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageDataUrl}
-                alt={`Uploaded ${selectedPair} ${selectedTimeframe} chart screenshot`}
+                alt={`Open ${selectedPair} ${selectedTimeframe} chart fullscreen`}
+                role="button"
+                tabIndex={0}
+                onClick={() => setLightboxOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setLightboxOpen(true);
+                  }
+                }}
                 referrerPolicy="no-referrer"
-                className={`block w-auto max-w-full object-contain transition-opacity duration-200 max-h-[480px] sm:max-h-[560px] ${isAnalyzing ? 'opacity-80' : 'opacity-100'}`}
+                className={`block w-auto max-w-full cursor-zoom-in object-contain transition-opacity duration-200 max-h-[480px] sm:max-h-[560px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${isAnalyzing ? 'opacity-80' : 'opacity-100'}`}
               />
 
               {/* Optical GPU Scan Beam Overlay During Active Analysis */}
@@ -236,16 +244,7 @@ export function ChartUploader({
               <>
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
 
-                <div className="absolute right-2.5 bottom-2.5 left-2.5 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxOpen(true)}
-                    aria-label="Inspect chart fullscreen"
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900/90 text-slate-200 backdrop-blur-md border border-slate-700/80 transition-colors hover:bg-slate-800"
-                  >
-                    <Maximize2 className="h-4 w-4" />
-                  </button>
-                </div>
+
               </>
             )}
           </div>
