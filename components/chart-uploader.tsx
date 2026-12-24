@@ -7,23 +7,11 @@ import {
   Trash2,
   X,
   ImagePlus,
-  Download,
-  Eye,
-  EyeOff,
-  Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { TradingSignalResponse } from '@/lib/trading-data';
-import {
-  exportMarkedChartPng,
-} from '@/lib/chart-markup';
-import { AnnotatedChartOverlay } from '@/components/annotated-chart-overlay';
-import type { PriceAxisCalibration } from '@/lib/chart-markup';
-import { buildVisionEnhancementPayload } from '@/lib/chart-vision-enhancer';
 
 interface ChartUploaderProps {
   imageDataUrl: string | null;
-  signal?: TradingSignalResponse | null;
   onImageChange: (dataUrl: string | null) => void;
   disabled?: boolean;
   isAnalyzing?: boolean;
@@ -99,7 +87,6 @@ function normalizeImageFile(file: File): Promise<string> {
 
 export function ChartUploader({
   imageDataUrl,
-  signal = null,
   onImageChange,
   disabled,
   isAnalyzing = false,
@@ -113,36 +100,6 @@ export function ChartUploader({
   const [isDragging, setIsDragging] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [markupViewState, setMarkupViewState] = useState<{
-    signalRef: TradingSignalResponse | null;
-    showMarkup: boolean;
-  }>({ signalRef: signal, showMarkup: true });
-  const [isExporting, setIsExporting] = useState<boolean>(false);
-  const [axisCalibration, setAxisCalibration] = useState<PriceAxisCalibration | null>(null);
-  const [isAiCalibrating, setIsAiCalibrating] = useState(false);
-  const [calibrationMessage, setCalibrationMessage] = useState<string | null>(null);
-
-  const isSameSignal = markupViewState.signalRef === signal;
-  const showMarkup = isSameSignal ? markupViewState.showMarkup : true;
-
-  const setShowMarkup = useCallback(
-    (updater: boolean | ((prev: boolean) => boolean)) => {
-      setMarkupViewState((prev) => {
-        const base = prev.signalRef === signal
-          ? prev
-          : { signalRef: signal, showMarkup: true };
-        return {
-          ...base,
-          showMarkup: typeof updater === 'function'
-            ? updater(base.showMarkup)
-            : updater,
-        };
-      });
-    },
-    [signal]
-  );
-
-  const hasValidSignal = Boolean(signal && signal.isValidChart && !isAnalyzing);
 
   const processFile = useCallback(
     async (file: File) => {
@@ -153,7 +110,6 @@ export function ChartUploader({
       }
       try {
         const normalized = await normalizeImageFile(file);
-        setMarkupViewState({ signalRef: null, showMarkup: true });
         onImageChange(normalized);
       } catch {
         setFileError('Could not process screenshot. Please try another image.');
@@ -190,50 +146,6 @@ export function ChartUploader({
     if (disabled) return;
     const file = e.dataTransfer.files?.[0];
     if (file) processFile(file);
-  };
-
-  const handleAiAxisCalibration = async () => {
-    if (!imageDataUrl || isAiCalibrating) return;
-    setIsAiCalibrating(true);
-    setCalibrationMessage(null);
-    try {
-      const vision = await buildVisionEnhancementPayload(imageDataUrl);
-      if (!vision?.rulerGridDataUrl || !vision.rightEdgeZoomDataUrl || !vision.detectedAxisTicks?.length) {
-        throw new Error('Could not locate enough readable price-axis tick positions. Try a clearer screenshot with the right price scale visible.');
-      }
-      const response = await fetch('/api/analyze/calibrate-axis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageDataUrl,
-          rulerGridDataUrl: vision.rulerGridDataUrl,
-          rightEdgeZoomDataUrl: vision.rightEdgeZoomDataUrl,
-          detectedAxisTicks: vision.detectedAxisTicks,
-        }),
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.calibration) {
-        throw new Error(payload.error || 'AI could not verify the price axis.');
-      }
-      setAxisCalibration(payload.calibration as PriceAxisCalibration);
-      setCalibrationMessage(
-        `AI matched ${payload.matchedTickCount} price labels. Check the overlay before exporting.`
-      );
-} catch (error) {
-      setCalibrationMessage(error instanceof Error ? error.message : 'AI axis calibration failed.');
-    } finally {
-      setIsAiCalibrating(false);
-    }
-  };
-
-  const handleDownloadMarked = async () => {
-    if (!imageDataUrl || !signal || isExporting) return;
-    setIsExporting(true);
-    try {
-      await exportMarkedChartPng(imageDataUrl, signal, 'setup', 'all', axisCalibration);
-    } finally {
-      setIsExporting(false);
-    }
   };
 
   return (
@@ -290,7 +202,7 @@ export function ChartUploader({
         </div>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0B101B]">
-          {/* Exact-Fit Image + Vector Drawing Viewport (Zero Letterbox Drift) */}
+          {/* Original chart preview — no trade-level drawing or overlay */}
           <div className="relative flex w-full items-center justify-center overflow-hidden bg-[#070A12]">
             <div className="relative mx-auto w-fit max-w-full">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -298,24 +210,8 @@ export function ChartUploader({
                 src={imageDataUrl}
                 alt={`Uploaded ${selectedPair} ${selectedTimeframe} chart screenshot`}
                 referrerPolicy="no-referrer"
-                className={`block w-auto max-w-full object-contain transition-opacity duration-200 ${
-                  hasValidSignal
-                    ? 'max-h-[480px] sm:max-h-[560px]'
-                    : 'max-h-[340px] sm:max-h-[400px]'
-                } ${isAnalyzing ? 'opacity-80' : 'opacity-100'}`}
+                className={`block w-auto max-w-full object-contain transition-opacity duration-200 max-h-[480px] sm:max-h-[560px] ${isAnalyzing ? 'opacity-80' : 'opacity-100'}`}
               />
-
-              {/* Live Pixel-Calibrated AI Technical Analysis Canvas */}
-              {hasValidSignal && signal && (
-                <AnnotatedChartOverlay
-                  imageDataUrl={imageDataUrl}
-                  signal={signal}
-                  layerFilter="setup"
-                  subLayer="all"
-                  visible={showMarkup}
-                  axisCalibration={axisCalibration}
-                />
-              )}
 
               {/* Optical GPU Scan Beam Overlay During Active Analysis */}
               {isAnalyzing && (
@@ -336,7 +232,7 @@ export function ChartUploader({
             </div>
 
             {/* Pre-Analysis Floating Actions (when no markup bar is shown below) */}
-            {!isAnalyzing && !hasValidSignal && (
+            {!isAnalyzing && (
               <>
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
 
@@ -375,31 +271,6 @@ export function ChartUploader({
             )}
           </div>
 
-          {hasValidSignal && calibrationMessage && (
-            <p className="border-t border-slate-800 bg-[#0B1220] px-3 py-2 text-[11px] leading-relaxed text-slate-300">{calibrationMessage}</p>
-          )}
-          {/* Minimal post-analysis controls: Entry, SL and TP only */}
-          {hasValidSignal && signal && (
-            <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-x-auto overscroll-x-contain border-t border-slate-800/80 bg-[#0D1320] p-2.5 sm:px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <button type="button" onClick={() => setShowMarkup((prev) => !prev)} className={`flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                showMarkup ? 'border-sky-500/40 bg-sky-500/12 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-400 hover:text-slate-200'
-              }`}>
-                {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
-              </button>
-              <div className="ml-auto flex shrink-0 items-center gap-1.5">
-
-                <button type="button" disabled={isExporting} onClick={handleDownloadMarked} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50 whitespace-nowrap">
-                  <Download className="h-3.5 w-3.5 text-emerald-400" /><span>{isExporting ? 'Saving...' : 'Save PNG'}</span>
-                </button>
-                <button type="button" onClick={() => setLightboxOpen(true)} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap">
-                  <Maximize2 className="h-3.5 w-3.5 text-sky-400" /><span>Expand</span>
-                </button>
-                <button type="button" disabled={disabled} onClick={() => onImageChange(null)} aria-label="Remove chart screenshot" className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#111726] text-rose-400 transition-colors hover:border-slate-700 hover:bg-slate-800/60 disabled:opacity-50">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -409,7 +280,7 @@ export function ChartUploader({
         </p>
       )}
 
-      {/* Fullscreen Marked Chart Lightbox */}
+      {/* Fullscreen chart inspection */}
       <AnimatePresence>
         {lightboxOpen && imageDataUrl && (
           <motion.div
@@ -433,52 +304,7 @@ export function ChartUploader({
                 <span className="font-[family-name:var(--font-mono)] tabular-nums">
                   {signal?.detectedTimeframe || selectedTimeframe}
                 </span>
-                {hasValidSignal && signal && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-sky-400">
-                      {signal.signalType}
-                    </span>
-                  </>
-                )}
-              </div>
 
-              <div className="flex items-center gap-2">
-                {hasValidSignal && signal && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowMarkup((prev) => !prev)}
-                      className={`flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                        showMarkup
-                          ? 'border-sky-500/45 bg-sky-500/15 text-sky-200'
-                          : 'border-slate-700 bg-slate-900 text-slate-300'
-                      }`}
-                    >
-                      {showMarkup ? (
-                        <>
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Trade Levels On</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="h-3.5 w-3.5" />
-                          <span>Original Chart</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isExporting}
-                      onClick={handleDownloadMarked}
-                      className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-800 whitespace-nowrap"
-                    >
-                      <Download className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Save PNG</span>
-                    </button>
-                  </>
-                )}
 
                 <button
                   type="button"
@@ -491,7 +317,7 @@ export function ChartUploader({
               </div>
             </div>
 
-            {/* Fullscreen Aspect-Locked Annotated Chart */}
+            {/* Fullscreen original chart */}
             <div
               onClick={(e) => e.stopPropagation()}
               className="relative mx-auto w-fit max-w-full overflow-hidden rounded-xl border border-slate-800 bg-[#070A12]"
@@ -499,21 +325,11 @@ export function ChartUploader({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageDataUrl}
-                alt="Fullscreen marked trading chart"
+                alt="Fullscreen original trading chart"
                 referrerPolicy="no-referrer"
                 className="block max-h-[75vh] w-auto max-w-[95vw] sm:max-w-6xl object-contain"
               />
 
-              {hasValidSignal && signal && (
-                <AnnotatedChartOverlay
-                  imageDataUrl={imageDataUrl}
-                  signal={signal}
-                  layerFilter="setup"
-                  subLayer="all"
-                  visible={showMarkup}
-                  axisCalibration={axisCalibration}
-                />
-              )}
             </div>
 
 
