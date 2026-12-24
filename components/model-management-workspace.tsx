@@ -25,7 +25,8 @@ export function ModelManagementWorkspace() {
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(MODEL_KEY);
-      if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
+      if (stored === 'XK') { setSelected('QM'); window.localStorage.setItem(MODEL_KEY, 'QM'); }
+      else if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
       else if (stored === 'GS' || stored === 'GA' || stored === 'HY' || stored === 'GM' || stored === 'QW' || stored === 'QM') setSelected(stored);
       else {
         setSelected('FB');
