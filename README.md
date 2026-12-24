@@ -131,7 +131,6 @@ The current provider routing is:
 | Route label | Provider/model | Purpose |
 |---|---|---|
 | **FB** | Google Gemini — `gemini-3.1-flash-lite` | Google AI Studio chart and news analysis |
-| **HY** | Google Gemini — `gemini-4-hydrogen` | Explicitly selected Hydrogen analysis route |
 | **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
 | **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
 
