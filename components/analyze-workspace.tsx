@@ -1105,23 +1105,38 @@ export function AnalyzeWorkspace() {
     if (isBusy) {
       confirmStopAnalysis();
     }
-    setImageDataUrl(null);
-    setMacroImageDataUrl(null);
+
+    // New Scan only resets the currently active workspace.
+    // Single Chart and CRT Execution/Macro have independent saved records.
     if (isTopDownCrt) {
+      setImageDataUrl(null);
+      setMacroImageDataUrl(null);
       setActiveCrtSlot('h1');
+    } else {
+      setImageDataUrl(null);
     }
+
     setSignal(null);
     setError(null);
     setIsRejected(false);
     setIsStopped(false);
     setProgressPct(0);
+    setStages(
+      createInitialAnalysisStages(
+        selectedPair,
+        isTopDownCrt ? topDownLabel : selectedTimeframe,
+        analysisMode,
+        { macroTf, executionTf }
+      )
+    );
+
     void saveWorkspaceState({
       selectedPair,
       selectedTimeframe,
       topDownPairId,
       analysisMode,
       imageDataUrl: null,
-      macroImageDataUrl: null,
+      macroImageDataUrl: isTopDownCrt ? null : null,
       signal: null,
       rejectedFinding: null,
       wasAnalyzing: false,
@@ -1622,7 +1637,7 @@ Trigger & Tight Stop
       <ConfirmDialog
         open={newScanConfirmOpen}
         title="Start a New Scan?"
-        description="This will clear the currently uploaded chart and its analysis result so you can start fresh. Your previously saved signals in History will remain unchanged."
+        description={isTopDownCrt ? "This will clear the Macro and Execution charts and the current CRT analysis only. Your separate Single Chart workspace and saved History will remain unchanged." : "This will clear the Single Chart upload and its analysis result only. Your separate Top-Down CRT workspace and saved History will remain unchanged."}
         confirmLabel="Start New Scan"
         cancelLabel="Keep Current Scan"
         variant="primary"
