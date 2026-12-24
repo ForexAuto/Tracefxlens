@@ -395,7 +395,7 @@ export function getSignalConfidencePercent(
 
 export interface SignalHistoryRecord {
   id: string;
-  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW';
+  modelRoute?: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'XK';
   fingerprint: string;
   pair: string;
   timeframe: string;
