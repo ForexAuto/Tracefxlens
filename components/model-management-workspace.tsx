@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Cpu } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 
 type ModelCode = 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
@@ -55,11 +55,7 @@ export function ModelManagementWorkspace() {
       <AppHeaderWithSidebar activeRoute="model-management" />
       <main className="w-full px-4 py-7 sm:px-6 lg:px-8">
         <div className="mb-8">
-          <div className="flex items-center gap-2 text-sky-400">
-            <Cpu className="h-4 w-4" />
-            <span className="text-xs font-semibold uppercase tracking-[0.2em]">Configuration</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">Model Management</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Model Configuration</h1>
           
         </div>
 
