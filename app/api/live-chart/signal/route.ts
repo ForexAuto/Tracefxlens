@@ -14,7 +14,7 @@ const TIMEFRAME_MS: Record<string, number> = {
   M1: 60_000, M5: 300_000, M15: 900_000, M30: 1_800_000,
   H1: 3_600_000, H4: 14_400_000, D1: 86_400_000,
 };
-const MODEL_CODES = ['FB', 'GS', 'GA', 'HY', 'GM', 'QW', 'QM'] as const;
+const MODEL_CODES = ['FB', 'GS', 'GA', 'GM', 'QW', 'QM'] as const;
 type ModelCode = typeof MODEL_CODES[number];
 
 function cleanText(value: unknown, fallback = ''): string {
@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
         input: prompt, instructions, signal: request.signal,
         reasoningEffort: 'high', maxOutputTokens: 5000,
       });
-    } else if (selectedModel === 'FB' || selectedModel === 'HY') {
+    } else if (selectedModel === 'FB') {
       if (!hasGeminiApiKey()) throw new Error('Gemini is not configured on the server.');
       stream = selectedModel === 'HY'
         ? await createGeminiHydrogenStream({ input: prompt, instructions, signal: request.signal })
