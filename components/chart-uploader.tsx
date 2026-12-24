@@ -408,9 +408,6 @@ export function ChartUploader({
                 {showMarkup ? <><Eye className="h-3.5 w-3.5" /><span>Trade Levels On</span></> : <><EyeOff className="h-3.5 w-3.5" /><span>Original Chart</span></>}
               </button>
               <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                <button type="button" disabled={isAiCalibrating} onClick={handleAiAxisCalibration} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-500/15 disabled:opacity-50 whitespace-nowrap">
-                  <Sparkles className="h-3.5 w-3.5" /><span>{isAiCalibrating ? 'Reading axis...' : 'AI Calibrate'}</span>
-                </button>
 
                 <button type="button" disabled={isExporting} onClick={handleDownloadMarked} className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50 whitespace-nowrap">
                   <Download className="h-3.5 w-3.5 text-emerald-400" /><span>{isExporting ? 'Saving...' : 'Save PNG'}</span>
