@@ -53,17 +53,30 @@ function emitHistoryUpdated(): void {
   window.dispatchEvent(new CustomEvent(HISTORY_UPDATED_EVENT));
 }
 
-export function buildSignalFingerprint(signal: TradingSignalResponse): string {
-  return [
-    signal.detectedPair.trim().toUpperCase(),
-    signal.detectedTimeframe.trim().toUpperCase(),
+export function buildSignalFingerprint(
+  signal: TradingSignalResponse | SignalHistoryRecord
+): string {
+  const pair = 'detectedPair' in signal ? signal.detectedPair : signal.pair;
+  const timeframe = 'detectedTimeframe' in signal ? signal.detectedTimeframe : signal.timeframe;
+  const clean = (value: unknown) => String(value ?? '').trim();
+  return JSON.stringify([
+    clean(pair).toUpperCase(),
+    clean(timeframe).toUpperCase(),
     signal.signalType,
-    signal.orderType || 'MARKET',
-    signal.entryPrice.trim(),
-    signal.stopLoss.trim(),
-    signal.takeProfit1.trim(),
-    signal.takeProfit2.trim(),
-  ].join('|');
+    signal.orderType || (signal.signalType === 'HOLD' ? 'NONE' : 'MARKET'),
+    clean(signal.entryPrice),
+    clean(signal.stopLoss),
+    clean(signal.takeProfit1),
+    clean(signal.takeProfit2),
+    clean(signal.takeProfit3),
+    clean(signal.currentMarketPrice),
+    clean(signal.analysisMode),
+    clean(signal.marketStructure),
+    clean(signal.confidenceSummary),
+    clean(signal.invalidationCondition),
+    Array.isArray(signal.technicalRationale) ? signal.technicalRationale.map(clean) : [],
+    Array.isArray(signal.keyLevels) ? signal.keyLevels : [],
+  ]);
 }
 
 /**
@@ -238,7 +251,7 @@ export async function recordSignalToHistory(
     if (tombstones.fingerprints.includes(fingerprint)) {
       return null;
     }
-    const found = existing.find((item) => item.fingerprint === fingerprint);
+    const found = existing.find((item) => item.fingerprint === fingerprint || buildSignalFingerprint(item) === fingerprint);
     if (found) return found;
   } else {
     // Fresh user-initiated scan: clear any prior fingerprint tombstone so the new scan saves
@@ -251,7 +264,7 @@ export async function recordSignalToHistory(
     // Prevent accidental double-insert within 8 seconds for identical fingerprint
     const recentMatch = existing.find(
       (item) =>
-        item.fingerprint === fingerprint &&
+        (item.fingerprint === fingerprint || buildSignalFingerprint(item) === fingerprint) &&
         Date.now() - new Date(item.createdAt).getTime() < 8_000
     );
     if (recentMatch) return recentMatch;
@@ -297,20 +310,34 @@ export async function recordSignalToHistory(
   };
 
   await saveAllLocalHistory([newRecord, ...existing]);
-  emitHistoryUpdated();
 
-  // Push to Supabase server endpoint
+  // Do not report "Saved" unless at least one durable store confirms the record.
+  const localConfirmed = (await loadLocalHistory()).some((item) => item.id === newRecord.id);
+  if (localConfirmed) {
+    emitHistoryUpdated();
+    // Keep the server copy current; a temporary server failure does not invalidate
+    // a confirmed local save and will be repaired by the normal history sync.
+    void fetch('/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record: newRecord }),
+    }).catch(() => {});
+    return newRecord;
+  }
+
+  // If local persistence is unavailable, only report success after the server accepts it.
   try {
-    await fetch('/api/history', {
+    const response = await fetch('/api/history', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ record: newRecord }),
     });
+    if (!response.ok) return null;
+    emitHistoryUpdated();
+    return newRecord;
   } catch {
-    // Will automatically sync on next syncHistoryWithServer()
+    return null;
   }
-
-  return newRecord;
 }
 
 /**
