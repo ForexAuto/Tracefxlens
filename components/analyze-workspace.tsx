@@ -8,6 +8,8 @@ import {
   Square,
   Check,
   ArrowLeftRight,
+  BookmarkPlus,
+  CheckCircle2,
 } from 'lucide-react';
 import { PairSelector } from '@/components/pair-selector';
 import {
@@ -36,6 +38,8 @@ import {
   saveWorkspaceState,
 } from '@/lib/workspace-storage';
 import {
+  buildSignalFingerprint,
+  loadLocalHistory,
   recordSignalToHistory,
   syncHistoryWithServer,
 } from '@/lib/history-storage';
@@ -72,6 +76,8 @@ export function AnalyzeWorkspace() {
   const [autoNarrationPending, setAutoNarrationPending] = useState<boolean>(false);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
   const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('FB');
+  const [isSavingHistory, setIsSavingHistory] = useState<boolean>(false);
+  const [isSavedToHistory, setIsSavedToHistory] = useState<boolean>(false);
 
   useEffect(() => {
     const syncSelectedModel = () => {
@@ -520,9 +526,6 @@ export function AnalyzeWorkspace() {
             wasAnalyzing: false,
           });
 
-          // Automatically archive signal & marked execution chart into Supabase + local History
-          void recordSignalToHistory(verifiedSignal, chartUrl);
-
           if (controller.signal.aborted) return;
 
           setIsAnalyzing(false);
@@ -647,20 +650,8 @@ export function AnalyzeWorkspace() {
             );
           }
 
-          if (persisted.signal?.isValidChart) {
-            void recordSignalToHistory(
-              persisted.signal,
-              persisted.imageDataUrl,
-              {
-                deduplicateByFingerprint: true,
-                createdAtIso: new Date(
-                  persisted.updatedAt || Date.now()
-                ).toISOString(),
-              }
-            ).then(() => syncHistoryWithServer());
-          } else {
-            void syncHistoryWithServer();
-          }
+          // History is opt-in: restore the workspace result without archiving it.
+          void syncHistoryWithServer();
 
           if (persisted.rejectedFinding && !persisted.signal) {
             const hasRequiredCharts =
@@ -780,6 +771,35 @@ export function AnalyzeWorkspace() {
 
   const isBusy = isAnalyzing || isCompletingScan;
   const isTopDownCrt = analysisMode === 'top_down_crt';
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsSavedToHistory(false);
+    if (!signal?.isValidChart) return;
+    loadLocalHistory().then((records) => {
+      if (!cancelled) {
+        const fingerprint = buildSignalFingerprint(signal);
+        setIsSavedToHistory(records.some((record) => record.fingerprint === fingerprint));
+      }
+    }).catch(() => {
+      if (!cancelled) setIsSavedToHistory(false);
+    });
+    return () => { cancelled = true; };
+  }, [signal]);
+
+  const handleSaveToHistory = async () => {
+    if (!signal?.isValidChart || isSavingHistory || isSavedToHistory) return;
+    setIsSavingHistory(true);
+    try {
+      const record = await recordSignalToHistory(signal, imageDataUrl);
+      if (record) {
+        setIsSavedToHistory(true);
+        void syncHistoryWithServer();
+      }
+    } finally {
+      setIsSavingHistory(false);
+    }
+  };
 
   const displayedImageDataUrl = isTopDownCrt
     ? activeCrtSlot === 'h1'
@@ -1537,6 +1557,29 @@ Trigger & Tight Stop
               onTriggerUpload={handleTriggerUpload}
               onRetry={handleAnalyze}
             />
+            {signal?.isValidChart && (
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveToHistory()}
+                  disabled={isSavingHistory || isSavedToHistory}
+                  aria-label={isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                  title={isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                  className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-default disabled:opacity-70 ${
+                    isSavedToHistory
+                      ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-300'
+                      : 'border-slate-700 bg-[#111726] text-slate-300 hover:border-sky-500/40 hover:text-sky-300'
+                  }`}
+                >
+                  {isSavedToHistory ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <BookmarkPlus className={`h-3.5 w-3.5 ${isSavingHistory ? 'animate-pulse' : ''}`} />
+                  )}
+                  {isSavingHistory ? 'Saving…' : isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </main>
