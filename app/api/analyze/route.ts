@@ -782,10 +782,10 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
       sendEvent({
         event: 'status',
         message: isTopDownCrt
-          ? `Connected to Top-Down CRT gatekeeper — calibrating ${selectedPair} ${macroTf} macro & ${executionTf} execution axes${
+          ? `Calibrating ${selectedPair} ${macroTf} macro & ${executionTf} execution axes${
               ohlcAssistEnabled ? ' + spot OHLC & DXY/US10Y...' : '...'
             }`
-          : `Connected to AI gatekeeper — reading ${selectedPair} chart structure and price action${
+          : `Reading ${selectedPair} chart structure and price action${
               ohlcAssistEnabled ? ' + spot OHLC & DXY/US10Y...' : '...'
             }`,
       });
