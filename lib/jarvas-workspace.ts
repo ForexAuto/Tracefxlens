@@ -287,37 +287,94 @@ export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
 export async function getJarvasPerformance() {
   const { db, ownerId } = getWorkspaceClient();
   const [signalsResult, tradesResult] = await Promise.all([
-    db.from('signal_history').select('signal_type,outcome').eq('owner_id', ownerId).limit(1000),
-    db.from('trace_journal').select('status').eq('owner_id', ownerId).limit(1000),
+    db.from('signal_history').select('signal_type').eq('owner_id', ownerId).limit(1000),
+    db.from('trace_journal').select('status,payload').eq('owner_id', ownerId).order('journal_number', { ascending: false }).limit(1000),
   ]);
   if (signalsResult.error) throw signalsResult.error;
   if (tradesResult.error) throw tradesResult.error;
-
   const signals = signalsResult.data || [];
   const trades = tradesResult.data || [];
-  const wins = signals.filter((row) => row.signal_type !== 'HOLD' && row.outcome === 'WON').length;
-  const losses = signals.filter((row) => row.signal_type !== 'HOLD' && row.outcome === 'LOST').length;
+  const wins = trades.filter((row) => row.status === 'WON').length;
+  const losses = trades.filter((row) => row.status === 'LOST').length;
   const decided = wins + losses;
-  const open = trades.filter((row) => row.status === 'OPEN').length;
-  const pending = trades.filter((row) => row.status === 'PENDING').length;
-  const journalWins = trades.filter((row) => row.status === 'WON').length;
-  const journalLosses = trades.filter((row) => row.status === 'LOST').length;
-
+  const totals: Record<string, number> = {};
+  for (const row of trades) {
+    const payload = row.payload && typeof row.payload === 'object' ? row.payload as Record<string, any> : {};
+    const result = payload.tradeResult && typeof payload.tradeResult === 'object' ? payload.tradeResult : {};
+    if (typeof result.amount === 'number' && Number.isFinite(result.amount)) {
+      const currency = safeText(result.currency, 8) || 'USD';
+      totals[currency] = (totals[currency] || 0) + result.amount;
+    }
+  }
   return {
     savedSignals: signals.length,
     buySignals: signals.filter((row) => row.signal_type === 'BUY').length,
     sellSignals: signals.filter((row) => row.signal_type === 'SELL').length,
     holdSignals: signals.filter((row) => row.signal_type === 'HOLD').length,
-    wins,
-    losses,
-    decided,
-    winRate: decided ? Math.round((wins / decided) * 100) : null,
     journalTrades: trades.length,
-    openTrades: open,
-    pendingOrders: pending,
-    journalWins,
-    journalLosses,
+    openTrades: trades.filter((row) => row.status === 'OPEN').length,
+    pendingOrders: trades.filter((row) => row.status === 'PENDING').length,
+    journalWins: wins, journalLosses: losses, decided,
+    winRate: decided ? Math.round(wins / decided * 100) : null,
+    profitByCurrency: totals,
   };
+}
+
+export async function getJarvasTradeInsights() {
+  const rows = await getJarvasRecentTrades(1000);
+  const closed = rows.filter((row) => row.status === 'WON' || row.status === 'LOST');
+  const pairStats = new Map<string, { wins: number; losses: number }>();
+  const sessionStats = new Map<string, { wins: number; losses: number }>();
+  for (const row of closed) {
+    const pair = safeText(row.pair, 24) || 'Unknown';
+    const pairEntry = pairStats.get(pair) || { wins: 0, losses: 0 };
+    pairEntry[row.status === 'WON' ? 'wins' : 'losses']++;
+    pairStats.set(pair, pairEntry);
+    const session = row.trade_execution && typeof row.trade_execution.session === 'string'
+      ? safeText(row.trade_execution.session, 30) : '';
+    if (session) {
+      const entry = sessionStats.get(session) || { wins: 0, losses: 0 };
+      entry[row.status === 'WON' ? 'wins' : 'losses']++;
+      sessionStats.set(session, entry);
+    }
+  }
+  const rank = (map: Map<string, { wins: number; losses: number }>) =>
+    [...map.entries()].map(([name, value]) => ({ name, ...value, total: value.wins + value.losses, rate: Math.round(value.wins / (value.wins + value.losses) * 100) }))
+      .sort((a, b) => b.rate - a.rate || b.total - a.total);
+  return { total: rows.length, closed: closed.length, pairs: rank(pairStats), sessions: rank(sessionStats), recent: rows.slice(0, 8) };
+}
+
+export function formatJarvasTradeInsights(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
+  const pairLines = data.pairs.length ? data.pairs.slice(0, 5).map((item) =>
+    `• ${item.name}: ${item.rate}% win rate (${item.wins}W / ${item.losses}L; ${item.total} closed)`) : ['• Not enough closed trades by pair yet.'];
+  const sessionLines = data.sessions.length ? data.sessions.slice(0, 5).map((item) =>
+    `• ${item.name}: ${item.rate}% (${item.wins}W / ${item.losses}L)`) : ['• Session data is not recorded in the available journal entries.'];
+  return [
+    '🧩  TRACEFX TRADE INSIGHTS', '━━━━━━━━━━━━━━━━━━━━',
+    `📚 Journal sample: ${data.total} trades · ${data.closed} closed`, '',
+    '🏆  PERFORMANCE BY PAIR', ...pairLines, '',
+    '🕒  PERFORMANCE BY SESSION', ...sessionLines, '',
+    'ℹ️  Based only on closed Trace Journal trades. Small samples can be misleading.',
+  ].join('\\n');
+}
+
+export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
+  const rows = data.recent;
+  const wins = rows.filter((row) => row.status === 'WON').length;
+  const losses = rows.filter((row) => row.status === 'LOST').length;
+  const unresolved = rows.filter((row) => row.status !== 'WON' && row.status !== 'LOST').length;
+  const entries = rows.map((row) => {
+    const result = row.trade_result;
+    const pnl = result && typeof result.amount === 'number' ? ` · P/L ${result.amount} ${safeText(result.currency, 8) || 'USD'}` : '';
+    return `• #${row.journal_number} ${row.signal_type} ${row.pair} ${row.timeframe} — ${row.status}${pnl}`;
+  });
+  return [
+    '📝  TRACEFX TRADE REVIEW', '━━━━━━━━━━━━━━━━━━━━',
+    `📌 Recent sample: ${rows.length} trades · ${wins} WON · ${losses} LOST · ${unresolved} unresolved`, '',
+    '🔍  RECENT TRADE RECORDS', ...(entries.length ? entries : ['• No journal trades are recorded yet.']), '',
+    '💡  REVIEW NOTE',
+    'This reports recorded outcomes; it does not assume why a trade won or lost.',
+  ].join('\\n');
 }
 
 function dateLabel(value: string): string {
@@ -357,17 +414,21 @@ export function formatJarvasTrades(rows: JournalRow[]): string {
 }
 
 export function formatJarvasPerformance(stats: Awaited<ReturnType<typeof getJarvasPerformance>>): string {
-  const rate = stats.winRate === null ? 'Not enough resolved outcomes' : `${stats.winRate}%`;
+  const rate = stats.winRate === null ? 'Not enough closed journal trades' : `${stats.winRate}%`;
+  const pnl = Object.entries(stats.profitByCurrency).map(([currency, amount]) =>
+    `• ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${currency}`);
   return [
-    'TRACEFX PERFORMANCE SNAPSHOT',
-    `Saved signals: ${stats.savedSignals} (BUY ${stats.buySignals} · SELL ${stats.sellSignals} · HOLD ${stats.holdSignals})`,
-    `Resolved signal outcomes: ${stats.wins} WON · ${stats.losses} LOST`,
+    '📊  TRACEFX PERFORMANCE', '━━━━━━━━━━━━━━━━━━━━',
+    '📚  SIGNAL ACTIVITY',
+    `Saved signals: ${stats.savedSignals}`,
+    `BUY ${stats.buySignals}  ·  SELL ${stats.sellSignals}  ·  HOLD ${stats.holdSignals}`, '',
+    '🏁  JOURNAL RESULTS',
+    `Closed: ${stats.decided}  ·  WON: ${stats.journalWins}  ·  LOST: ${stats.journalLosses}`,
     `Win rate: ${rate}`,
-    `Journal: ${stats.journalTrades} trades · ${stats.openTrades} open · ${stats.pendingOrders} pending`,
-    `Journal results: ${stats.journalWins} WON · ${stats.journalLosses} LOST`,
-    '',
-    'Win rate is calculated only from saved BUY/SELL signals with a recorded WON or LOST outcome. It is historical, not a prediction.',
-  ].join('\n');
+    `Still active: ${stats.openTrades} open  ·  ${stats.pendingOrders} pending`, '',
+    '💰  RECORDED NET P/L', ...(pnl.length ? pnl : ['• No numeric P/L amounts recorded yet.']), '',
+    'ℹ️  Win rate uses only WON/LOST Trace Journal entries. P/L is grouped by currency; unresolved trades are excluded.',
+  ].join('\\n');
 }
 
 
