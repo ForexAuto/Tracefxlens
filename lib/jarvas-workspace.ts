@@ -1,6 +1,10 @@
 import { fetchNormalizedMacroCalendar } from '@/lib/forex-factory-adapter';
 import { analyzeMarketStructure } from '@/lib/live-market-structure';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
+import { hasOpenAIApiKey, OPENAI_SOL_MODEL, OPENAI_ASTRA_MODEL } from '@/lib/openai';
+import { hasGeminiApiKey, GEMINI_FALLBACK_MODEL } from '@/lib/gemini';
+import { hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 
 type SignalRow = {
   id: string;
@@ -474,4 +478,44 @@ export function formatJarvasPredictedNews(rows: Awaited<ReturnType<typeof getJar
   ].filter(Boolean).join('\n')).join('\n\n');
 
   return ['🔮  SAVED NEWS PREDICTIONS', '━━━━━━━━━━━━━━━━━━━━', entries].join('\n');
+}
+
+
+type JarvasProviderStatus = { name: string; configured: boolean; models: string[] };
+export function getJarvasModelStatus() {
+  const providers: JarvasProviderStatus[] = [
+    { name: 'XKIRO', configured: hasXkiroApiKey(), models: [XKIRO_QWEN_MAX_MODEL] },
+    { name: 'OPENAI', configured: hasOpenAIApiKey(), models: [OPENAI_SOL_MODEL, OPENAI_ASTRA_MODEL] },
+    { name: 'GEMINI', configured: hasGeminiApiKey(), models: [GEMINI_FALLBACK_MODEL] },
+    { name: 'CLOUDFLARE', configured: hasCloudflareCredentials(), models: ['Gemma 4 26B A4B', 'Qwen 3.8 27B'] },
+  ];
+  return {
+    providers,
+    jarvas: { provider: 'XKIRO', model: XKIRO_QWEN_MAX_MODEL, configured: hasXkiroApiKey() },
+  };
+}
+
+export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModelStatus>, latestSignal?: SignalRow) {
+  const providerLines = status.providers.map((provider) =>
+    `${provider.configured ? '🟢' : '⚪'} ${provider.name}: ${provider.configured ? 'Configured' : 'Not configured'}`
+  );
+  const latestModel = latestSignal?.model_route ? latestSignal.model_route : 'Not recorded';
+  return [
+    '🧠  TRACEFX MODEL INTELLIGENCE',
+    '━━━━━━━━━━━━━━━━━━━━',
+    '**PROVIDER AVAILABILITY**',
+    ...providerLines,
+    '',
+    '**ACTIVE ASSIGNMENT**',
+    `TRACE JARVAS: ${status.jarvas.model} · ${status.jarvas.configured ? 'Ready' : 'Not configured'}`,
+    'Smart Chart Analysis: Selected model is stored in browser-local settings and is not exposed to the Telegram backend.',
+    'TraceFX Live Chart: Uses the same browser-selected model when a signal is generated.',
+    '',
+    '**LATEST SAVED ANALYSIS**',
+    `Most recent recorded model: ${latestModel}`,
+    latestSignal ? `Signal: ${latestSignal.signal_type} ${latestSignal.pair} · ${latestSignal.timeframe} · ${dateLabel(latestSignal.created_at)} EAT` : 'No saved analysis is available.',
+    '',
+    'Configured means the required server credential is present; it does not guarantee upstream service availability or remaining quota.',
+    'No API keys or secret values are displayed.',
+  ].join('\\n');
 }
