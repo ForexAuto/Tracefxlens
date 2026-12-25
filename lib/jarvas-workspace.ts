@@ -159,11 +159,8 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     '',
     '**SIGNAL QUALITY**',
     quality,
-    analysis ? '' : '',
     analysis ? '**MARKET READ**' : '',
     analysis,
-    levels,
-    rationale,
     '',
     `🕒 Saved: ${dateLabel(row.created_at)}`,
   ].filter((line, index, all) => line !== '' || (index > 0 && index < all.length - 1)).join('\n');
