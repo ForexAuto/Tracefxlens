@@ -1,4 +1,9 @@
-export const MODEL_GROUPS = [
+export type ModelCode = 'QM' | 'GS' | 'GA' | 'FB' | 'GM' | 'QW';
+
+export type ModelEntry = { code: ModelCode; name: string };
+export type ModelGroup = { name: string; models: ModelEntry[] };
+
+export const MODEL_GROUPS: ModelGroup[] = [
   { name: 'XKIRO', models: [{ code: 'QM', name: 'Qwen3.8 Max' }] },
   { name: 'OPENAI', models: [
     { code: 'GS', name: 'GPT 6.1 Sol' },
@@ -9,11 +14,9 @@ export const MODEL_GROUPS = [
     { code: 'GM', name: 'Gemma 4 26B A4B' },
     { code: 'QW', name: 'Qwen 3.8 27B' },
   ] },
-] as const;
+];
 
-export type ModelCode = (typeof MODEL_GROUPS)[number]['models'][number]['code'];
-
-export const MODEL_CATALOG = MODEL_GROUPS.flatMap((group) => group.models);
+export const MODEL_CATALOG: ModelEntry[] = MODEL_GROUPS.flatMap((group) => group.models);
 
 export function isModelCode(value: string | null): value is ModelCode {
   return MODEL_CATALOG.some((model) => model.code === value);
