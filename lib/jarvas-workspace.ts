@@ -112,8 +112,6 @@ function formatStructuredText(value: unknown, max = 700): string {
 
 export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
   if (!row) return '🔎  SIGNAL NOT FOUND\n\nNo matching saved signal was found. Try /signal or /signal XAUUSD.';
-  const levels = formatStructuredText(row.key_levels, 700);
-  const rationale = formatStructuredText(row.technical_rationale, 1100);
   const confidence = row.signal_confidence === null ? '—' : `${row.signal_confidence}%`;
   const winProbability = row.ai_win_probability === null ? 'Not provided' : `${row.ai_win_probability}%`;
   const preferredTarget = row.preferred_take_profit ? `TP${row.preferred_take_profit}` : 'Not specified';
@@ -164,11 +162,7 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     analysis ? '' : '',
     analysis ? '**MARKET READ**' : '',
     analysis,
-    levels ? '' : '',
-    levels ? '**KEY LEVELS**' : '',
     levels,
-    rationale ? '' : '',
-    rationale ? '**ANALYSIS RATIONALE**' : '',
     rationale,
     '',
     `🕒 Saved: ${dateLabel(row.created_at)}`,
