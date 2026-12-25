@@ -506,16 +506,13 @@ export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModel
     '**PROVIDER AVAILABILITY**',
     ...providerLines,
     '',
-    '**ACTIVE ASSIGNMENT**',
-    `TRACE JARVAS: ${status.jarvas.model} · ${status.jarvas.configured ? 'Ready' : 'Not configured'}`,
-    'Smart Chart Analysis: Selected model is stored in browser-local settings and is not exposed to the Telegram backend.',
-    'TraceFX Live Chart: Uses the same browser-selected model when a signal is generated.',
+    '**ACTIVE SELECTED MODEL**',
+    'QWEN3.8 MAX',
     '',
     '**LATEST SAVED ANALYSIS**',
     `Most recent recorded model: ${latestModel}`,
     latestSignal ? `Signal: ${latestSignal.signal_type} ${latestSignal.pair} · ${latestSignal.timeframe} · ${dateLabel(latestSignal.created_at)} EAT` : 'No saved analysis is available.',
     '',
-    'Configured means the required server credential is present; it does not guarantee upstream service availability or remaining quota.',
     'No API keys or secret values are displayed.',
-  ].join('\n');
+  ].join('\\n');
 }
