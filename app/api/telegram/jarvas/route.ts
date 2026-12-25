@@ -229,13 +229,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (/^\/risk(?:@\w+)?(?:\s|$)/i.test(text)) {
     if (/^\/data-quality(?:@\w+)?(?:\s|$)/i.test(text)) {
       const report = await getJarvasDataQuality();
       await sendReply(token, chatId, formatJarvasDataQuality(report));
       return NextResponse.json({ ok: true });
     }
 
+    if (/^\/risk(?:@\w+)?(?:\s|$)/i.test(text)) {
       const report = await getJarvasRiskIntelligence();
       await sendReply(token, chatId, formatJarvasRiskIntelligence(report));
       return NextResponse.json({ ok: true });
