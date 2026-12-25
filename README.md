@@ -8,6 +8,7 @@ TraceFX Lens is a personal, single-user AI-assisted trading analysis and trade-j
 
 - [Product overview](#product-overview)
 - [Application areas](#application-areas)
+- [TRACE JARVAS Telegram assistant](#trace-jarvas-telegram-assistant)
 - [Signal analysis workflow](#signal-analysis-workflow)
 - [AI providers and model routing](#ai-providers-and-model-routing)
 - [Market data and trading sessions](#market-data-and-trading-sessions)
@@ -106,6 +107,63 @@ Signal History is the archive of generated signals. It is distinct from Trace Jo
 - Deletion tombstones are used in the client history layer to prevent deleted records from reappearing during a later synchronization.
 
 Signal History includes chart previews, signal details, model-route attribution, and performance summaries.
+
+
+## TRACE JARVAS Telegram assistant
+
+**TRACE JARVAS** is the private Telegram companion for TraceFX Lens. It provides read-only access to selected market, signal, news, model, history, journal, performance, risk, and data-quality information. It is designed for the application's single authorized user, not as a public Telegram bot.
+
+### Available commands
+
+| Command | Capability |
+|---|---|
+| `/start` | Introduce the assistant and initialize the conversation. |
+| `/help` | Show the available commands and usage. |
+| `/status` | Show the assistant's service/status information. |
+| `/news` | Show high-impact USD economic-calendar news, with event times in East Africa Time (EAT). |
+| `/predicted-news` | Show saved news predictions separately from the live news calendar. |
+| `/history` | Review saved signal-history records. |
+| `/signal [PAIR] [TIMEFRAME]` | Retrieve the latest matching saved signal; pair and timeframe filters are optional. |
+| `/live-market [PAIR] [TIMEFRAME]` | Retrieve a factual live-market snapshot, including price context and recent market-structure observations. Defaults to XAUUSD H1 when no filters are supplied. |
+| `/market [PAIR] [TIMEFRAME]` | Ask for an interpretation of current market conditions and structure using retrieved market data. Defaults to XAUUSD H1. |
+| `/performance` | Summarize recorded signal activity and Trace Journal performance, including recorded outcomes and profit/loss. |
+| `/insights` | Break down recorded journal performance by instrument and trading session. |
+| `/review` | Review recent journal trades and their recorded statuses and results. |
+| `/risk` | Audit recorded trade-risk and execution details, such as entry, stop-loss, risk/reward, fills, lot sizes, and position counts. |
+| `/data-quality` | Audit available Signal History and Trace Journal records for missing, malformed, inconsistent, or duplicate data that may need attention. |
+| `/model-status` | Report configured model/provider availability and the active or recently used model information. |
+| `/model-list` | List the models currently available in Model Configuration. |
+
+Commands that accept a pair and timeframe use the application's supported instrument and timeframe data. Examples:
+
+```text
+/signal XAUUSD H1
+/live-market XAUUSD H1
+/market EURUSD M15
+```
+
+The assistant also supports natural-language questions for its market and trade-intelligence workflows. Explicit command behavior takes precedence where a command is supplied.
+
+### Access and safety
+
+- The Telegram webhook validates its configured secret and restricts requests to the configured authorized Telegram user ID.
+- The bot ignores group conversations, other bots, and unsupported non-text messages.
+- Provider credentials and webhook secrets are stored as server-side environment variables; they must never be placed in source control or shared in chat.
+- JARVAS is a read-only companion. Its commands retrieve and analyze existing data; they do not place, modify, or close broker trades, and they do not edit or delete Signal History or Trace Journal records.
+- Reports reflect the records and upstream data available to the application. Missing historical values are reported as missing rather than reconstructed or invented. A market snapshot can be unavailable or stale when its upstream market-data source is unavailable.
+- Performance, risk, and data-quality reports are informational checks of recorded data, not guarantees of trading outcomes or account-level exposure calculations.
+
+### Configuration
+
+The Telegram integration is configured on the server using these environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `TRACE_JARVAS_BOT_TOKEN` | Telegram bot token. Keep secret. |
+| `TRACE_JARVAS_WEBHOOK_SECRET` | Secret used to validate Telegram webhook requests. |
+| `TRACE_JARVAS_ALLOWED_USER_ID` | Numeric Telegram user ID permitted to use the private bot. |
+
+Do not commit real values. Configure them in the hosting provider's environment settings. The bot uses the application's configured XKIRO chat integration for supported natural-language replies; the Telegram bot token and webhook secret are not substitutes for the required AI-provider configuration.
 
 ## Signal analysis workflow
 
