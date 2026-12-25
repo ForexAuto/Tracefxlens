@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+type TelegramMessage = {
+  message_id?: number;
+  from?: { id?: number; is_bot?: boolean; first_name?: string };
+  chat?: { id?: number; type?: string };
+  text?: string;
+};
+
+type TelegramUpdate = {
+  update_id?: number;
+  message?: TelegramMessage;
+};
+
+const JARVAS_INSTRUCTIONS = `
+You are TRACE JARVAS, the private conversational trading companion for the user's TraceFX Lens workspace.
+Be warm, concise, practical, and precise. You may explain forex concepts and discuss information the user provides.
+You are currently in READ-ONLY mode: never claim to have changed settings, saved signals, edited journal entries, deleted records, or executed trades.
+Do not invent live prices, news, signal history, account data, or app status. If the user asks for data that is not yet connected, say that capability is still being integrated.
+Do not present trading analysis as guaranteed outcomes. Distinguish facts from uncertainty.
+Keep replies suitable for Telegram: clear paragraphs, concise lists, no markdown tables.
+`.trim();
+
+function requiredEnv(name: string): string {
+  return (process.env[name] || '').trim();
+}
+
+async function telegramRequest<T>(method: string, token: string, body: Record<string, unknown>): Promise<T> {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+  const result = await response.json().catch(() => null) as { ok?: boolean; result?: T; description?: string } | null;
+  if (!response.ok || !result?.ok) {
+    throw new Error(result?.description || `Telegram API request failed (${response.status}).`);
+  }
+  return result.result as T;
+}
+
+async function sendReply(token: string, chatId: number, text: string): Promise<void> {
+  const safeText = text.trim().slice(0, 4000) || 'I could not prepare a response. Please try again.';
+  await telegramRequest('sendMessage', token, {
+    chat_id: chatId,
+    text: safeText,
+    disable_web_page_preview: true,
+  });
+}
+
+export async function GET() {
+  return NextResponse.json({
+    service: 'TRACE JARVAS',
+    status: 'ready',
+    mode: 'private-read-only',
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const token = requiredEnv('TRACE_JARVAS_BOT_TOKEN');
+  const webhookSecret = requiredEnv('TRACE_JARVAS_WEBHOOK_SECRET');
+  const allowedUserId = requiredEnv('TRACE_JARVAS_ALLOWED_USER_ID');
+
+  if (!token || !webhookSecret || !allowedUserId) {
+    console.error('[TRACE JARVAS] Missing required bot configuration.');
+    return NextResponse.json({ ok: true });
+  }
+
+  if (req.headers.get('x-telegram-bot-api-secret-token') !== webhookSecret) {
+    return NextResponse.json({ ok: true });
+  }
+
+  let update: TelegramUpdate;
+  try {
+    update = await req.json() as TelegramUpdate;
+  } catch {
+    return NextResponse.json({ ok: true });
+  }
+
+  const message = update.message;
+  const senderId = message?.from?.id;
+  const chatId = message?.chat?.id;
+  const text = typeof message?.text === 'string' ? message.text.trim() : '';
+
+  if (!senderId || !chatId || !text || message?.from?.is_bot) {
+    return NextResponse.json({ ok: true });
+  }
+
+  // Private one-person allowlist. Group chats are deliberately unsupported.
+  if (String(senderId) !== allowedUserId || message?.chat?.type !== 'private') {
+    return NextResponse.json({ ok: true });
+  }
+
+  try {
+    if (/^\/(start|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
+      await sendReply(token, chatId,
+        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode; workspace data connections are being added.\n\nSend me a message to begin.');
+      return NextResponse.json({ ok: true });
+    }
+
+    if (/^\/status(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const xkiroReady = hasXkiroApiKey();
+      await sendReply(token, chatId,
+        `TRACE JARVAS STATUS\n\nBot backend: Online\nAccess: Private allowlist\nMode: Read-only\nAI engine: ${xkiroReady ? 'xKiro configured' : 'Waiting for xKiro configuration'}\nWorkspace data: Integration in progress`);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (text.startsWith('/')) {
+      await sendReply(token, chatId, 'I do not recognize that command yet. Try /start or /status, or send me a normal message.');
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!hasXkiroApiKey()) {
+      await sendReply(token, chatId, 'My AI engine is not configured yet. Please check the XKIRO_API_KEY setting in Render.');
+      return NextResponse.json({ ok: true });
+    }
+
+    await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
+
+    const stream = await createXkiroChatStream({
+      model: XKIRO_QWEN_MAX_MODEL,
+      instructions: JARVAS_INSTRUCTIONS,
+      input: [{ role: 'user', content: [{ type: 'input_text', text: text.slice(0, 6000) }] }],
+      maxOutputTokens: 900,
+      signal: AbortSignal.timeout(45000),
+    });
+
+    let answer = '';
+    for await (const chunk of stream) {
+      answer += chunk;
+      if (answer.length > 12000) break;
+    }
+
+    await sendReply(token, chatId, answer);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'Unknown assistant error';
+    console.error('[TRACE JARVAS] Message handling failed:', detail.slice(0, 500));
+    try {
+      await sendReply(token, chatId, 'I hit a temporary problem while preparing that reply. Please try again in a moment.');
+    } catch {
+      // Telegram delivery failure is logged by the platform request.
+    }
+  }
+
+  return NextResponse.json({ ok: true });
+}
