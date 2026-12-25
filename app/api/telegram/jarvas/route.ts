@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
-import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasRecentSignals, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (/^\\/predicted-news(?:@\\w+)?(?:\\s|$)/i.test(text)) {
+      const predictions = await getJarvasPredictedNews(6);
+      await sendReply(token, chatId, formatJarvasPredictedNews(predictions));
+      return NextResponse.json({ ok: true });
+    }
+
     if (/^\/(news|briefs)(?:@\w+)?(?:\s|$)/i.test(text)) {
       const news = await getJarvasHighImpactNews(8);
       await sendReply(token, chatId, formatJarvasHighImpactNews(news));
@@ -171,12 +177,17 @@ export async function POST(req: NextRequest) {
 
     await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
 
+    const wantsPredictedNews = /\\b(predicted news|news predictions|saved news forecasts)\\b/i.test(text);
     const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
     const wantsHistory = /\b(history|saved signals?|last signal|recent signals?)\b/i.test(text);
     const wantsJournal = /\b(journal|my trades?|logged trades?|last trade|recent trades?)\b/i.test(text);
     const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);
     const workspaceFacts: string[] = [];
 
+    if (wantsPredictedNews) {
+      const predictions = await getJarvasPredictedNews(6);
+      workspaceFacts.push(formatJarvasPredictedNews(predictions));
+    }
     if (wantsNews) {
       const news = await getJarvasHighImpactNews(8);
       workspaceFacts.push(formatJarvasHighImpactNews(news));
