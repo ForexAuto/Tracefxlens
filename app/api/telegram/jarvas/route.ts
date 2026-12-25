@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
   try {
     if (/^\/(start|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
       await sendReply(token, chatId,
-        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode and can read your saved signals, journal trades, performance summaries, live market structure, and model configuration status.\n\nCommands: /status · /model-status · /model-list · /live-market · /market · /signal · /history · /journal · /performance · /insights · /review · /risk · /data-quality · /news · /predicted-news\n\nSend me a message to begin.');
+        'AT YOUR SERVICE, SIR.\n\nJARVAS IS ONLINE AND READY.\n\nAND SIR, AS ALWAYS, OUR OBJECTIVE IS NOT SIMPLY ABOUT KNOWING MORE, IT\'S ABOUT UNDERSTANDING BETTER AND THINKING AHEAD.');
       return NextResponse.json({ ok: true });
     }
 
