@@ -115,7 +115,6 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
   const confidence = row.signal_confidence === null ? '—' : `${row.signal_confidence}%`;
   const winProbability = row.ai_win_probability === null ? 'Not provided' : `${row.ai_win_probability}%`;
   const preferredTarget = row.preferred_take_profit ? `TP${row.preferred_take_profit}` : 'Not specified';
-  const outcome = (row.outcome || 'UNRESOLVED').toUpperCase();
 
   const setup = [
     `💱 Pair: ${row.pair}   ·   ⏱️ Timeframe: ${row.timeframe}`,
@@ -138,7 +137,6 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     `📊 Signal confidence: ${confidence}`,
     `🧠 AI win probability: ${winProbability}`,
     `🤖 Model: ${safeText(row.model_route) || 'Not recorded'}`,
-    `📌 Outcome: ${outcome}`,
   ].join('\n');
 
   const analysis = [
