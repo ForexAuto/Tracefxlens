@@ -111,7 +111,7 @@ function formatStructuredText(value: unknown, max = 700): string {
 }
 
 export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
-  if (!row) return '🔎  SIGNAL NOT FOUND\\n\\nNo matching saved signal was found. Try /signal or /signal XAUUSD.';
+  if (!row) return '🔎  SIGNAL NOT FOUND\n\nNo matching saved signal was found. Try /signal or /signal XAUUSD.';
   const levels = formatStructuredText(row.key_levels, 700);
   const rationale = formatStructuredText(row.technical_rationale, 1100);
   const confidence = row.signal_confidence === null ? '—' : `${row.signal_confidence}%`;
@@ -123,7 +123,7 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     `💱 Pair: ${row.pair}   ·   ⏱️ Timeframe: ${row.timeframe}`,
     `🧭 Direction: ${row.signal_type}`,
     `⚙️ Execution: ${row.execution_category || row.order_type || 'Not specified'}`,
-  ].join('\\n');
+  ].join('\n');
 
   const prices = [
     `📍 Market: ${safeText(row.current_market_price) || '—'}`,
@@ -134,21 +134,21 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     `🏁 TP3: ${safeText(row.take_profit_3) || '—'}`,
     `⚖️ Risk/reward: ${safeText(row.risk_reward_ratio) || '—'}`,
     `⭐ Preferred target: ${preferredTarget}`,
-  ].join('\\n');
+  ].join('\n');
 
   const quality = [
     `📊 Signal confidence: ${confidence}`,
     `🧠 AI win probability: ${winProbability}`,
     `🤖 Model: ${safeText(row.model_route) || 'Not recorded'}`,
     `📌 Outcome: ${outcome}`,
-  ].join('\\n');
+  ].join('\n');
 
   const analysis = [
     row.market_structure ? `🏗️ Market structure: ${safeText(row.market_structure, 280)}` : '',
     row.entry_trigger_note ? `🚦 Entry trigger: ${safeText(row.entry_trigger_note, 350)}` : '',
     row.invalidation_condition ? `⛔ Invalidation: ${safeText(row.invalidation_condition, 350)}` : '',
     row.preferred_take_profit_reason ? `🎯 Target rationale: ${safeText(row.preferred_take_profit_reason, 280)}` : '',
-  ].filter(Boolean).join('\\n');
+  ].filter(Boolean).join('\n');
 
   return [
     `📊  SAVED SIGNAL  ·  ${row.signal_type} ${row.pair}`,
@@ -172,7 +172,7 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     rationale,
     '',
     `🕒 Saved: ${dateLabel(row.created_at)}`,
-  ].filter((line, index, all) => line !== '' || (index > 0 && index < all.length - 1)).join('\\n');
+  ].filter((line, index, all) => line !== '' || (index > 0 && index < all.length - 1)).join('\n');
 }
 
 export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
