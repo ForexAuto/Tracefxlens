@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
-import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket, getJarvasModelStatus, formatJarvasModelStatus, formatJarvasModelList, getJarvasTradeInsights, formatJarvasTradeInsights, formatJarvasTradeReview, getJarvasRiskIntelligence, formatJarvasRiskIntelligence } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket, getJarvasModelStatus, formatJarvasModelStatus, formatJarvasModelList, getJarvasTradeInsights, formatJarvasTradeInsights, formatJarvasTradeReview, getJarvasRiskIntelligence, formatJarvasRiskIntelligence, getJarvasDataQuality, formatJarvasDataQuality } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
   try {
     if (/^\/(start|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
       await sendReply(token, chatId,
-        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode and can read your saved signals, journal trades, performance summaries, live market structure, and model configuration status.\n\nCommands: /status · /model-status · /model-list · /live-market · /market · /signal · /history · /journal · /performance · /insights · /review · /risk · /news · /predicted-news\n\nSend me a message to begin.');
+        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode and can read your saved signals, journal trades, performance summaries, live market structure, and model configuration status.\n\nCommands: /status · /model-status · /model-list · /live-market · /market · /signal · /history · /journal · /performance · /insights · /review · /risk · /data-quality · /news · /predicted-news\n\nSend me a message to begin.');
       return NextResponse.json({ ok: true });
     }
 
@@ -230,6 +230,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (/^\/risk(?:@\w+)?(?:\s|$)/i.test(text)) {
+    if (/^\/data-quality(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const report = await getJarvasDataQuality();
+      await sendReply(token, chatId, formatJarvasDataQuality(report));
+      return NextResponse.json({ ok: true });
+    }
+
       const report = await getJarvasRiskIntelligence();
       await sendReply(token, chatId, formatJarvasRiskIntelligence(report));
       return NextResponse.json({ ok: true });
@@ -265,6 +271,7 @@ export async function POST(req: NextRequest) {
     const wantsInsights = /\b(trade insights|performance by pair|best pair|worst pair|best session|session performance|trading patterns)\b/i.test(text);
     const wantsReview = /\b(review my trades|trade review|review recent trades|recent trade review)\b/i.test(text);
     const wantsRisk = /\b(risk audit|risk intelligence|risk review|stop[- ]loss coverage|missing stop loss|position exposure|lot size exposure|entry to fill|planned entry.*fill)\b/i.test(text);
+    const wantsDataQuality = /\b(data quality|data-quality|data integrity|missing records|duplicate records|inconsistent records)\b/i.test(text);
     const workspaceFacts: string[] = [];
 
     if (wantsModelStatus) {
@@ -309,6 +316,10 @@ export async function POST(req: NextRequest) {
     if (wantsPerformance) {
       const stats = await getJarvasPerformance();
       workspaceFacts.push(formatJarvasPerformance(stats));
+    }
+    if (wantsDataQuality) {
+      const report = await getJarvasDataQuality();
+      workspaceFacts.push(formatJarvasDataQuality(report));
     }
     if (wantsRisk) {
       const risk = await getJarvasRiskIntelligence();
