@@ -262,7 +262,7 @@ export async function POST(req: NextRequest) {
       const timeframeMatch = text.match(/\b(M1|M5|M15|M30|H1|H4|D1)\b/i);
       const requestedPair = pairMatch?.[1] || (/\bgold\b/i.test(text) ? 'XAUUSD' : /\bbitcoin\b/i.test(text) ? 'BTCUSD' : 'XAUUSD');
       const snapshot = await getJarvasLiveMarket(requestedPair, timeframeMatch?.[1] || 'H1');
-      workspaceFacts.push('MARKET INTELLIGENCE REQUEST: Interpret this verified snapshot to answer the user's question. Separate observed facts from interpretation, explain the current bias and relevant structure events, and state what would strengthen or weaken the view. Do not invent indicators, levels, prices, or events.\n\n' + formatJarvasLiveMarket(snapshot));
+      workspaceFacts.push('MARKET INTELLIGENCE REQUEST: Interpret this verified snapshot to answer the user’s question. Separate observed facts from interpretation, explain the current bias and relevant structure events, and state what would strengthen or weaken the view. Do not invent indicators, levels, prices, or events.\n\n' + formatJarvasLiveMarket(snapshot));
     }
     if (wantsPredictedNews) {
       const predictions = await getJarvasPredictedNews(6);
