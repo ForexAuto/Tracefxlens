@@ -3,26 +3,12 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-
-type ModelCode = 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
+import { MODEL_GROUPS, MODEL_CATALOG, isModelCode, type ModelCode } from '@/lib/model-catalog';
 
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
-const providers: Array<{ name: string; models: Array<{ code: ModelCode; name: string }> }> = [
-  { name: 'XKIRO', models: [{ code: 'QM', name: 'Qwen3.8 Max' }] },
-  { name: 'OPENAI', models: [
-    { code: 'GS', name: 'GPT 6.1 Sol' },
-    { code: 'GA', name: 'GPT 6.3 Astra' },
-  ] },
-  { name: 'GEMINI', models: [{ code: 'FB', name: 'Gemini 3.1 Flash Lite' }] },
-  { name: 'CLOUDFLARE', models: [
-    { code: 'GM', name: 'Gemma 4 26B A4B' },
-    { code: 'QW', name: 'Qwen 3.8 27B' },
-  ] },
-];
-
 export function ModelManagementWorkspace() {
-  const [selected, setSelected] = useState<ModelCode>('FB');
+  const [selected, setSelected] = useState<ModelCode>(MODEL_CATALOG[0]?.code ?? 'FB');
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -30,10 +16,11 @@ export function ModelManagementWorkspace() {
       const stored = window.localStorage.getItem(MODEL_KEY);
       if (stored === 'XK') { setSelected('QM'); window.localStorage.setItem(MODEL_KEY, 'QM'); }
       else if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
-      else if (stored === 'GS' || stored === 'GA' || stored === 'GM' || stored === 'QW' || stored === 'QM') setSelected(stored);
+      else if (isModelCode(stored)) setSelected(stored);
       else {
-        setSelected('FB');
-        if (stored !== 'FB') window.localStorage.setItem(MODEL_KEY, 'FB');
+        const fallback = MODEL_CATALOG[0]?.code ?? 'FB';
+        setSelected(fallback);
+        if (stored !== fallback) window.localStorage.setItem(MODEL_KEY, fallback);
       }
     } catch {}
   }, []);
@@ -69,7 +56,7 @@ export function ModelManagementWorkspace() {
           </div>
 
           <div className="space-y-7">
-            {providers.map((provider) => (
+            {MODEL_GROUPS.map((provider) => (
               <div key={provider.name}>
                 <h3 className="mb-2 border-b border-slate-700/80 pb-2 text-base font-extrabold tracking-[0.18em] text-sky-300">{provider.name}</h3>
                 <div className="divide-y divide-slate-800/70">
