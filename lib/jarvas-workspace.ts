@@ -279,7 +279,7 @@ export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
     .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,order_fill:payload->orderFill')
     .eq('owner_id', ownerId)
     .order('journal_number', { ascending: false })
-    .limit(Math.min(Math.max(limit, 1), 20));
+    .limit(Math.min(Math.max(limit, 1), 1000));
   if (error) throw error;
   return (data || []) as JournalRow[];
 }
@@ -355,7 +355,7 @@ export function formatJarvasTradeInsights(data: Awaited<ReturnType<typeof getJar
     '🏆  PERFORMANCE BY PAIR', ...pairLines, '',
     '🕒  PERFORMANCE BY SESSION', ...sessionLines, '',
     'ℹ️  Based only on closed Trace Journal trades. Small samples can be misleading.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
@@ -374,7 +374,7 @@ export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarva
     '🔍  RECENT TRADE RECORDS', ...(entries.length ? entries : ['• No journal trades are recorded yet.']), '',
     '💡  REVIEW NOTE',
     'This reports recorded outcomes; it does not assume why a trade won or lost.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function dateLabel(value: string): string {
@@ -428,7 +428,7 @@ export function formatJarvasPerformance(stats: Awaited<ReturnType<typeof getJarv
     `Still active: ${stats.openTrades} open  ·  ${stats.pendingOrders} pending`, '',
     '💰  RECORDED NET P/L', ...(pnl.length ? pnl : ['• No numeric P/L amounts recorded yet.']), '',
     'ℹ️  Win rate uses only WON/LOST Trace Journal entries. P/L is grouped by currency; unresolved trades are excluded.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 
