@@ -377,7 +377,7 @@ export function formatJarvasModelList() {
     '🧠  TRACEFX AVAILABLE MODELS',
     '━━━━━━━━━━━━━━━━━━━━',
     ...models,
-  ].join('\\n');
+  ].join('\n');
 }
 
 
