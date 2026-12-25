@@ -10,8 +10,8 @@ export const MODEL_GROUPS: ModelGroup[] = [
     { code: 'GA', name: 'GPT 6.3 Astra' },
   ] },
   { name: 'GEMINI', models: [{ code: 'FB', name: 'Gemini 3.1 Flash Lite' }] },
-  { name: 'JARVAS BRAIN', models: [{ code: 'GM', name: 'Gemma 4 26B A4B' }] },
   { name: 'CLOUDFLARE', models: [{ code: 'QW', name: 'Qwen 3.8 27B' }] },
+  { name: 'JARVAS BRAIN', models: [{ code: 'GM', name: 'Gemma 4 26B A4B' }] },
 ];
 
 // Gemma is reserved for TRACE JARVAS and must never be selectable as an analysis model.
