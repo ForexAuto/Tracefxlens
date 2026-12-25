@@ -243,7 +243,7 @@ export function formatJarvasLiveMarket(snapshot: JarvasLiveMarketSnapshot): stri
         ? ' · ' + price(finding.zoneLow) + '–' + price(finding.zoneHigh)
         : finding.price !== undefined ? ' · ' + price(finding.price) : '';
       const age = finding.timestamp ? ' · ' + formatEatDate(finding.timestamp) : '';
-      return '• ' + finding.kind + ' · ' + finding.direction + zone + age;
+      return '🔹 ' + finding.kind + '  |  ' + finding.direction + zone + age;
     });
   const freshness = snapshot.stale ? '⚠️ DELAYED / STALE FEED' : '🟢 FEED RECENT';
   return [
