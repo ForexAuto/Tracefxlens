@@ -479,6 +479,104 @@ export function formatJarvasRiskIntelligence(data: Awaited<ReturnType<typeof get
   ].join('\n');
 }
 
+
+type JarvasQualityIssue = { area: string; record: string; detail: string };
+
+export async function getJarvasDataQuality() {
+  const { db, ownerId } = getWorkspaceClient();
+  const [signalsResult, journalResult] = await Promise.all([
+    db.from('signal_history').select('id,pair,timeframe,signal_type,model_route,signal_confidence,current_market_price,entry_price,stop_loss,take_profit_1,take_profit_2,take_profit_3,risk_reward_ratio,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(1000),
+    db.from('trace_journal').select('id,journal_number,pair,timeframe,signal_type,status,created_at,payload').eq('owner_id', ownerId).order('journal_number', { ascending: false }).limit(1000),
+  ]);
+  if (signalsResult.error) throw signalsResult.error;
+  if (journalResult.error) throw journalResult.error;
+  const signals = signalsResult.data || [];
+  const journal = journalResult.data || [];
+  const issues: JarvasQualityIssue[] = [];
+  const counts = { signalMissingCore: 0, signalInvalidValues: 0, signalDuplicates: 0, journalMissingCore: 0, journalInvalidValues: 0, journalDuplicates: 0, journalPayloadIssues: 0 };
+  const add = (area: string, record: string, detail: string) => { if (issues.length < 12) issues.push({ area, record, detail }); };
+  const validPrice = (value: unknown) => {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const parsed = typeof value === 'number' ? value : Number(String(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) && parsed > 0 ? true : false;
+  };
+  const signalKeys = new Set<string>();
+  for (const row of signals) {
+    const record = String(row.pair || 'Unknown') + ' ' + String(row.timeframe || '—');
+    if (!safeText(row.pair, 24) || !safeText(row.timeframe, 12) || !safeText(row.signal_type, 16)) {
+      counts.signalMissingCore++; add('Signal History', record, 'Pair, timeframe, or signal type is missing');
+    }
+    if (!['BUY', 'SELL', 'HOLD'].includes(String(row.signal_type || '').toUpperCase())) {
+      counts.signalInvalidValues++; add('Signal History', record, 'Unrecognized signal type: ' + safeText(row.signal_type, 24));
+    }
+    if (row.signal_confidence !== null && row.signal_confidence !== undefined && (!Number.isFinite(Number(row.signal_confidence)) || Number(row.signal_confidence) < 0 || Number(row.signal_confidence) > 100)) {
+      counts.signalInvalidValues++; add('Signal History', record, 'Confidence is outside the 0–100 range');
+    }
+    for (const [label, value] of [['market price', row.current_market_price], ['entry', row.entry_price], ['stop loss', row.stop_loss], ['TP1', row.take_profit_1], ['TP2', row.take_profit_2], ['TP3', row.take_profit_3]] as const) {
+      if (value !== null && value !== undefined && String(value).trim() !== '' && validPrice(value) === false) {
+        counts.signalInvalidValues++; add('Signal History', record, label + ' is not a valid positive price');
+      }
+    }
+    const fingerprint = [row.pair, row.timeframe, row.signal_type, row.created_at].map((value) => String(value || '').trim().toUpperCase()).join('|');
+    if (fingerprint && signalKeys.has(fingerprint)) { counts.signalDuplicates++; add('Signal History', record, 'Repeated pair/timeframe/type/timestamp fingerprint'); }
+    signalKeys.add(fingerprint);
+  }
+  const journalKeys = new Set<string>();
+  const journalNumbers = new Set<number>();
+  const validStatuses = ['OPEN', 'PENDING', 'WON', 'LOST', 'CLOSED'];
+  for (const row of journal) {
+    const record = '#' + String(row.journal_number ?? '—') + ' ' + String(row.pair || 'Unknown');
+    if (!safeText(row.pair, 24) || !safeText(row.timeframe, 12) || !safeText(row.signal_type, 16) || !safeText(row.status, 20)) {
+      counts.journalMissingCore++; add('Trace Journal', record, 'Pair, timeframe, signal type, or status is missing');
+    }
+    if (!validStatuses.includes(String(row.status || '').toUpperCase())) {
+      counts.journalInvalidValues++; add('Trace Journal', record, 'Unrecognized status: ' + safeText(row.status, 24));
+    }
+    if (!['BUY', 'SELL', 'HOLD'].includes(String(row.signal_type || '').toUpperCase())) {
+      counts.journalInvalidValues++; add('Trace Journal', record, 'Unrecognized signal type: ' + safeText(row.signal_type, 24));
+    }
+    const payload = row.payload;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      counts.journalPayloadIssues++; add('Trace Journal', record, 'Trade payload is missing or is not a structured object');
+    } else {
+      const result = (payload as Record<string, unknown>).tradeResult;
+      if (result !== undefined && result !== null && (typeof result !== 'object' || Array.isArray(result))) {
+        counts.journalPayloadIssues++; add('Trace Journal', record, 'Trade result payload has an unexpected format');
+      }
+    }
+    const number = Number(row.journal_number);
+    if (Number.isFinite(number)) {
+      if (journalNumbers.has(number)) { counts.journalDuplicates++; add('Trace Journal', record, 'Journal number appears more than once'); }
+      journalNumbers.add(number);
+    }
+    const fingerprint = [row.pair, row.timeframe, row.signal_type, row.created_at].map((value) => String(value || '').trim().toUpperCase()).join('|');
+    if (fingerprint && journalKeys.has(fingerprint)) { counts.journalDuplicates++; add('Trace Journal', record, 'Repeated pair/timeframe/type/timestamp fingerprint'); }
+    journalKeys.add(fingerprint);
+  }
+  return { signalCount: signals.length, journalCount: journal.length, counts, totalIssues: Object.values(counts).reduce((sum, value) => sum + value, 0), examples: issues };
+}
+
+export function formatJarvasDataQuality(data: Awaited<ReturnType<typeof getJarvasDataQuality>>) {
+  const lines = data.examples.length ? data.examples.map((item) => '• ' + item.area + ' · ' + item.record + '\n  ' + item.detail) : ['• No data-quality flags were detected in the scanned records.'];
+  const countLines = [
+    ['Signal History · missing core fields', data.counts.signalMissingCore],
+    ['Signal History · invalid values', data.counts.signalInvalidValues],
+    ['Signal History · duplicate fingerprints', data.counts.signalDuplicates],
+    ['Trace Journal · missing core fields', data.counts.journalMissingCore],
+    ['Trace Journal · invalid values', data.counts.journalInvalidValues],
+    ['Trace Journal · duplicate records', data.counts.journalDuplicates],
+    ['Trace Journal · payload issues', data.counts.journalPayloadIssues],
+  ].filter(([, count]) => Number(count) > 0).map(([label, count]) => '• ' + label + ': ' + count);
+  return [
+    '🧪  TRACEFX DATA QUALITY', '━━━━━━━━━━━━━━━━━━━━',
+    '📚  RECORDS SCANNED', 'Signal History: ' + data.signalCount, 'Trace Journal: ' + data.journalCount, '',
+    '📊  QUALITY SUMMARY', 'Detected flags: ' + data.totalIssues,
+    ...(countLines.length ? countLines : ['• No missing, invalid, or duplicate patterns detected.']), '',
+    '🔎  RECORDS TO REVIEW', ...lines, '',
+    'ℹ️  Read-only audit · Latest 1,000 records per source',
+  ].join('\n');
+}
+
 export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
   const rows = data.recent;
   const wins = rows.filter((row) => row.status === 'WON').length;
