@@ -517,5 +517,5 @@ export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModel
     '',
     'Configured means the required server credential is present; it does not guarantee upstream service availability or remaining quota.',
     'No API keys or secret values are displayed.',
-  ].join('\\n');
+  ].join('\n');
 }
