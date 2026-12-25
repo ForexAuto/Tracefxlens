@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { MODEL_GROUPS, MODEL_CATALOG, isModelCode, type ModelCode } from '@/lib/model-catalog';
 
@@ -61,18 +61,19 @@ export function ModelManagementWorkspace() {
                 <h3 className="mb-2 border-b border-slate-700/80 pb-2 text-base font-extrabold tracking-[0.18em] text-sky-300">{provider.name}</h3>
                 <div className="divide-y divide-slate-800/70">
                   {provider.models.map((model) => {
-                    const active = selected === model.code;
+                    const reservedForJarvas = model.code === 'GM';
+                    const active = !reservedForJarvas && selected === model.code;
                     return (
-                      <button key={model.code} type="button" onClick={() => chooseModel(model.code)} aria-pressed={active}
-                        className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:bg-white/[0.02]">
+                      <button key={model.code} type="button" onClick={() => { if (!reservedForJarvas) chooseModel(model.code); }} disabled={reservedForJarvas} aria-disabled={reservedForJarvas} aria-pressed={active}
+                        className={`flex w-full items-center justify-between gap-4 py-5 text-left transition-colors ${reservedForJarvas ? 'cursor-not-allowed opacity-65' : 'hover:bg-white/[0.02]'}`}>
                         <span className="flex min-w-0 items-center gap-3">
-                          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${active ? 'border-violet-400/50 bg-violet-400/10 text-violet-300' : 'border-slate-700 bg-slate-900 text-slate-400'}`}>{model.code}</span>
+                          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${reservedForJarvas ? 'border-amber-400/40 bg-amber-400/10 text-amber-300' : active ? 'border-violet-400/50 bg-violet-400/10 text-violet-300' : 'border-slate-700 bg-slate-900 text-slate-400'}`}>{model.code}</span>
                           <span className="min-w-0">
                             <span className="block text-sm font-semibold text-slate-100">{model.name}</span>
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          {active ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Check className="h-4 w-4" /> Selected</span> : <span className="text-xs text-slate-400">Select</span>}
+                          {reservedForJarvas ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300"><Lock className="h-3.5 w-3.5" /> Reserved for JARVAS</span> : active ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Check className="h-4 w-4" /> Selected</span> : <span className="text-xs text-slate-400">Select</span>}
                         </span>
                       </button>
                     );
