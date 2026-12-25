@@ -27,7 +27,9 @@ type JournalRow = {
   signal_type: string;
   status: string;
   created_at: string;
-  payload: Record<string, unknown> | null;
+  trade_result: Record<string, unknown> | null;
+  trade_execution: Record<string, unknown> | null;
+  order_fill: Record<string, unknown> | null;
 };
 
 let client: SupabaseClient | null | undefined;
@@ -68,7 +70,7 @@ export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
   const { db, ownerId } = getWorkspaceClient();
   const { data, error } = await db
     .from('trace_journal')
-    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,payload')
+    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,order_fill:payload->orderFill')
     .eq('owner_id', ownerId)
     .order('journal_number', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 20));
@@ -134,16 +136,9 @@ export function formatJarvasSignals(rows: SignalRow[]): string {
 export function formatJarvasTrades(rows: JournalRow[]): string {
   if (!rows.length) return 'No trades were found in Trace Journal.';
   return rows.map((row, index) => {
-    const payload = row.payload || {};
-    const result = payload.tradeResult && typeof payload.tradeResult === 'object'
-      ? payload.tradeResult as Record<string, unknown>
-      : null;
-    const execution = payload.tradeExecution && typeof payload.tradeExecution === 'object'
-      ? payload.tradeExecution as Record<string, unknown>
-      : null;
-    const fill = payload.orderFill && typeof payload.orderFill === 'object'
-      ? payload.orderFill as Record<string, unknown>
-      : null;
+    const result = row.trade_result;
+    const execution = row.trade_execution;
+    const fill = row.order_fill;
     const amount = result && typeof result.amount === 'number'
       ? ` · P/L ${result.amount} ${safeText(result.currency, 8) || 'USD'}`
       : '';
