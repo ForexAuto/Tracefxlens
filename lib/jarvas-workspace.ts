@@ -260,7 +260,7 @@ export function formatJarvasLiveMarket(snapshot: JarvasLiveMarketSnapshot): stri
     'Swing low: ' + (structure.swingLow === null ? '—' : price(structure.swingLow)),
     '',
     '🔎  RECENT STRUCTURE EVENTS',
-    findings.length ? findings.join('\n') : 'No notable recent structure events detected.',
+    findings.length ? findings.join('\n\n') : 'No notable recent structure events detected.',
     '',
     '🕯️  ' + snapshot.candleCount + ' candles analysed',
     freshness + ' · Last candle: ' + formatEatDate(snapshot.candleTimestamp) + ' EAT',
