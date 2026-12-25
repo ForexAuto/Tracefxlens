@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (/^\\/predicted-news(?:@\\w+)?(?:\\s|$)/i.test(text)) {
+    if (/^\/predicted-news(?:@\w+)?(?:\s|$)/i.test(text)) {
       const predictions = await getJarvasPredictedNews(6);
       await sendReply(token, chatId, formatJarvasPredictedNews(predictions));
       return NextResponse.json({ ok: true });
@@ -177,7 +177,7 @@ export async function POST(req: NextRequest) {
 
     await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
 
-    const wantsPredictedNews = /\\b(predicted news|news predictions|saved news forecasts)\\b/i.test(text);
+    const wantsPredictedNews = /\b(predicted news|news predictions|saved news forecasts)\b/i.test(text);
     const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
     const wantsHistory = /\b(history|saved signals?|last signal|recent signals?)\b/i.test(text);
     const wantsJournal = /\b(journal|my trades?|logged trades?|last trade|recent trades?)\b/i.test(text);
