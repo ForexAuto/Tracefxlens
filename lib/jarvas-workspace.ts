@@ -1,4 +1,5 @@
 import { fetchNormalizedMacroCalendar } from '@/lib/forex-factory-adapter';
+import { analyzeMarketStructure } from '@/lib/live-market-structure';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 type SignalRow = {
@@ -162,6 +163,108 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     '',
     `🕒 Saved: ${dateLabel(row.created_at)}`,
   ].filter((line, index, all) => line !== '' || (index > 0 && index < all.length - 1)).join('\n');
+}
+
+type JarvasLiveMarketSnapshot = {
+  pair: string;
+  timeframe: string;
+  lastPrice: number;
+  previousClose: number;
+  changePercent: number;
+  candleTimestamp: number;
+  ageSeconds: number;
+  stale: boolean;
+  candleCount: number;
+  structure: ReturnType<typeof analyzeMarketStructure>;
+};
+
+const JARVAS_LIVE_INTERVALS: Record<string, { interval: string; ms: number }> = {
+  M1: { interval: '1m', ms: 60_000 }, M5: { interval: '5m', ms: 300_000 },
+  M15: { interval: '15m', ms: 900_000 }, M30: { interval: '30m', ms: 1_800_000 },
+  H1: { interval: '1h', ms: 3_600_000 }, H4: { interval: '4h', ms: 14_400_000 },
+  D1: { interval: '1d', ms: 86_400_000 },
+};
+
+export async function getJarvasLiveMarket(pairInput: string, timeframeInput: string): Promise<JarvasLiveMarketSnapshot> {
+  const pair = pairInput.trim().toUpperCase().replace(/\s+/g, '');
+  const timeframe = timeframeInput.trim().toUpperCase();
+  const interval = JARVAS_LIVE_INTERVALS[timeframe];
+  const symbol = pair.replace(/[^A-Z0-9]/g, '');
+  if (!/^[A-Z0-9]{3,20}$/.test(symbol) || !interval) {
+    throw new Error('Use a supported pair and timeframe, for example /live-market XAUUSD H1.');
+  }
+
+  const url = new URL('https://biquote.io/api/' + encodeURIComponent(symbol) + '/ohlc');
+  url.searchParams.set('interval', interval.interval);
+  url.searchParams.set('limit', '200');
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000),
+  });
+  const payload = await response.json().catch(() => null) as { bars?: Record<string, unknown>[]; message?: string } | null;
+  if (!response.ok) throw new Error(payload?.message || 'The live market feed is temporarily unavailable for ' + pair + '.');
+  const candles = (Array.isArray(payload?.bars) ? payload.bars : []).map((bar) => ({
+    timestamp: Date.parse(String(bar.openTime || '')),
+    open: Number(bar.open), high: Number(bar.high), low: Number(bar.low),
+    close: Number(bar.close), volume: Number(bar.tickVolume || 0),
+  })).filter((bar) =>
+    Number.isFinite(bar.timestamp) &&
+    [bar.open, bar.high, bar.low, bar.close].every((value) => Number.isFinite(value) && value > 0) &&
+    bar.high >= Math.max(bar.open, bar.close, bar.low) &&
+    bar.low <= Math.min(bar.open, bar.close, bar.high)
+  ).sort((a, b) => a.timestamp - b.timestamp).slice(-200);
+
+  if (candles.length < 30) throw new Error('Not enough valid live candles are available for ' + pair + ' ' + timeframe + '.');
+  const last = candles[candles.length - 1];
+  const previous = candles[Math.max(0, candles.length - 2)];
+  const ageMs = Math.max(0, Date.now() - last.timestamp);
+  const structure = analyzeMarketStructure(candles);
+  if (!structure) throw new Error('Market structure is not yet available for this chart.');
+  return {
+    pair, timeframe, lastPrice: last.close, previousClose: previous.close,
+    changePercent: previous.close ? ((last.close - previous.close) / previous.close) * 100 : 0,
+    candleTimestamp: last.timestamp, ageSeconds: Math.round(ageMs / 1000),
+    stale: ageMs > interval.ms * 3, candleCount: candles.length, structure,
+  };
+}
+
+export function formatJarvasLiveMarket(snapshot: JarvasLiveMarketSnapshot): string {
+  const precision = snapshot.pair.includes('JPY') ? 3 : snapshot.pair.includes('XAU') ? 2 : snapshot.pair.includes('BTC') ? 2 : 5;
+  const price = (value: number) => value.toFixed(precision);
+  const direction = snapshot.changePercent > 0 ? '▲' : snapshot.changePercent < 0 ? '▼' : '•';
+  const change = (snapshot.changePercent > 0 ? '+' : '') + snapshot.changePercent.toFixed(3) + '%';
+  const structure = snapshot.structure!;
+  const findings = structure.findings
+    .filter((finding) => ['BOS', 'CHoCH', 'Liquidity sweep', 'FVG', 'IFVG', 'BPR', 'Order Block', 'Equal highs', 'Equal lows'].includes(finding.kind))
+    .slice(0, 7)
+    .map((finding) => {
+      const zone = finding.zoneLow !== undefined && finding.zoneHigh !== undefined
+        ? ' · ' + price(finding.zoneLow) + '–' + price(finding.zoneHigh)
+        : finding.price !== undefined ? ' · ' + price(finding.price) : '';
+      const age = finding.timestamp ? ' · ' + formatEatDate(finding.timestamp) : '';
+      return '• ' + finding.kind + ' · ' + finding.direction + zone + age;
+    });
+  const freshness = snapshot.stale ? '⚠️ DELAYED / STALE FEED' : '🟢 FEED RECENT';
+  return [
+    '📡  TRACEFX LIVE MARKET',
+    '━━━━━━━━━━━━━━━━━━━━',
+    '💱  ' + snapshot.pair + '   ·   ⏱️  ' + snapshot.timeframe,
+    '',
+    '💰  ' + price(snapshot.lastPrice),
+    direction + '  ' + change + '  vs previous candle close',
+    '',
+    '🧭  MARKET STRUCTURE',
+    'Bias: ' + structure.bias,
+    'Swing high: ' + (structure.swingHigh === null ? '—' : price(structure.swingHigh)),
+    'Swing low: ' + (structure.swingLow === null ? '—' : price(structure.swingLow)),
+    '',
+    '🔎  RECENT STRUCTURE EVENTS',
+    findings.length ? findings.join('\n') : 'No notable recent structure events detected.',
+    '',
+    '🕯️  ' + snapshot.candleCount + ' candles analysed',
+    freshness + ' · Last candle: ' + formatEatDate(snapshot.candleTimestamp) + ' EAT',
+  ].join('\n');
 }
 
 export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
