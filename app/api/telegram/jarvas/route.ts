@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
-import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket, getJarvasModelStatus, formatJarvasModelStatus } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (/^\/model-status(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const [status, signals] = await Promise.all([getJarvasModelStatus(), getJarvasRecentSignals(1)]);
+      await sendReply(token, chatId, formatJarvasModelStatus(status, signals[0]));
+      return NextResponse.json({ ok: true });
+    }
+
     if (/^\/live-market(?:@\w+)?(?:\s|$)/i.test(text)) {
       const args = text.replace(/^\/live-market(?:@\w+)?/i, '').trim().split(/\s+/).filter(Boolean);
       const pair = args[0] || 'XAUUSD';
@@ -194,6 +200,7 @@ export async function POST(req: NextRequest) {
 
     await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
 
+    const wantsModelStatus = /\b(model status|which model|active model|model provider|provider status|is xkiro|is openai|is gemini|is cloudflare)\b/i.test(text);
     const wantsLiveMarket = /\b(live market|market right now|what(?:'s| is) happening on|current price|live price|market structure right now)\b/i.test(text);
     const wantsPredictedNews = /\b(predicted news|news predictions|saved news forecasts)\b/i.test(text);
     const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
@@ -203,6 +210,10 @@ export async function POST(req: NextRequest) {
     const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);
     const workspaceFacts: string[] = [];
 
+    if (wantsModelStatus) {
+      const [status, signals] = await Promise.all([getJarvasModelStatus(), getJarvasRecentSignals(1)]);
+      workspaceFacts.push(formatJarvasModelStatus(status, signals[0]));
+    }
     if (wantsLiveMarket) {
       const pairMatch = text.match(/\b(XAUUSD|XAU\/USD|GOLD|BTCUSD|BTC\/USD|BITCOIN|ETHUSD|ETH\/USD|EURUSD|EUR\/USD|GBPUSD|GBP\/USD|USDJPY|USD\/JPY|AUDUSD|AUD\/USD|USDCAD|USD\/CAD|NZDUSD|NZD\/USD|USDCHF|USD\/CHF)\b/i);
       const timeframeMatch = text.match(/\b(M1|M5|M15|M30|H1|H4|D1)\b/i);
