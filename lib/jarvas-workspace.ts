@@ -252,7 +252,7 @@ export function formatJarvasHighImpactNews(data: Awaited<ReturnType<typeof getJa
         `🗓️ ${index + 1}. ${event.title}`,
         `🕒 ${formatEatDate(event.timestamp)} EAT`,
         `📊 Forecast: ${event.forecast}  |  Previous: ${event.previous}`,
-      ].join('\\n')).join('\\n\\n')
+      ].join('\n')).join('\n\n')
     : 'No upcoming high-impact USD events were found in the calendar feed.';
 
   return [
@@ -263,11 +263,11 @@ export function formatJarvasHighImpactNews(data: Awaited<ReturnType<typeof getJa
     `🛰️ Source: ${data.source}`,
     `🔄 Updated: ${formatEatDate(data.fetchedAt)} EAT`,
     'Times are shown in Uganda time (EAT). Calendar data may change.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export function formatJarvasPredictedNews(rows: Awaited<ReturnType<typeof getJarvasPredictedNews>>): string {
-  if (!rows.length) return '🔮  SAVED NEWS PREDICTIONS\\n━━━━━━━━━━━━━━━━━━━━\\nNo saved news predictions were found.';
+  if (!rows.length) return '🔮  SAVED NEWS PREDICTIONS\n━━━━━━━━━━━━━━━━━━━━\nNo saved news predictions were found.';
   const entries = rows.map((item, index) => [
     `🔮 ${index + 1}. ${item.title}`,
     `🗓️ Event: ${formatEatDate(item.timestamp)} EAT`,
@@ -276,7 +276,7 @@ export function formatJarvasPredictedNews(rows: Awaited<ReturnType<typeof getJar
     item.reason ? `💬 ${item.reason}` : '',
     item.pairBiases.length ? `📈 Pair bias: ${item.pairBiases.join(', ')}` : '',
     `💾 Saved: ${formatEatDate(item.generatedAt)} EAT`,
-  ].filter(Boolean).join('\\n')).join('\\n\\n');
+  ].filter(Boolean).join('\n')).join('\n\n');
 
-  return ['🔮  SAVED NEWS PREDICTIONS', '━━━━━━━━━━━━━━━━━━━━', entries].join('\\n');
+  return ['🔮  SAVED NEWS PREDICTIONS', '━━━━━━━━━━━━━━━━━━━━', entries].join('\n');
 }
