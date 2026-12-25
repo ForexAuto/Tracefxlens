@@ -354,7 +354,6 @@ export function formatJarvasTradeInsights(data: Awaited<ReturnType<typeof getJar
     `📚 Journal sample: ${data.total} trades · ${data.closed} closed`, '',
     '🏆  PERFORMANCE BY PAIR', ...pairLines, '',
     '🕒  PERFORMANCE BY SESSION', ...sessionLines, '',
-    'ℹ️  Based only on closed Trace Journal trades. Small samples can be misleading.',
   ].join('\n');
 }
 
@@ -372,8 +371,6 @@ export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarva
     '📝  TRACEFX TRADE REVIEW', '━━━━━━━━━━━━━━━━━━━━',
     `📌 Recent sample: ${rows.length} trades · ${wins} WON · ${losses} LOST · ${unresolved} unresolved`, '',
     '🔍  RECENT TRADE RECORDS', ...(entries.length ? entries : ['• No journal trades are recorded yet.']), '',
-    '💡  REVIEW NOTE',
-    'This reports recorded outcomes; it does not assume why a trade won or lost.',
   ].join('\n');
 }
 
@@ -427,7 +424,6 @@ export function formatJarvasPerformance(stats: Awaited<ReturnType<typeof getJarv
     `Win rate: ${rate}`,
     `Still active: ${stats.openTrades} open  ·  ${stats.pendingOrders} pending`, '',
     '💰  RECORDED NET P/L', ...(pnl.length ? pnl : ['• No numeric P/L amounts recorded yet.']), '',
-    'ℹ️  Win rate uses only WON/LOST Trace Journal entries. P/L is grouped by currency; unresolved trades are excluded.',
   ].join('\n');
 }
 
