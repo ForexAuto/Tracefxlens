@@ -53,9 +53,9 @@ function formatTelegramHtml(value: string): string {
   const escaped = escapeTelegramHtml(value.trim().slice(0, 3800));
   return escaped
     .replace(/^#{1,3}\\s+(.+)$/gm, '<b>$1</b>')
-    .replace(/\\*\\*([^*\\n]+)\\*\\*/g, '<b>$1</b>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
     .replace(/(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)/g, '<i>$1</i>')
-    .replace(/`([^`\\n]+)`/g, '<code>$1</code>');
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>');
 }
 
 async function sendReply(token: string, chatId: number, text: string): Promise<void> {
