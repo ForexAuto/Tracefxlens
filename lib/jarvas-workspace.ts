@@ -514,5 +514,5 @@ export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModel
     latestSignal ? `Signal: ${latestSignal.signal_type} ${latestSignal.pair} · ${latestSignal.timeframe} · ${dateLabel(latestSignal.created_at)} EAT` : 'No saved analysis is available.',
     '',
     'No API keys or secret values are displayed.',
-  ].join('\\n');
+  ].join('\n');
 }
