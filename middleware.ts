@@ -7,6 +7,13 @@ export async function middleware(request: NextRequest) {
   const isOffline = pathname === '/offline';
   const isApi = pathname.startsWith('/api/');
 
+  // Telegram cannot carry the owner's Supabase session cookie. Exempt only
+  // this exact webhook route; the handler independently validates Telegram's
+  // secret-token header and the single permitted sender ID.
+  if (pathname === '/api/telegram/jarvas') {
+    return NextResponse.next();
+  }
+
   if (isOffline) return NextResponse.next();
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
