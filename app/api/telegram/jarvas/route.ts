@@ -54,7 +54,7 @@ function formatTelegramHtml(value: string): string {
   return escaped
     .replace(/^#{1,3}\\s+(.+)$/gm, '<b>$1</b>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
-    .replace(/(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)/g, '<i>$1</i>')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<i>$1</i>')
     .replace(/`([^`\n]+)`/g, '<code>$1</code>');
 }
 
