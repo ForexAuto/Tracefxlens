@@ -99,12 +99,12 @@ export async function getJarvasSignalDetail(pair?: string, timeframe?: string): 
 
 function formatStructuredText(value: unknown, max = 700): string {
   if (typeof value === 'string') return safeText(value, max);
-  if (Array.isArray(value)) return value.map((item) => formatStructuredText(item, max)).filter(Boolean).join('\\n\\n').slice(0, max);
+  if (Array.isArray(value)) return value.map((item) => formatStructuredText(item, max)).filter(Boolean).join('\n\n').slice(0, max);
   if (value && typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
       .map(([key, item]) => `${safeText(key, 50)}: ${formatStructuredText(item, 160)}`)
       .filter((line) => !line.endsWith(': '))
-      .join('\\n')
+      .join('\n')
       .slice(0, max);
   }
   return '';
@@ -133,10 +133,10 @@ export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
     row.market_structure ? `Market structure: ${safeText(row.market_structure, 350)}` : '',
     row.entry_trigger_note ? `Entry trigger: ${safeText(row.entry_trigger_note, 450)}` : '',
     row.invalidation_condition ? `Invalidation: ${safeText(row.invalidation_condition, 450)}` : '',
-    levels ? `KEY LEVELS\\n${levels}` : '',
-    rationale ? `ANALYSIS RATIONALE\\n${rationale}` : '',
+    levels ? `KEY LEVELS\n${levels}` : '',
+    rationale ? `ANALYSIS RATIONALE\n${rationale}` : '',
     `Saved: ${dateLabel(row.created_at)}`,
-  ].filter(Boolean).join('\\n\\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
