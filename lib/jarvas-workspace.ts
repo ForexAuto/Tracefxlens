@@ -49,6 +49,7 @@ type JournalRow = {
   created_at: string;
   trade_result: Record<string, unknown> | null;
   trade_execution: Record<string, unknown> | null;
+  trading_session: Record<string, unknown> | null;
   order_fill: Record<string, unknown> | null;
 };
 
@@ -276,7 +277,7 @@ export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
   const { db, ownerId } = getWorkspaceClient();
   const { data, error } = await db
     .from('trace_journal')
-    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,order_fill:payload->orderFill')
+    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,trading_session:payload->tradingSession,order_fill:payload->orderFill')
     .eq('owner_id', ownerId)
     .order('journal_number', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 1000));
@@ -330,9 +331,20 @@ export async function getJarvasTradeInsights() {
     const pairEntry = pairStats.get(pair) || { wins: 0, losses: 0 };
     pairEntry[row.status === 'WON' ? 'wins' : 'losses']++;
     pairStats.set(pair, pairEntry);
-    const session = row.trade_execution && typeof row.trade_execution.session === 'string'
-      ? safeText(row.trade_execution.session, 30) : '';
-    if (session) {
+    const snapshot = row.trading_session;
+    const activeSessions = snapshot && Array.isArray(snapshot.activeSessions)
+      ? snapshot.activeSessions.map((value) => safeText(value, 30)).filter(Boolean)
+      : [];
+    const headline = snapshot ? safeText(snapshot.headline, 120) : '';
+    const stateKind = snapshot ? safeText(snapshot.stateKind, 40).toLowerCase() : '';
+    const sessions = activeSessions.length
+      ? [...new Set(activeSessions)]
+      : stateKind === 'rollover' || /between sessions/i.test(headline)
+        ? ['Between Sessions']
+        : headline
+          ? [headline.replace(/^FX Market Open\\s*[·-]\\s*/i, '').trim() || 'Unclassified Session']
+          : [];
+    for (const session of sessions) {
       const entry = sessionStats.get(session) || { wins: 0, losses: 0 };
       entry[row.status === 'WON' ? 'wins' : 'losses']++;
       sessionStats.set(session, entry);
