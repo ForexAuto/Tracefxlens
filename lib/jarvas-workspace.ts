@@ -20,6 +20,19 @@ type SignalRow = {
   created_at: string;
 };
 
+type SignalDetailRow = SignalRow & {
+  execution_category: string | null;
+  market_structure: string | null;
+  entry_trigger_note: string | null;
+  invalidation_condition: string | null;
+  technical_rationale: unknown;
+  key_levels: unknown;
+  ai_win_probability: number | null;
+  preferred_take_profit: number | null;
+  preferred_take_profit_reason: string | null;
+  order_type: string | null;
+};
+
 type JournalRow = {
   id: string;
   journal_number: number;
@@ -65,6 +78,65 @@ export async function getJarvasRecentSignals(limit = 8): Promise<SignalRow[]> {
     .limit(Math.min(Math.max(limit, 1), 20));
   if (error) throw error;
   return (data || []) as SignalRow[];
+}
+
+export async function getJarvasSignalDetail(pair?: string, timeframe?: string): Promise<SignalDetailRow | null> {
+  const { db, ownerId } = getWorkspaceClient();
+  let query = db
+    .from('signal_history')
+    .select('id,pair,timeframe,signal_type,model_route,signal_confidence,current_market_price,entry_price,stop_loss,take_profit_1,take_profit_2,take_profit_3,risk_reward_ratio,outcome,confidence_summary,created_at,execution_category,market_structure,entry_trigger_note,invalidation_condition,technical_rationale,key_levels,ai_win_probability,preferred_take_profit,preferred_take_profit_reason,order_type')
+    .eq('owner_id', ownerId)
+    .order('created_at', { ascending: false })
+    .limit(20);
+
+  if (pair) query = query.ilike('pair', pair);
+  if (timeframe) query = query.ilike('timeframe', timeframe);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return ((data || []) as SignalDetailRow[])[0] || null;
+}
+
+function formatStructuredText(value: unknown, max = 700): string {
+  if (typeof value === 'string') return safeText(value, max);
+  if (Array.isArray(value)) return value.map((item) => formatStructuredText(item, max)).filter(Boolean).join('\\n\\n').slice(0, max);
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => `${safeText(key, 50)}: ${formatStructuredText(item, 160)}`)
+      .filter((line) => !line.endsWith(': '))
+      .join('\\n')
+      .slice(0, max);
+  }
+  return '';
+}
+
+export function formatJarvasSignalDetail(row: SignalDetailRow | null): string {
+  if (!row) return 'No matching saved signal was found. Try /signal or /signal XAUUSD.';
+  const levels = formatStructuredText(row.key_levels, 900);
+  const rationale = formatStructuredText(row.technical_rationale, 1500);
+  const confidence = row.signal_confidence === null ? '—' : `${row.signal_confidence}%`;
+  const winProbability = row.ai_win_probability === null ? 'Not provided' : `${row.ai_win_probability}%`;
+  const preferredTarget = row.preferred_take_profit ? `TP${row.preferred_take_profit}` : 'Not specified';
+  return [
+    `📌 ${row.signal_type} · ${row.pair} · ${row.timeframe}`,
+    '━━━━━━━━━━━━━━━━━━━━',
+    `Execution: ${row.execution_category || row.order_type || 'Not specified'}`,
+    `Market price: ${safeText(row.current_market_price) || '—'}`,
+    `Entry: ${safeText(row.entry_price) || '—'}`,
+    `Stop loss: ${safeText(row.stop_loss) || '—'}`,
+    `Take profits: TP1 ${safeText(row.take_profit_1) || '—'} · TP2 ${safeText(row.take_profit_2) || '—'} · TP3 ${safeText(row.take_profit_3) || '—'}`,
+    `Risk/reward: ${safeText(row.risk_reward_ratio) || '—'}`,
+    `Preferred target: ${preferredTarget}`,
+    row.preferred_take_profit_reason ? `Target reasoning: ${safeText(row.preferred_take_profit_reason, 350)}` : '',
+    `Signal confidence: ${confidence} · AI win probability: ${winProbability}`,
+    `Model: ${safeText(row.model_route) || 'Not recorded'} · Outcome: ${row.outcome || 'UNRESOLVED'}`,
+    row.market_structure ? `Market structure: ${safeText(row.market_structure, 350)}` : '',
+    row.entry_trigger_note ? `Entry trigger: ${safeText(row.entry_trigger_note, 450)}` : '',
+    row.invalidation_condition ? `Invalidation: ${safeText(row.invalidation_condition, 450)}` : '',
+    levels ? `KEY LEVELS\\n${levels}` : '',
+    rationale ? `ANALYSIS RATIONALE\\n${rationale}` : '',
+    `Saved: ${dateLabel(row.created_at)}`,
+  ].filter(Boolean).join('\\n\\n');
 }
 
 export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
