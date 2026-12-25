@@ -1,3 +1,4 @@
+import { MODEL_CATALOG } from '@/lib/model-catalog';
 import { fetchNormalizedMacroCalendar } from '@/lib/forex-factory-adapter';
 import { analyzeMarketStructure } from '@/lib/live-market-structure';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -370,6 +371,16 @@ export function formatJarvasPerformance(stats: Awaited<ReturnType<typeof getJarv
 }
 
 
+export function formatJarvasModelList() {
+  const models = MODEL_CATALOG.map((model, index) => `${index + 1}. ${model.name}`);
+  return [
+    '🧠  TRACEFX AVAILABLE MODELS',
+    '━━━━━━━━━━━━━━━━━━━━',
+    ...models,
+  ].join('\\n');
+}
+
+
 type SavedNewsPredictionRow = {
   event_title: string;
   event_timestamp: string;
@@ -513,6 +524,5 @@ export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModel
     `Most recent recorded model: ${latestModel}`,
     latestSignal ? `Signal: ${latestSignal.signal_type} ${latestSignal.pair} · ${latestSignal.timeframe} · ${dateLabel(latestSignal.created_at)} EAT` : 'No saved analysis is available.',
     '',
-    'No API keys or secret values are displayed.',
   ].join('\n');
 }
