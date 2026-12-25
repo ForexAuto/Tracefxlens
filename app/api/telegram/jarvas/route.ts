@@ -237,6 +237,7 @@ export async function POST(req: NextRequest) {
 
     const wantsModelStatus = /\b(model status|which model|active model|model provider|provider status|is xkiro|is openai|is gemini|is cloudflare)\b/i.test(text);
     const wantsLiveMarket = /\b(live market|market right now|what(?:'s| is) happening on|current price|live price|market structure right now)\b/i.test(text);
+    const wantsMarketIntelligence = /\b(why is .{0,30} (?:bullish|bearish)|market analysis|analy[sz]e .{0,20}(?:market|gold|eurusd|gbpusd|btcusd)|what changed in .{0,20}structure|trend weakening|trend strengthening|market bias|bullish or bearish|bullish on|bearish on|what is the market doing)\b/i.test(text);
     const wantsPredictedNews = /\b(predicted news|news predictions|saved news forecasts)\b/i.test(text);
     const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
     const wantsSignalDetail = /\b(signal details?|entry price|stop loss|take profit|risk.reward|why was this signal|analysis rationale)\b/i.test(text);
@@ -255,6 +256,13 @@ export async function POST(req: NextRequest) {
       const requestedPair = pairMatch?.[1] || (/\bgold\b/i.test(text) ? 'XAUUSD' : /\bbitcoin\b/i.test(text) ? 'BTCUSD' : 'XAUUSD');
       const snapshot = await getJarvasLiveMarket(requestedPair, timeframeMatch?.[1] || 'H1');
       workspaceFacts.push(formatJarvasLiveMarket(snapshot));
+    }
+    if (wantsMarketIntelligence && !wantsLiveMarket) {
+      const pairMatch = text.match(/\b(XAUUSD|XAU\/USD|GOLD|BTCUSD|BTC\/USD|BITCOIN|ETHUSD|ETH\/USD|EURUSD|EUR\/USD|GBPUSD|GBP\/USD|USDJPY|USD\/JPY|AUDUSD|AUD\/USD|USDCAD|USD\/CAD|NZDUSD|NZD\/USD|USDCHF|USD\/CHF)\b/i);
+      const timeframeMatch = text.match(/\b(M1|M5|M15|M30|H1|H4|D1)\b/i);
+      const requestedPair = pairMatch?.[1] || (/\bgold\b/i.test(text) ? 'XAUUSD' : /\bbitcoin\b/i.test(text) ? 'BTCUSD' : 'XAUUSD');
+      const snapshot = await getJarvasLiveMarket(requestedPair, timeframeMatch?.[1] || 'H1');
+      workspaceFacts.push('MARKET INTELLIGENCE REQUEST: Interpret this verified snapshot to answer the user's question. Separate observed facts from interpretation, explain the current bias and relevant structure events, and state what would strengthen or weaken the view. Do not invent indicators, levels, prices, or events.\n\n' + formatJarvasLiveMarket(snapshot));
     }
     if (wantsPredictedNews) {
       const predictions = await getJarvasPredictedNews(6);
