@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
   try {
     if (/^\/(start|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
       await sendReply(token, chatId,
-        'AT YOUR SERVICE, SIR.\n\nJARVAS IS ONLINE AND READY.\n\nAND SIR, AS ALWAYS, OUR OBJECTIVE IS NOT SIMPLY ABOUT KNOWING MORE, IT\'S ABOUT UNDERSTANDING BETTER AND THINKING AHEAD.');
+        'AT YOUR SERVICE, SIR.\n\nJARVAS IS ONLINE.\n\nAND SIR, AS ALWAYS, OUR OBJECTIVE IS NOT SIMPLY ABOUT KNOWING MORE, IT\'S ABOUT UNDERSTANDING BETTER AND THINKING AHEAD.');
       return NextResponse.json({ ok: true });
     }
 
