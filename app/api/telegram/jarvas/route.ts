@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
   try {
     if (/^\/(start|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
       await sendReply(token, chatId,
-        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode and can read your saved signals, journal trades, performance summaries, live market structure, and model configuration status.\n\nCommands: /status · /model-status · /model-list · /live-market · /signal · /history · /journal · /performance · /news · /predicted-news\n\nSend me a message to begin.');
+        'Hello. I am TRACE JARVAS.\n\nYour private TraceFX trading companion is online.\n\nFor now I can chat about trading concepts and help reason through information you share. I am in read-only mode and can read your saved signals, journal trades, performance summaries, live market structure, and model configuration status.\n\nCommands: /status · /model-status · /model-list · /live-market · /market · /signal · /history · /journal · /performance · /news · /predicted-news\n\nSend me a message to begin.');
       return NextResponse.json({ ok: true });
     }
 
@@ -152,6 +152,36 @@ export async function POST(req: NextRequest) {
       const timeframe = args[1] || 'H1';
       const snapshot = await getJarvasLiveMarket(pair, timeframe);
       await sendReply(token, chatId, formatJarvasLiveMarket(snapshot));
+      return NextResponse.json({ ok: true });
+    }
+    if (/^\/market(?:@\w+)?(?:\s|$)/i.test(text)) {
+      if (!hasXkiroApiKey()) {
+        await sendReply(token, chatId, 'Market Intelligence needs the XKIRO model connection. Please check the XKIRO configuration in Render.');
+        return NextResponse.json({ ok: true });
+      }
+      const query = text.replace(/^\/market(?:@\w+)?/i, '').trim();
+      const pairMatch = query.match(/\b(XAUUSD|XAU\/USD|GOLD|BTCUSD|BTC\/USD|BITCOIN|ETHUSD|ETH\/USD|EURUSD|EUR\/USD|GBPUSD|GBP\/USD|USDJPY|USD\/JPY|AUDUSD|AUD\/USD|USDCAD|USD\/CAD|NZDUSD|NZD\/USD|USDCHF|USD\/CHF)\b/i);
+      const timeframeMatch = query.match(/\b(M1|M5|M15|M30|H1|H4|D1)\b/i);
+      const pair = pairMatch?.[1] || ( /\bgold\b/i.test(query) ? 'XAUUSD' : /\bbitcoin\b/i.test(query) ? 'BTCUSD' : 'XAUUSD');
+      const timeframe = timeframeMatch?.[1] || 'H1';
+      const snapshot = await getJarvasLiveMarket(pair, timeframe);
+      const question = query.replace(pairMatch?.[0] || '', '').replace(timeframeMatch?.[0] || '', '').trim()
+        || 'Give me a clear market intelligence briefing. Explain the current bias, structure, momentum clues, important recent events, and what would strengthen or weaken the current view.';
+      const marketContext = formatJarvasLiveMarket(snapshot);
+      await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
+      const stream = await createXkiroChatStream({
+        model: XKIRO_QWEN_MAX_MODEL,
+        instructions: JARVAS_INSTRUCTIONS + '\n\nMARKET INTELLIGENCE MODE: Analyze only the supplied live snapshot. Separate OBSERVED DATA from INTERPRETATION. Explain structure and recent events in plain language, identify what confirms or invalidates the current bias, and state uncertainty. Do not invent indicators, levels, events, prices, or candle details not present in the snapshot. This is educational market analysis, not a guaranteed prediction or instruction to trade. Use attractive Telegram formatting with short headings, spacing, and concise bullets.',
+        input: [{ role: 'user', content: [{ type: 'input_text', text: 'USER QUESTION: ' + question + '\n\n--- VERIFIED LIVE MARKET SNAPSHOT ---\n' + marketContext + '\n--- END SNAPSHOT ---' }] }],
+        maxOutputTokens: 1100,
+        signal: AbortSignal.timeout(45000),
+      });
+      let answer = '';
+      for await (const chunk of stream) {
+        answer += chunk;
+        if (answer.length > 12000) break;
+      }
+      await sendReply(token, chatId, answer);
       return NextResponse.json({ ok: true });
     }
 
