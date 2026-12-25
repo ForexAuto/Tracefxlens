@@ -396,7 +396,7 @@ export async function getJarvasRiskIntelligence() {
   for (const row of rows) {
     const entry = toPositiveNumber(row.planned_entry);
     const stop = toPositiveNumber(row.stop_loss);
-    const rr = toPositiveNumber(row.risk_reward_ratio);
+    const rrRecorded = row.risk_reward_ratio !== null && row.risk_reward_ratio !== undefined && String(row.risk_reward_ratio).trim() !== '';
     const fill = row.order_fill && typeof row.order_fill === 'object'
       ? toPositiveNumber(row.order_fill.fillPrice) : null;
     const execution = row.trade_execution;
@@ -405,7 +405,7 @@ export async function getJarvasRiskIntelligence() {
       missingStopLoss++;
       issues.push({ journalNumber: row.journal_number, pair: row.pair, status: row.status, detail: 'Stop loss not recorded' });
     }
-    if (!rr) {
+    if (!rrRecorded) {
       missingRiskReward++;
       if (issues.length < 8) issues.push({ journalNumber: row.journal_number, pair: row.pair, status: row.status, detail: 'Risk/reward ratio not recorded' });
     }
@@ -445,10 +445,10 @@ export async function getJarvasRiskIntelligence() {
 
 export function formatJarvasRiskIntelligence(data: Awaited<ReturnType<typeof getJarvasRiskIntelligence>>) {
   const issueLines = data.issues.length
-    ? data.issues.map((item) => '• #' + item.journalNumber + ' ' + item.pair + ' · ' + item.status + '\\n  ' + item.detail)
+    ? data.issues.map((item) => '• #' + item.journalNumber + ' ' + item.pair + ' · ' + item.status + '\n  ' + item.detail)
     : ['• No missing stop-loss or risk/reward fields found in the scanned journal records.'];
   const fillLines = data.fillReviews.length
-    ? data.fillReviews.map((item) => '• #' + item.journalNumber + ' ' + item.pair + '\\n  ' + item.detail)
+    ? data.fillReviews.map((item) => '• #' + item.journalNumber + ' ' + item.pair + '\n  ' + item.detail)
     : ['• No planned-entry versus actual-fill comparisons are available yet.'];
   const avgDeviation = data.averageFillDeviation === null ? 'Not available' : data.averageFillDeviation.toFixed(2) + '%';
   return [
@@ -476,7 +476,7 @@ export function formatJarvasRiskIntelligence(data: Awaited<ReturnType<typeof get
     '📍  PLANNED ENTRY VS FILL',
     ...fillLines,
     '',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
