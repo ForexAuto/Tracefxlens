@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
-import { formatJarvasPerformance, formatJarvasSignals, formatJarvasTrades, getJarvasPerformance, getJarvasRecentSignals, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasRecentSignals, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (/^\/(news|briefs)(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const news = await getJarvasHighImpactNews(8);
+      await sendReply(token, chatId, formatJarvasHighImpactNews(news));
+      return NextResponse.json({ ok: true });
+    }
+
     if (/^\/history(?:@\w+)?(?:\s|$)/i.test(text)) {
       const records = await getJarvasRecentSignals(8);
       await sendReply(token, chatId, `RECENT SIGNAL HISTORY\n\n${formatJarvasSignals(records)}`);
@@ -165,11 +171,16 @@ export async function POST(req: NextRequest) {
 
     await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
 
+    const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
     const wantsHistory = /\b(history|saved signals?|last signal|recent signals?)\b/i.test(text);
     const wantsJournal = /\b(journal|my trades?|logged trades?|last trade|recent trades?)\b/i.test(text);
     const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);
     const workspaceFacts: string[] = [];
 
+    if (wantsNews) {
+      const news = await getJarvasHighImpactNews(8);
+      workspaceFacts.push(formatJarvasHighImpactNews(news));
+    }
     if (wantsHistory) {
       const records = await getJarvasRecentSignals(8);
       workspaceFacts.push(`RECENT SAVED SIGNALS (newest first):\n${formatJarvasSignals(records)}`);
