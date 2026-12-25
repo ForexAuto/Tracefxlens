@@ -51,6 +51,9 @@ type JournalRow = {
   trade_execution: Record<string, unknown> | null;
   trading_session: Record<string, unknown> | null;
   order_fill: Record<string, unknown> | null;
+  planned_entry: string | number | null;
+  stop_loss: string | number | null;
+  risk_reward_ratio: string | number | null;
 };
 
 let client: SupabaseClient | null | undefined;
@@ -277,7 +280,7 @@ export async function getJarvasRecentTrades(limit = 8): Promise<JournalRow[]> {
   const { db, ownerId } = getWorkspaceClient();
   const { data, error } = await db
     .from('trace_journal')
-    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,trading_session:payload->tradingSession,order_fill:payload->orderFill')
+    .select('id,journal_number,pair,timeframe,signal_type,status,created_at,trade_result:payload->tradeResult,trade_execution:payload->tradeExecution,trading_session:payload->tradingSession,order_fill:payload->orderFill,planned_entry:payload->entryPrice,stop_loss:payload->stopLoss,risk_reward_ratio:payload->riskRewardRatio')
     .eq('owner_id', ownerId)
     .order('journal_number', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 1000));
@@ -367,6 +370,113 @@ export function formatJarvasTradeInsights(data: Awaited<ReturnType<typeof getJar
     '🏆  PERFORMANCE BY PAIR', ...pairLines, '',
     '🕒  PERFORMANCE BY SESSION', ...sessionLines, '',
   ].join('\n');
+}
+
+type JarvasRiskItem = { journalNumber: number; pair: string; status: string; detail: string };
+
+export async function getJarvasRiskIntelligence() {
+  const rows = await getJarvasRecentTrades(1000);
+  const toPositiveNumber = (value: unknown): number | null => {
+    const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.replace(/,/g, '').trim()) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  };
+  let missingStopLoss = 0;
+  let missingRiskReward = 0;
+  let missingEntry = 0;
+  let fillComparisons = 0;
+  let totalFillDeviation = 0;
+  let executionRecorded = 0;
+  let executionIncomplete = 0;
+  let totalLots = 0;
+  let totalPositions = 0;
+  let lotRecords = 0;
+  const issues: JarvasRiskItem[] = [];
+  const fillReviews: JarvasRiskItem[] = [];
+
+  for (const row of rows) {
+    const entry = toPositiveNumber(row.planned_entry);
+    const stop = toPositiveNumber(row.stop_loss);
+    const rr = toPositiveNumber(row.risk_reward_ratio);
+    const fill = row.order_fill && typeof row.order_fill === 'object'
+      ? toPositiveNumber(row.order_fill.fillPrice) : null;
+    const execution = row.trade_execution;
+    if (!entry) missingEntry++;
+    if (!stop) {
+      missingStopLoss++;
+      issues.push({ journalNumber: row.journal_number, pair: row.pair, status: row.status, detail: 'Stop loss not recorded' });
+    }
+    if (!rr) {
+      missingRiskReward++;
+      if (issues.length < 8) issues.push({ journalNumber: row.journal_number, pair: row.pair, status: row.status, detail: 'Risk/reward ratio not recorded' });
+    }
+    if (fill && entry) {
+      const deviation = Math.abs((fill - entry) / entry) * 100;
+      fillComparisons++;
+      totalFillDeviation += deviation;
+      fillReviews.push({
+        journalNumber: row.journal_number, pair: row.pair, status: row.status,
+        detail: 'Planned ' + entry + ' → Fill ' + fill + ' (' + deviation.toFixed(2) + '% difference)',
+      });
+    }
+    if (execution && typeof execution === 'object') {
+      const lot = toPositiveNumber(execution.usedLotSize);
+      const positions = toPositiveNumber(execution.numberOfPositions);
+      if (lot && positions) {
+        executionRecorded++;
+        lotRecords++;
+        totalLots += lot * positions;
+        totalPositions += positions;
+      } else {
+        executionIncomplete++;
+      }
+    } else if (['WON', 'LOST', 'CLOSED'].includes(row.status)) {
+      executionIncomplete++;
+    }
+  }
+
+  return {
+    total: rows.length, missingEntry, missingStopLoss, missingRiskReward,
+    fillComparisons, averageFillDeviation: fillComparisons ? totalFillDeviation / fillComparisons : null,
+    executionRecorded, executionIncomplete, totalLotPositions: totalLots,
+    totalPositions, lotRecords,
+    issues: issues.slice(0, 8), fillReviews: fillReviews.slice(0, 5),
+  };
+}
+
+export function formatJarvasRiskIntelligence(data: Awaited<ReturnType<typeof getJarvasRiskIntelligence>>) {
+  const issueLines = data.issues.length
+    ? data.issues.map((item) => '• #' + item.journalNumber + ' ' + item.pair + ' · ' + item.status + '\\n  ' + item.detail)
+    : ['• No missing stop-loss or risk/reward fields found in the scanned journal records.'];
+  const fillLines = data.fillReviews.length
+    ? data.fillReviews.map((item) => '• #' + item.journalNumber + ' ' + item.pair + '\\n  ' + item.detail)
+    : ['• No planned-entry versus actual-fill comparisons are available yet.'];
+  const avgDeviation = data.averageFillDeviation === null ? 'Not available' : data.averageFillDeviation.toFixed(2) + '%';
+  return [
+    '🛡️  TRACEFX RISK INTELLIGENCE',
+    '━━━━━━━━━━━━━━━━━━━━',
+    '📚  JOURNAL COVERAGE',
+    'Records scanned: ' + data.total,
+    'Missing entry: ' + data.missingEntry,
+    'Missing stop loss: ' + data.missingStopLoss,
+    'Missing risk/reward: ' + data.missingRiskReward,
+    '',
+    '⚖️  EXECUTION REVIEW',
+    'Recorded fill comparisons: ' + data.fillComparisons,
+    'Average entry-to-fill difference: ' + avgDeviation,
+    '',
+    '📦  RECORDED POSITION SIZING',
+    'Trades with complete sizing: ' + data.executionRecorded,
+    'Incomplete/missing closed-trade sizing: ' + data.executionIncomplete,
+    'Recorded total lots across positions: ' + (data.lotRecords ? data.totalLotPositions.toLocaleString('en-US', { maximumFractionDigits: 4 }) : 'Not available'),
+    'Recorded position count: ' + (data.lotRecords ? data.totalPositions : 'Not available'),
+    '',
+    '🔎  RISK DATA FLAGS',
+    ...issueLines,
+    '',
+    '📍  PLANNED ENTRY VS FILL',
+    ...fillLines,
+    '',
+  ].join('\\n');
 }
 
 export function formatJarvasTradeReview(data: Awaited<ReturnType<typeof getJarvasTradeInsights>>) {
