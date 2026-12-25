@@ -175,104 +175,108 @@ type SavedNewsPredictionRow = {
   prediction_json: Record<string, any> | null;
 };
 
-export async function getJarvasHighImpactNews(limit = 8) {
-  const { db, ownerId } = getWorkspaceClient();
-  const [calendar, predictionsResult] = await Promise.all([
-    fetchNormalizedMacroCalendar(),
-    db.from('news_predictions')
-      .select('event_title,event_timestamp,version,status,generated_at,prediction_json')
-      .eq('owner_id', ownerId)
-      .order('generated_at', { ascending: false })
-      .limit(30),
-  ]);
-  if (predictionsResult.error) throw predictionsResult.error;
+function formatEatDate(value: number | string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('en-GB', {
+    timeZone: 'Africa/Kampala',
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
 
+export async function getJarvasHighImpactNews(limit = 8) {
+  const calendar = await fetchNormalizedMacroCalendar();
   const now = Date.now();
   const upcoming = calendar.events
-    .filter((event) => event.impact === 'High' && !event.isAllDayOrTentative && event.timestampUtcMs > now)
+    .filter((event) =>
+      event.currency === 'USD' &&
+      event.impact === 'High' &&
+      !event.isAllDayOrTentative &&
+      event.timestampUtcMs > now
+    )
+    .sort((a, b) => a.timestampUtcMs - b.timestampUtcMs)
     .slice(0, Math.min(Math.max(limit, 1), 12))
     .map((event) => ({
       title: event.title,
-      currency: event.currency,
       timestamp: event.timestampUtcMs,
-      forecast: event.forecast || 'Unavailable',
-      previous: event.previous || 'Unavailable',
-      pairs: event.affectedPairs.slice(0, 6).map((pair) => pair.symbol),
-      overview: event.officialOverview,
-      usualEffect: event.usualEffect,
+      forecast: event.forecast || '—',
+      previous: event.previous || '—',
       source: event.sourceAgency,
     }));
 
-  const savedPredictions = ((predictionsResult.data || []) as SavedNewsPredictionRow[])
-    .slice(0, 6)
-    .map((row) => {
-      const prediction = row.prediction_json || {};
-      const reaction = prediction.marketReaction || {};
-      const pairBiases = Array.isArray(reaction.pairBiases)
-        ? reaction.pairBiases.slice(0, 5).map((item: any) => `${safeText(item.symbol, 24)}: ${safeText(item.bias, 24)}`)
-        : [];
-      return {
-        title: row.event_title,
-        timestamp: row.event_timestamp,
-        status: row.status,
-        version: row.version,
-        generatedAt: row.generated_at,
-        instrument: safeText(prediction.selectedInstrument, 24),
-        signal: safeText(prediction.signal, 24) || 'Not specified',
-        confidence: typeof prediction.confidencePercent === 'number' ? prediction.confidencePercent : null,
-        reason: safeText(prediction.signalReason || prediction.outcome?.explanation, 260),
-        pairBiases,
-      };
-    });
-
   return {
     upcoming,
-    savedPredictions,
     fetchedAt: calendar.engineMeta.fetchedAtIso,
     source: calendar.engineMeta.activeSource,
   };
 }
 
+export async function getJarvasPredictedNews(limit = 6) {
+  const { db, ownerId } = getWorkspaceClient();
+  const { data, error } = await db.from('news_predictions')
+    .select('event_title,event_timestamp,version,status,generated_at,prediction_json')
+    .eq('owner_id', ownerId)
+    .order('generated_at', { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 12));
+  if (error) throw error;
+
+  return ((data || []) as SavedNewsPredictionRow[]).map((row) => {
+    const prediction = row.prediction_json || {};
+    const reaction = prediction.marketReaction || {};
+    const pairBiases = Array.isArray(reaction.pairBiases)
+      ? reaction.pairBiases.slice(0, 5).map((item: any) => `${safeText(item.symbol, 24)}: ${safeText(item.bias, 24)}`)
+      : [];
+    return {
+      title: row.event_title,
+      timestamp: row.event_timestamp,
+      status: row.status,
+      version: row.version,
+      generatedAt: row.generated_at,
+      instrument: safeText(prediction.selectedInstrument, 24),
+      signal: safeText(prediction.signal, 24) || 'Not specified',
+      confidence: typeof prediction.confidencePercent === 'number' ? prediction.confidencePercent : null,
+      reason: safeText(prediction.signalReason || prediction.outcome?.explanation, 260),
+      pairBiases,
+    };
+  });
+}
+
 export function formatJarvasHighImpactNews(data: Awaited<ReturnType<typeof getJarvasHighImpactNews>>): string {
-  const dateLabel = (value: number | string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('en-GB', {
-      timeZone: 'Africa/Kampala',
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  };
-
-  const upcomingText = data.upcoming.length
+  const events = data.upcoming.length
     ? data.upcoming.map((event, index) => [
-        `${index + 1}. ${event.currency} — ${event.title}`,
-        `When: ${dateLabel(event.timestamp)} EAT`,
-        `Forecast: ${event.forecast} · Previous: ${event.previous}`,
-        `Affected instruments: ${event.pairs.join(', ') || 'Not listed'}`,
-        event.usualEffect ? `Typical effect: ${event.usualEffect}` : '',
-      ].filter(Boolean).join('\\n')).join('\\n\\n')
-    : 'No upcoming high-impact events were returned by the calendar feed.';
-
-  const predictionsText = data.savedPredictions.length
-    ? data.savedPredictions.map((item, index) => [
-        `${index + 1}. ${item.title}`,
-        `Event: ${dateLabel(item.timestamp)} · Version ${item.version} · ${item.status}`,
-        `Instrument: ${item.instrument || 'Not specified'} · Signal: ${item.signal}${item.confidence === null ? '' : ` · Confidence: ${item.confidence}%`}`,
-        item.reason,
-        item.pairBiases.length ? `Pair bias: ${item.pairBiases.join(', ')}` : '',
-      ].filter(Boolean).join('\\n')).join('\\n\\n')
-    : 'No saved news predictions were found.';
+        `🗓️ ${index + 1}. ${event.title}`,
+        `🕒 ${formatEatDate(event.timestamp)} EAT`,
+        `📊 Forecast: ${event.forecast}  |  Previous: ${event.previous}`,
+      ].join('\\n')).join('\\n\\n')
+    : 'No upcoming high-impact USD events were found in the calendar feed.';
 
   return [
-    'HIGH-IMPACT NEWS BRIEF',
-    'UPCOMING EVENTS (Uganda / EAT)',
-    upcomingText,
-    '',
-    'SAVED NEWS PREDICTIONS',
-    predictionsText,
-    '',
-    `Calendar source: ${data.source}`,
-    `Last refreshed: ${dateLabel(data.fetchedAt)} EAT`,
-    'Calendar schedules and forecasts can change. This is context, not a trade instruction.',
+    '🇺🇸  USD HIGH-IMPACT CALENDAR',
+    '━━━━━━━━━━━━━━━━━━━━',
+    events,
+    '━━━━━━━━━━━━━━━━━━━━',
+    `🛰️ Source: ${data.source}`,
+    `🔄 Updated: ${formatEatDate(data.fetchedAt)} EAT`,
+    'Times are shown in Uganda time (EAT). Calendar data may change.',
   ].join('\\n');
+}
+
+export function formatJarvasPredictedNews(rows: Awaited<ReturnType<typeof getJarvasPredictedNews>>): string {
+  if (!rows.length) return '🔮  SAVED NEWS PREDICTIONS\\n━━━━━━━━━━━━━━━━━━━━\\nNo saved news predictions were found.';
+  const entries = rows.map((item, index) => [
+    `🔮 ${index + 1}. ${item.title}`,
+    `🗓️ Event: ${formatEatDate(item.timestamp)} EAT`,
+    `🎯 ${item.instrument || 'Instrument not specified'} · ${item.signal}${item.confidence === null ? '' : ` · ${item.confidence}% confidence`}`,
+    `📌 Status: ${item.status} · Version ${item.version}`,
+    item.reason ? `💬 ${item.reason}` : '',
+    item.pairBiases.length ? `📈 Pair bias: ${item.pairBiases.join(', ')}` : '',
+    `💾 Saved: ${formatEatDate(item.generatedAt)} EAT`,
+  ].filter(Boolean).join('\\n')).join('\\n\\n');
+
+  return ['🔮  SAVED NEWS PREDICTIONS', '━━━━━━━━━━━━━━━━━━━━', entries].join('\\n');
 }
