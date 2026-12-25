@@ -252,20 +252,15 @@ export function formatJarvasHighImpactNews(data: Awaited<ReturnType<typeof getJa
         `🗓️ ${index + 1}. ${event.title}`,
         `🕒 ${formatEatDate(event.timestamp)} EAT`,
         `📊 Forecast: ${event.forecast}  |  Previous: ${event.previous}`,
-      ].join('\n')).join('\n\n')
+      ].join('\\n')).join('\\n\\n')
     : 'No upcoming high-impact USD events were found in the calendar feed.';
 
   return [
     '🇺🇸  USD HIGH-IMPACT CALENDAR',
     '━━━━━━━━━━━━━━━━━━━━',
     events,
-    '━━━━━━━━━━━━━━━━━━━━',
-    `🛰️ Source: ${data.source}`,
-    `🔄 Updated: ${formatEatDate(data.fetchedAt)} EAT`,
-    'Times are shown in Uganda time (EAT). Calendar data may change.',
-  ].join('\n');
+  ].join('\\n');
 }
-
 export function formatJarvasPredictedNews(rows: Awaited<ReturnType<typeof getJarvasPredictedNews>>): string {
   if (!rows.length) return '🔮  SAVED NEWS PREDICTIONS\n━━━━━━━━━━━━━━━━━━━━\nNo saved news predictions were found.';
   const entries = rows.map((item, index) => [
