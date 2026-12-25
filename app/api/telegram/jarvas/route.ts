@@ -45,13 +45,37 @@ async function telegramRequest<T>(method: string, token: string, body: Record<st
   return result.result as T;
 }
 
+function escapeTelegramHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function formatTelegramHtml(value: string): string {
+  const escaped = escapeTelegramHtml(value.trim().slice(0, 3800));
+  return escaped
+    .replace(/^#{1,3}\\s+(.+)$/gm, '<b>$1</b>')
+    .replace(/\\*\\*([^*\\n]+)\\*\\*/g, '<b>$1</b>')
+    .replace(/(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)/g, '<i>$1</i>')
+    .replace(/`([^`\\n]+)`/g, '<code>$1</code>');
+}
+
 async function sendReply(token: string, chatId: number, text: string): Promise<void> {
-  const safeText = text.trim().slice(0, 4000) || 'I could not prepare a response. Please try again.';
-  await telegramRequest('sendMessage', token, {
-    chat_id: chatId,
-    text: safeText,
-    disable_web_page_preview: true,
-  });
+  const safeText = text.trim().slice(0, 3800) || 'I could not prepare a response. Please try again.';
+  try {
+    await telegramRequest('sendMessage', token, {
+      chat_id: chatId,
+      text: formatTelegramHtml(safeText),
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+    });
+  } catch (error) {
+    // If Telegram rejects formatting, still deliver the response as plain text.
+    console.error('[TRACE JARVAS] HTML formatting delivery failed; retrying plain text:', error instanceof Error ? error.message.slice(0, 200) : 'Unknown error');
+    await telegramRequest('sendMessage', token, {
+      chat_id: chatId,
+      text: safeText,
+      disable_web_page_preview: true,
+    });
+  }
 }
 
 export async function GET() {
