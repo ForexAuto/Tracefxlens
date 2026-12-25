@@ -255,7 +255,9 @@ export async function POST(req: NextRequest) {
     const wantsSignalDetail = /\b(signal details?|entry price|stop loss|take profit|risk.reward|why was this signal|analysis rationale)\b/i.test(text);
     const wantsHistory = /\b(history|saved signals?|last signal|recent signals?)\b/i.test(text);
     const wantsJournal = /\b(journal|my trades?|logged trades?|last trade|recent trades?)\b/i.test(text);
-    const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);\n    const wantsInsights = /\b(trade insights|performance by pair|best pair|worst pair|best session|session performance|trading patterns)\b/i.test(text);\n    const wantsReview = /\b(review my trades|trade review|review recent trades|recent trade review)\b/i.test(text);
+    const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);
+    const wantsInsights = /\b(trade insights|performance by pair|best pair|worst pair|best session|session performance|trading patterns)\b/i.test(text);
+    const wantsReview = /\b(review my trades|trade review|review recent trades|recent trade review)\b/i.test(text);
     const workspaceFacts: string[] = [];
 
     if (wantsModelStatus) {
@@ -300,6 +302,10 @@ export async function POST(req: NextRequest) {
     if (wantsPerformance) {
       const stats = await getJarvasPerformance();
       workspaceFacts.push(formatJarvasPerformance(stats));
+    }
+    if (wantsInsights || wantsReview) {
+      const insights = await getJarvasTradeInsights();
+      workspaceFacts.push(wantsReview ? formatJarvasTradeReview(insights) : formatJarvasTradeInsights(insights));
     }
 
     const userInput = workspaceFacts.length
