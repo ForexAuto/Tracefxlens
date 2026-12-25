@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
-import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -147,6 +147,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (/^\/signal(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const query = text.replace(/^\/signal(?:@\w+)?/i, '').trim();
+      const parts = query.split(/\s+/).filter(Boolean);
+      const detail = await getJarvasSignalDetail(parts[0], parts[1]);
+      await sendReply(token, chatId, formatJarvasSignalDetail(detail));
+      return NextResponse.json({ ok: true });
+    }
+
     if (/^\/history(?:@\w+)?(?:\s|$)/i.test(text)) {
       const records = await getJarvasRecentSignals(8);
       await sendReply(token, chatId, `RECENT SIGNAL HISTORY\n\n${formatJarvasSignals(records)}`);
@@ -179,6 +187,7 @@ export async function POST(req: NextRequest) {
 
     const wantsPredictedNews = /\b(predicted news|news predictions|saved news forecasts)\b/i.test(text);
     const wantsNews = /\b(news|economic calendar|high[- ]impact events?|news brief|upcoming releases?)\b/i.test(text);
+    const wantsSignalDetail = /\b(signal details?|entry price|stop loss|take profit|risk.reward|why was this signal|analysis rationale)\b/i.test(text);
     const wantsHistory = /\b(history|saved signals?|last signal|recent signals?)\b/i.test(text);
     const wantsJournal = /\b(journal|my trades?|logged trades?|last trade|recent trades?)\b/i.test(text);
     const wantsPerformance = /\b(performance|win rate|statistics|stats|how am i doing|how have i done)\b/i.test(text);
@@ -191,6 +200,11 @@ export async function POST(req: NextRequest) {
     if (wantsNews) {
       const news = await getJarvasHighImpactNews(8);
       workspaceFacts.push(formatJarvasHighImpactNews(news));
+    }
+    if (wantsSignalDetail) {
+      const pairMatch = text.match(/\b(XAUUSD|XAU\/USD|EURUSD|EUR\/USD|GBPUSD|GBP\/USD|USDJPY|USD\/JPY|BTCUSD|BTC\/USD|AUDUSD|AUD\/USD|USDCAD|USD\/CAD|NZDUSD|NZD\/USD)\b/i);
+      const detail = await getJarvasSignalDetail(pairMatch?.[1]);
+      workspaceFacts.push(formatJarvasSignalDetail(detail));
     }
     if (wantsHistory) {
       const records = await getJarvasRecentSignals(8);
