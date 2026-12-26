@@ -261,6 +261,17 @@ export function HistoryWorkspace() {
     }
   }, [deleteTarget, isDeleting]);
 
+  useEffect(() => {
+    if (!Object.values(expandedIds).some(Boolean)) return;
+    const collapseOutsideRationale = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-history-rationale-card]')) return;
+      setExpandedIds({});
+    };
+    document.addEventListener('pointerdown', collapseOutsideRationale, true);
+    return () => document.removeEventListener('pointerdown', collapseOutsideRationale, true);
+  }, [expandedIds]);
+
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -415,6 +426,7 @@ export function HistoryWorkspace() {
               return (
                 <article
                   key={rec.id}
+                  data-history-rationale-card
                   className={`rounded-none border-0 border-b py-1 transition-colors ${selectedIds.includes(rec.id) ? "border-sky-500/50 bg-sky-500/[0.035]" : "border-slate-800/70 bg-transparent"}`}
                 >
                   {/* Top Row: Signal Identity + Journal Action */}
