@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
     const { data: signal, error: signalError } = await supabase.from('signal_history').select('*').eq('id', signalId).maybeSingle();
     if (signalError) throw signalError;
     if (!signal) return NextResponse.json({ error: 'The original signal could not be found.' }, { status: 404 });
-    if (signal.signal_type !== 'BUY' && signal.signal_type !== 'SELL') return NextResponse.json({ error: 'Only BUY and SELL signals can be logged as trades.' }, { status: 400 });
+    if (signal.signal_type !== 'BUY' && signal.signal_type !== 'SELL') return NextResponse.json({ error: 'Only BUY and SELL signals can be logged as trades.' }, { status: 400 });\n    const modelRoute = normalizeModelRoute(signal.model_route);\n    if (!modelRoute) return NextResponse.json({ error: 'This signal has no valid model attribution. It cannot be logged until its originating model is recorded.' }, { status: 409 });
 
     const { data: existing, error: existingError } = await supabase.from('trace_journal').select('*').eq('source_signal_id', signalId).maybeSingle();
     if (existingError) throw existingError;
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
     const payload = {
       tradingSession,
       orderLifecycle: [{ status: isPendingOrder ? 'PENDING' : 'OPEN', recordedAt: loggedAt, source: 'SIGNAL_LOGGED' }],
-      id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute: signal.model_route === 'XK' ? 'QM' : signal.model_route || null,
+      id: signal.id, pair: signal.pair, timeframe: signal.timeframe, modelRoute,
       signalType: signal.signal_type, orderType: signal.order_type || null, executionCategory: signal.execution_category,
       signalConfidence: typeof signal.signal_confidence === 'number' ? signal.signal_confidence : null,
       currentMarketPrice: signal.current_market_price, entryPrice: signal.entry_price, stopLoss: signal.stop_loss,
@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
     };
     const { data: inserted, error: insertError } = await supabase.from('trace_journal').insert({
       id: crypto.randomUUID(), source_signal_id: signalId, pair: signal.pair, signal_type: signal.signal_type,
-      timeframe: signal.timeframe, model_route: signal.model_route === 'XK' ? 'QM' : signal.model_route || null, payload, status: isPendingOrder ? 'PENDING' : 'OPEN',
+      timeframe: signal.timeframe, model_route: modelRoute, payload, status: isPendingOrder ? 'PENDING' : 'OPEN',
       created_at: signalCreatedAt,
     }).select('*').single();
     if (insertError) {
