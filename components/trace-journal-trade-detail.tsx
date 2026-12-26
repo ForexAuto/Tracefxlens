@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowDownRight, ArrowUpRight, Cpu, Maximize2, X, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
+import { ArrowLeft, ArrowDownRight, ArrowUpRight, ChevronDown, Cpu, Maximize2, X, LoaderCircle, ShieldAlert, Heart, NotebookPen } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { isJournalCacheFresh, loadCachedJournalRecord, upsertCachedJournalRecord, type TraceJournalRecord } from '@/lib/trace-journal-storage';
 import { resolveOrderTypeDisplay } from '@/lib/trading-data';
@@ -25,6 +25,8 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
   const [realizedAmount, setRealizedAmount] = useState('');
   const [fillPrice, setFillPrice] = useState('');
   const [isChartInspected, setIsChartInspected] = useState(false);
+  const [isAnalysisRationaleExpanded, setIsAnalysisRationaleExpanded] = useState(false);
+  const analysisRationaleRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -44,6 +46,19 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
     })();
     return () => { cancelled = true; };
   }, [id, router]);
+  useEffect(() => {
+    if (!isAnalysisRationaleExpanded) return;
+    const collapseOnOutsideClick = (event: PointerEvent) => {
+      if (analysisRationaleRef.current && !analysisRationaleRef.current.contains(event.target as Node)) setIsAnalysisRationaleExpanded(false);
+    };
+    const collapseOnScroll = () => setIsAnalysisRationaleExpanded(false);
+    document.addEventListener('pointerdown', collapseOnOutsideClick, true);
+    window.addEventListener('scroll', collapseOnScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', collapseOnOutsideClick, true);
+      window.removeEventListener('scroll', collapseOnScroll, true);
+    };
+  }, [isAnalysisRationaleExpanded]);
   useEffect(() => {
     if (!pendingStatus || savingStatus) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -125,12 +140,17 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
       {p.tradeExecution && <section className="py-6 sm:py-7"><h2 className="text-sm font-semibold text-white">Executed Position Details</h2><p className="mt-1 text-xs text-slate-400">Actual execution details recorded when the trade status was changed.</p><div className="mt-4 grid grid-cols-2 gap-4"><div><p className="text-[11px] text-slate-500">Used lot size</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm font-semibold text-white">{p.tradeExecution.usedLotSize}</p></div><div><p className="text-[11px] text-slate-500">Number of positions</p><p className="mt-1 font-[family-name:var(--font-mono)] text-sm font-semibold text-white">{p.tradeExecution.numberOfPositions}</p></div></div><p className="mt-3 text-[10px] text-slate-600">Recorded {new Date(p.tradeExecution.recordedAt).toLocaleString()}</p></section>}
       {p.tradeReflection && <section className="py-6 sm:py-7"><div className="flex items-center gap-2"><Heart className="h-4 w-4 text-pink-300" /><h2 className="text-sm font-semibold text-white">Trade Reflection</h2></div><div className="mt-4"><p className="text-[11px] text-slate-500">Emotional state</p><p className="mt-1 text-sm font-semibold text-pink-200">{p.tradeReflection.emotionalState}</p></div>{p.tradeReflection.notes && <div className="mt-4 pt-2"><p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500"><NotebookPen className="h-3.5 w-3.5" />Notes</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{p.tradeReflection.notes}</p></div>}<p className="mt-3 text-[10px] text-slate-600">Recorded {new Date(p.tradeReflection.recordedAt).toLocaleString()}</p></section>}
       <section className="py-6 sm:py-7"><h2 className="text-sm font-semibold text-white">Original Signal Levels</h2><div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">{rows.map(([label,value]) => <div key={label}><p className="text-[11px] text-slate-500">{label}</p><p className="mt-1 break-words font-[family-name:var(--font-mono)] text-sm font-semibold text-slate-100">{value == null || value === '' ? '—' : String(value)}</p></div>)}</div>{p.preferredTakeProfitReason && <div className="mt-5 pt-2"><p className="text-[11px] font-semibold uppercase tracking-wide text-sky-400">Why this target?</p><p className="mt-2 text-sm leading-6 text-slate-300">{p.preferredTakeProfitReason}</p></div>}</section>
-      {(p.entryTriggerNote || (Array.isArray(p.technicalRationale) && p.technicalRationale.length > 0) || p.invalidationCondition || p.macroContext) && <section className="py-6 sm:py-7">
-        <h2 className="text-sm font-semibold text-white">Analysis Rationale</h2>
-        {p.entryTriggerNote && <div className="mt-3"><p className="text-[11px] font-medium text-slate-500">Entry Trigger</p><p className="mt-1 text-sm leading-6 text-slate-300">{p.entryTriggerNote}</p></div>}
-        {Array.isArray(p.technicalRationale) && p.technicalRationale.length > 0 && <ul className="mt-4 space-y-2.5">{p.technicalRationale.map((item: string, index: number) => <li key={index} className="flex items-start gap-2.5 text-sm leading-6 text-slate-300"><span className="mt-0.5 shrink-0 font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">{String(index + 1).padStart(2, '0')}</span><span>{item}</span></li>)}</ul>}
-        {p.macroContext && <div className="mt-4 rounded-xl border border-slate-800/70 px-3.5 py-3"><p className="text-[11px] font-semibold text-slate-400">Macro Filter</p><p className="mt-1 text-sm text-slate-200">{p.macroContext.alignmentLabel || p.macroContext.summary || 'Macro context recorded'}</p>{p.macroContext.dxy && <p className="mt-2 text-xs text-slate-400">DXY {p.macroContext.dxy.value} · {p.macroContext.dxy.changeLabel}</p>}{p.macroContext.us10y && <p className="mt-1 text-xs text-slate-400">US10Y {p.macroContext.us10y.value} · {p.macroContext.us10y.changeLabel}</p>}</div>}
-        {p.invalidationCondition && <div className="mt-4 border-l-2 border-rose-400/50 pl-3"><p className="text-[11px] font-medium text-rose-300">Invalidation Condition</p><p className="mt-1 text-sm leading-6 text-slate-300">{p.invalidationCondition}</p></div>}
+      {(p.entryTriggerNote || (Array.isArray(p.technicalRationale) && p.technicalRationale.length > 0) || p.invalidationCondition || p.macroContext) && <section ref={analysisRationaleRef} className="py-6 sm:py-7">
+        <button type="button" aria-expanded={isAnalysisRationaleExpanded} onClick={() => setIsAnalysisRationaleExpanded((expanded) => !expanded)} className="flex min-h-11 w-full items-center justify-between gap-3 text-left group">
+          <span className="text-sm font-semibold text-white transition-colors group-hover:text-sky-200">Analysis Rationale</span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#0D1320] text-slate-400 transition-colors group-hover:border-sky-400/30 group-hover:text-sky-300"><ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isAnalysisRationaleExpanded ? 'rotate-180' : ''}`} /></span>
+        </button>
+        {isAnalysisRationaleExpanded && <div className="pt-1">
+          {p.entryTriggerNote && <div className="mt-3"><p className="text-[11px] font-medium text-slate-500">Entry Trigger</p><p className="mt-1 text-sm leading-6 text-slate-300">{p.entryTriggerNote}</p></div>}
+          {Array.isArray(p.technicalRationale) && p.technicalRationale.length > 0 && <ul className="mt-4 space-y-2.5">{p.technicalRationale.map((item: string, index: number) => <li key={index} className="flex items-start gap-2.5 text-sm leading-6 text-slate-300"><span className="mt-0.5 shrink-0 font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">{String(index + 1).padStart(2, '0')}</span><span>{item}</span></li>)}</ul>}
+          {p.macroContext && <div className="mt-4 rounded-xl border border-slate-800/70 px-3.5 py-3"><p className="text-[11px] font-semibold text-slate-400">Macro Filter</p><p className="mt-1 text-sm text-slate-200">{p.macroContext.alignmentLabel || p.macroContext.summary || 'Macro context recorded'}</p>{p.macroContext.dxy && <p className="mt-2 text-xs text-slate-400">DXY {p.macroContext.dxy.value} · {p.macroContext.dxy.changeLabel}</p>}{p.macroContext.us10y && <p className="mt-1 text-xs text-slate-400">US10Y {p.macroContext.us10y.value} · {p.macroContext.us10y.changeLabel}</p>}</div>}
+          {p.invalidationCondition && <div className="mt-4 border-l-2 border-rose-400/50 pl-3"><p className="text-[11px] font-medium text-rose-300">Invalidation Condition</p><p className="mt-1 text-sm leading-6 text-slate-300">{p.invalidationCondition}</p></div>}
+        </div>}
       </section>}
       {p.confidenceSummary && <section className="py-6 sm:py-7"><h2 className="text-sm font-semibold text-white">Signal Context</h2><p className="mt-2 text-sm leading-6 text-slate-300">{p.confidenceSummary}</p></section>}
       {p.chartImageUrl && <section className="py-6 sm:py-7"><button type="button" onClick={() => setIsChartInspected(true)} className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap"><Maximize2 className="h-3.5 w-3.5 text-sky-400" /><span>Inspect Chart</span></button></section>}
