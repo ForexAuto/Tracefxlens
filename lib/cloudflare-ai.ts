@@ -11,7 +11,7 @@ function toChatContent(parts: Array<Record<string, string>>): CloudflareContentP
 }
 export async function createCloudflareVisionStream(options: {
   model: string; instructions: string;
-  input: Array<{ role: 'user'; content: Array<Record<string, string>> }>;
+  input: Array<{ role: 'user' | 'assistant'; content: Array<Record<string, string>> }>;
   signal: AbortSignal; maxOutputTokens?: number;
   onStreamDiagnostics?: (diagnostics: { finishReason: string | null; sawDoneMarker: boolean; responseId: string | null; responseModel: string | null; completionTokens: number | null }) => void;
 }): Promise<AsyncIterable<string>> {
