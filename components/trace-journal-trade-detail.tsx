@@ -51,16 +51,9 @@ export function TraceJournalTradeDetail({ id }: { id: string }) {
     const collapseOnOutsideClick = (event: PointerEvent) => {
       if (analysisRationaleRef.current && !analysisRationaleRef.current.contains(event.target as Node)) setIsAnalysisRationaleExpanded(false);
     };
-    const collapseOnScroll = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && analysisRationaleRef.current?.contains(target)) return;
-      setIsAnalysisRationaleExpanded(false);
-    };
     document.addEventListener('pointerdown', collapseOnOutsideClick, true);
-    window.addEventListener('scroll', collapseOnScroll, true);
     return () => {
       document.removeEventListener('pointerdown', collapseOnOutsideClick, true);
-      window.removeEventListener('scroll', collapseOnScroll, true);
     };
   }, [isAnalysisRationaleExpanded]);
   useEffect(() => {
