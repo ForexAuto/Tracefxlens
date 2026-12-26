@@ -803,3 +803,103 @@ export function formatJarvasModelStatus(status: ReturnType<typeof getJarvasModel
     '',
   ].join('\n');
 }
+
+
+export type JarvasChatRole = 'user' | 'assistant';
+export type JarvasChatMessage = { id: number; role: JarvasChatRole; content: string; telegram_message_id: string | null };
+
+export async function saveJarvasChatMessage(
+  chatId: string,
+  role: JarvasChatRole,
+  content: string,
+  telegramMessageId?: string,
+): Promise<void> {
+  const { db, ownerId } = getWorkspaceClient();
+  const row = {
+    owner_id: ownerId,
+    chat_id: chatId,
+    role,
+    content: content.trim().slice(0, 12000),
+    ...(telegramMessageId ? { telegram_message_id: telegramMessageId } : {}),
+  };
+  const { error } = await db.from('jarvas_chat_messages').insert(row);
+  // Telegram may retry the same webhook update; the partial unique index makes user-message writes idempotent.
+  if (error && error.code !== '23505') throw error;
+}
+
+export async function getJarvasConversationSummary(chatId: string): Promise<string> {
+  const { db, ownerId } = getWorkspaceClient();
+  const { data, error } = await db
+    .from('jarvas_chat_memory')
+    .select('summary')
+    .eq('owner_id', ownerId)
+    .eq('chat_id', chatId)
+    .maybeSingle();
+  if (error) throw error;
+  return typeof data?.summary === 'string' ? data.summary : '';
+}
+
+export async function getJarvasMessagesForCompaction(chatId: string, limit = 20): Promise<JarvasChatMessage[]> {
+  const { db, ownerId } = getWorkspaceClient();
+  const { data, error } = await db
+    .from('jarvas_chat_messages')
+    .select('id,role,content,telegram_message_id')
+    .eq('owner_id', ownerId)
+    .eq('chat_id', chatId)
+    .eq('summarized', false)
+    .order('id', { ascending: true })
+    .limit(Math.min(Math.max(limit, 1), 40));
+  if (error) throw error;
+  return (data || []) as JarvasChatMessage[];
+}
+
+export async function saveJarvasConversationSummary(
+  chatId: string,
+  summary: string,
+  summarizedMessageIds: number[],
+): Promise<void> {
+  if (!summarizedMessageIds.length) return;
+  const { db, ownerId } = getWorkspaceClient();
+  const { error: memoryError } = await db.from('jarvas_chat_memory').upsert({
+    owner_id: ownerId,
+    chat_id: chatId,
+    summary: summary.trim().slice(0, 10000),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'owner_id,chat_id' });
+  if (memoryError) throw memoryError;
+  const { error: messagesError } = await db
+    .from('jarvas_chat_messages')
+    .update({ summarized: true })
+    .eq('owner_id', ownerId)
+    .eq('chat_id', chatId)
+    .in('id', summarizedMessageIds);
+  if (messagesError) throw messagesError;
+}
+
+export async function getJarvasConversationContext(
+  chatId: string,
+  currentTelegramMessageId?: string,
+  limit = 12,
+): Promise<{ summary: string; messages: JarvasChatMessage[] }> {
+  const { db, ownerId } = getWorkspaceClient();
+  const [memoryResult, messagesResult] = await Promise.all([
+    db.from('jarvas_chat_memory').select('summary').eq('owner_id', ownerId).eq('chat_id', chatId).maybeSingle(),
+    db.from('jarvas_chat_messages')
+      .select('id,role,content,telegram_message_id')
+      .eq('owner_id', ownerId)
+      .eq('chat_id', chatId)
+      .eq('summarized', false)
+      .order('id', { ascending: false })
+      .limit(Math.min(Math.max(limit + 2, 2), 20)),
+  ]);
+  if (memoryResult.error) throw memoryResult.error;
+  if (messagesResult.error) throw messagesResult.error;
+  const messages = ((messagesResult.data || []) as JarvasChatMessage[])
+    .filter((message) => !currentTelegramMessageId || message.telegram_message_id !== currentTelegramMessageId)
+    .slice(0, limit)
+    .reverse();
+  return {
+    summary: typeof memoryResult.data?.summary === 'string' ? memoryResult.data.summary : '',
+    messages,
+  };
+}
