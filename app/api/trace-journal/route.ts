@@ -9,8 +9,17 @@ function getSupabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+const VALID_MODEL_ROUTES = new Set(['GS', 'GA', 'FB', 'GM', 'HY', 'NV1', 'NV2', 'QW', 'QM']);
+
+function normalizeModelRoute(value: unknown): string | null {
+  const route = String(value || '').trim().toUpperCase();
+  const normalized = route === 'XK' ? 'QM' : route;
+  return VALID_MODEL_ROUTES.has(normalized) ? normalized : null;
+}
+
 function mapRow(row: Record<string, any>) {
-  return { id: String(row.id), publicId: `tracefxlens-signal${row.journal_number}`, journalNumber: Number(row.journal_number), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute: row.model_route === 'XK' ? 'QM' : row.model_route || null, payload: row.payload || {}, status: row.status || 'OPEN', createdAt: row.created_at };
+  const modelRoute = normalizeModelRoute(row.model_route) || 'UNRECORDED';
+  return { id: String(row.id), publicId: `tracefxlens-signal${row.journal_number}`, journalNumber: Number(row.journal_number), sourceSignalId: String(row.source_signal_id), pair: String(row.pair), signalType: row.signal_type, timeframe: String(row.timeframe), modelRoute, payload: { ...(row.payload || {}), modelRoute }, status: row.status || 'OPEN', createdAt: row.created_at };
 }
 
 export async function GET(req: NextRequest) {
