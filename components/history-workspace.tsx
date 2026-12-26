@@ -265,7 +265,9 @@ export function HistoryWorkspace() {
     if (!Object.values(expandedIds).some(Boolean)) return;
     const collapseOutsideRationale = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Element && target.closest('[data-history-rationale-card]')) return;
+      if (!(target instanceof Element)) return;
+      const activeSectionId = target.closest('[data-history-rationale-id]')?.getAttribute('data-history-rationale-id');
+      if (activeSectionId && expandedIds[activeSectionId]) return;
       setExpandedIds({});
     };
     document.addEventListener('pointerdown', collapseOutsideRationale, true);
@@ -426,7 +428,6 @@ export function HistoryWorkspace() {
               return (
                 <article
                   key={rec.id}
-                  data-history-rationale-card
                   className={`rounded-none border-0 border-b py-1 transition-colors ${selectedIds.includes(rec.id) ? "border-sky-500/50 bg-sky-500/[0.035]" : "border-slate-800/70 bg-transparent"}`}
                 >
                   {/* Top Row: Signal Identity + Journal Action */}
@@ -555,6 +556,7 @@ export function HistoryWorkspace() {
 
                       <button
                         type="button"
+                        data-history-rationale-id={rec.id}
                         onClick={() => toggleExpanded(rec.id)}
                         className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap"
                       >
@@ -601,7 +603,7 @@ export function HistoryWorkspace() {
 
                   {/* Expandable Rationale Drawer */}
                   {isExpanded && (
-                    <div className="border-t border-slate-800/80 bg-[#0D1320]/60 p-4 sm:p-5 space-y-3 text-xs">
+                    <div data-history-rationale-id={rec.id} className="border-t border-slate-800/80 bg-[#0D1320]/60 p-4 sm:p-5 space-y-3 text-xs">
                       {rec.entryTriggerNote && (
                         <p className="text-sm leading-relaxed text-slate-200">
                           {rec.entryTriggerNote}
