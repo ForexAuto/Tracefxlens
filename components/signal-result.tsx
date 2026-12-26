@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -191,6 +191,8 @@ export function SignalResult({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
   const [showAllLevels, setShowAllLevels] = useState<boolean>(false);
+  const keyLevelsRef = useRef<HTMLDivElement>(null);
+  const auditTrailRef = useRef<HTMLDivElement>(null);
   const [liveQuoteState, setLiveQuoteState] = useState<{ pair: string; quote: { bid: string; ask: string; timestamp: string; source: string; stale: boolean } } | null>(null);
   const [quoteErrorState, setQuoteErrorState] = useState<{ pair: string; error: string } | null>(null);
 
@@ -222,6 +224,18 @@ export function SignalResult({
     const timer = window.setInterval(loadQuote, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [activeQuotePair]);
+
+  useEffect(() => {
+    if (!showAllLevels && !auditOpen) return;
+    const collapseOutsideSection = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (showAllLevels && !keyLevelsRef.current?.contains(target)) setShowAllLevels(false);
+      if (auditOpen && !auditTrailRef.current?.contains(target)) setAuditOpen(false);
+    };
+    document.addEventListener('pointerdown', collapseOutsideSection, true);
+    return () => document.removeEventListener('pointerdown', collapseOutsideSection, true);
+  }, [showAllLevels, auditOpen]);
 
   const handleCopyValue = async (key: string, text: string) => {
     try {
@@ -901,7 +915,7 @@ export function SignalResult({
         </section>
 
         {signal.keyLevels.length > 0 && (
-          <div className="border-t border-slate-800/70 pt-4">
+          <div ref={keyLevelsRef} className="border-t border-slate-800/70 pt-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-300">
                 Additional Key Levels
@@ -971,7 +985,7 @@ export function SignalResult({
 
         {/* Collapsible Live AI Verification Log */}
         {signal.auditTrail && signal.auditTrail.length > 0 && (
-          <div className="border-t border-slate-800/70 pt-2">
+          <div ref={auditTrailRef} className="border-t border-slate-800/70 pt-2">
             <button
               type="button"
               onClick={() => setAuditOpen((prev) => !prev)}
