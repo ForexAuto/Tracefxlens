@@ -46,34 +46,34 @@ export function ModelManagementWorkspace() {
           
         </div>
 
-        <section className="w-full">
-          <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-white">Analysis model</h2>
-
-            </div>
+        <section className="w-full max-w-5xl">
+          <div className="mb-5 flex items-center justify-between border-b border-slate-800/80 pb-3">
+            <h2 className="text-sm font-semibold text-white">Analysis model</h2>
             {saved && <span className="inline-flex items-center gap-1 text-xs text-emerald-400"><Check className="h-3.5 w-3.5" /> Preference saved</span>}
           </div>
 
-          <div className="space-y-7">
+          <div className="space-y-5">
             {MODEL_GROUPS.map((provider) => (
               <div key={provider.name}>
-                <h3 className="mb-2 border-b border-slate-700/80 pb-2 text-base font-extrabold tracking-[0.18em] text-sky-300">{provider.name}</h3>
-                <div className="divide-y divide-slate-800/70">
-                  {provider.models.map((model) => {
+                <div className="mb-1.5 flex items-center gap-2">
+                  <h3 className="text-[11px] font-bold tracking-[0.16em] text-sky-300">{provider.name}</h3>
+                  <span className="h-px flex-1 bg-slate-800/80" />
+                </div>
+                <div className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#0D1320]/70">
+                  {provider.models.map((model, index) => {
                     const reservedForJarvas = model.code === 'GM';
                     const active = !reservedForJarvas && selected === model.code;
                     return (
                       <button key={model.code} type="button" onClick={() => { if (!reservedForJarvas) chooseModel(model.code); }} disabled={reservedForJarvas} aria-disabled={reservedForJarvas} aria-pressed={active}
-                        className={`flex w-full items-center justify-between gap-4 py-5 text-left transition-colors ${reservedForJarvas ? 'cursor-not-allowed opacity-65' : 'hover:bg-white/[0.02]'}`}>
+                        className={`flex min-h-[58px] w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors sm:px-4 ${index > 0 ? 'border-t border-slate-800/70' : ''} ${reservedForJarvas ? 'cursor-not-allowed bg-amber-400/[0.025] opacity-80' : active ? 'bg-violet-400/[0.07] hover:bg-violet-400/[0.09]' : 'hover:bg-white/[0.035]'}`}>
                         <span className="flex min-w-0 items-center gap-3">
-                          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${reservedForJarvas ? 'border-amber-400/40 bg-amber-400/10 text-amber-300' : active ? 'border-violet-400/50 bg-violet-400/10 text-violet-300' : 'border-slate-700 bg-slate-900 text-slate-400'}`}>{model.code}</span>
+                          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border text-[11px] font-extrabold ${reservedForJarvas ? 'border-amber-400/35 bg-amber-400/10 text-amber-300' : active ? 'border-violet-400/45 bg-violet-400/10 text-violet-300' : 'border-slate-700/90 bg-slate-900/80 text-slate-400'}`}>{model.code}</span>
                           <span className="min-w-0">
-                            <span className="block text-sm font-semibold text-slate-100">{model.name}</span>
+                            <span className={`block truncate text-[13px] font-semibold sm:text-sm ${active ? 'text-white' : 'text-slate-200'}`}>{model.name}</span>
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
-                          {reservedForJarvas ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300"><Lock className="h-3.5 w-3.5" /> Reserved for JARVAS</span> : active ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Check className="h-4 w-4" /> Selected</span> : <span className="text-xs text-slate-400">Select</span>}
+                          {reservedForJarvas ? <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-amber-300 sm:text-xs"><Lock className="h-3.5 w-3.5" /> Reserved for JARVAS</span> : active ? <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400"><Check className="h-4 w-4" /> Selected</span> : <span className="text-[11px] text-slate-500">Select</span>}
                         </span>
                       </button>
                     );
@@ -82,8 +82,6 @@ export function ModelManagementWorkspace() {
               </div>
             ))}
           </div>
-
-
         </section>
       </main>
     </div>
