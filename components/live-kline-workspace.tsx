@@ -34,6 +34,15 @@ export function LiveKlineWorkspace(){
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
  const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
  const requestRef=useRef<AbortController|null>(null);
+ const marketStructureRef=useRef<HTMLDetailsElement|null>(null);
+ useEffect(()=>{
+  const closeOnOutsideTap=(event:PointerEvent)=>{
+   const target=event.target;
+   if(marketStructureRef.current?.open&&target instanceof Node&&!marketStructureRef.current.contains(target))marketStructureRef.current.open=false;
+  };
+  document.addEventListener('pointerdown',closeOnOutsideTap,true);
+  return()=>document.removeEventListener('pointerdown',closeOnOutsideTap,true);
+ },[]);
  useEffect(()=>{
   try{
    const raw=localStorage.getItem(LIVE_CHART_PREFS_KEY);
@@ -135,7 +144,7 @@ export function LiveKlineWorkspace(){
      {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
     </div>}
    </section>
-   <details className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
+   <details ref={marketStructureRef} className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
      <div className="flex items-center gap-2"><Activity className="h-4 w-4 text-sky-400"/><h2 className="text-sm font-semibold text-slate-100">Market Structure</h2><span className="text-[10px] text-slate-500">OHLC-derived · {tf}</span></div>
      <span className="text-[10px] text-slate-500">Expand</span>
