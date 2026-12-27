@@ -622,42 +622,20 @@ export function HighImpactNewsWorkspace() {
                   key={day.dateKey}
                   className="overflow-hidden border-b border-slate-800/70 bg-transparent"
                 >
-                  {/* Day / USD Priority Section Header */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-transparent px-0 py-2.5 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={
-                          day.isUsdPinned
-                            ? 'font-semibold text-sky-300'
-                            : 'font-semibold text-slate-200'
-                        }
-                      >
+                  {!day.isUsdPinned && (
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-transparent px-0 py-2.5 text-xs">
+                      <span className="font-semibold text-slate-200">
                         {day.heading}
+                        {day.isToday && (
+                          <span className="ml-2 font-semibold text-sky-400">Today</span>
+                        )}
                       </span>
-                      {day.isUsdPinned && (
-                        <>
-                          <span className="text-slate-600" aria-hidden="true">
-                            ·
-                          </span>
-                          <span className="text-slate-400">Pinned Top</span>
-                        </>
-                      )}
-                      {day.isToday && (
-                        <>
-                          <span className="text-slate-600" aria-hidden="true">
-                            ·
-                          </span>
-                          <span className="font-semibold text-sky-400">
-                            Today
-                          </span>
-                        </>
-                      )}
+                      <span className="font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">
+                        {day.items.length}{' '}
+                        {day.items.length === 1 ? 'Event' : 'Events'}
+                      </span>
                     </div>
-                    <span className="font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">
-                      {day.items.length}{' '}
-                      {day.items.length === 1 ? 'Event' : 'Events'}
-                    </span>
-                  </div>
+                  )}
 
                   {/* Chronological Event Rows */}
                   <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
