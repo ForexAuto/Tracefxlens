@@ -709,7 +709,7 @@ function computeHybridMathSummary(
       spotDrift > Math.max(atr14Numeric * 0.25, last.close * 0.0012)
   );
   const isStaleIntradayWhenMarketOpen = Boolean(
-    liveSpot && isIntraday && lastBarAgeSeconds > maxFreshBarAgeSec
+    isIntraday && lastBarAgeSeconds > maxFreshBarAgeSec
   );
 
   // Filter out raw absolute candle levels whenever source is Futures (GC=F/CL=F), USDT proxy, stale intraday, or drifted from live Spot
@@ -739,7 +739,7 @@ function computeHybridMathSummary(
   // If basisFiltered (e.g. XAU/USD GC=F futures +$13 spread & 10m delay), NEVER emit shifted candle price levels!
   if (basisFiltered) {
     const promptLines = [
-      `VERIFIED MARKET VOLATILITY & LIVE SPOT TELEMETRY (${pair} · ${timeframe}):`,
+      `OHLC VOLATILITY REFERENCE (${pair} · ${timeframe}; absolute price levels filtered):`,
       liveSpot
         ? `- Real-Time Institutional Spot Quote (${liveSpot.source}, ${liveSpot.ageSeconds}s old): Mid ${fmt(
             liveSpot.mid,
@@ -748,8 +748,8 @@ function computeHybridMathSummary(
             liveSpot.ask,
             decimals
           )})`
-        : `- Note: Direct unauthenticated Spot OHLC is unavailable for ${pair}; raw futures/proxy price levels were filtered out to prevent basis drift.`,
-      `- Verified ${timeframe} 14-Period ATR Volatility Width: ${atr14} (Recommended minimum SL buffer beyond structure wick/OB: >= 0.35x ATR = ${fmt(
+        : `- Note: An independent live spot quote is unavailable; raw futures/proxy or stale candle price levels were filtered out to prevent basis drift.`,
+      `- Feed-derived Wilder ATR(14) reference: ${atr14} (Recommended minimum SL buffer beyond structure wick/OB: >= 0.35x ATR = ${fmt(
         atr14Numeric * 0.35,
         decimals
       )})`,
@@ -807,7 +807,8 @@ function computeHybridMathSummary(
           liveSpot.bid,
           decimals
         )} / Ask ${fmt(liveSpot.ask, decimals)}) | Latest ${timeframe} Bar High/Low: ${latestHigh} / ${latestLow}`
-      : `- Live Spot Close (${lastBarAgeSeconds}s bar age): ${effectiveLatestClose} (Latest Bar High: ${latestHigh}, Low: ${latestLow})`,
+      : `- Latest OHLC close (completed-bar age ${lastBarAgeSeconds}s; no independent live-quote cross-check): ${effectiveLatestClose} (Latest Bar High: ${latestHigh}, Low: ${latestLow})`,
+    `- Completed-candle age: ${lastBarAgeSeconds}s; stale intraday feeds are excluded from absolute-level analysis.`,
     `- 90-Bar Visible Window High / Low: ${recentRangeHigh} / ${recentRangeLow}`,
     `- Wilder ATR(14) (${timeframe}): ${atr14} (0.35x ATR reference buffer = ${fmt(
       atr14Numeric * 0.35,
