@@ -22,6 +22,24 @@ interface YahooSeriesPayload {
   lastBarAgeSeconds: number;
 }
 
+interface RateExpectationContract {
+  contract: string;
+  referenceQuarter: string;
+  impliedSofrPct: number;
+  change1dBps: number | null;
+  change5dBps: number | null;
+  ageSeconds: number;
+}
+
+interface RateExpectationsSnapshot {
+  source: string;
+  contracts: RateExpectationContract[];
+  recentRepricing: 'RATES_RISING' | 'RATES_FALLING' | 'LITTLE_CHANGE' | 'MIXED';
+  averageFiveDayChangeBps: number | null;
+  fetchedAtMs: number;
+  promptBlock: string;
+}
+
 interface RawMacroSnapshots {
   dxy: (MacroInstrumentSnapshot & {
     numericValue: number;
@@ -31,6 +49,7 @@ interface RawMacroSnapshots {
     numericValue: number;
     bpsChange: number;
   }) | null;
+  rateExpectations: RateExpectationsSnapshot | null;
   fetchedAtMs: number;
 }
 
@@ -90,8 +109,8 @@ function normalizeUs10yPercent(raw: number): number {
 
 async function fetchYahooSeries(
   ticker: string,
-  interval: '60m' | '5m',
-  range: '5d' | '1d',
+  interval: '60m' | '5m' | '1d',
+  range: '5d' | '1d' | '1mo',
   parentSignal?: AbortSignal
 ): Promise<YahooSeriesPayload | null> {
   const { controller, cleanup } = createTimeoutController(2600, parentSignal);
@@ -166,8 +185,8 @@ async function fetchYahooSeries(
         ? meta.regularMarketPrice
         : null;
 
-    // On 5m/1d, chartPreviousClose is the prior daily session close.
-    // On 60m/5d, previousClose is the prior daily session close while chartPreviousClose is 5d ago.
+    // For intraday series, previousClose is the prior daily close. Daily
+    // futures history is compared directly from its dated bars instead.
     const previousClose =
       typeof meta.previousClose === 'number' &&
       Number.isFinite(meta.previousClose) &&
@@ -330,23 +349,110 @@ function classifyM5Impulse(
   return 'FLAT';
 }
 
+const SOFR_QUARTER_MONTHS = [
+  { month: 2, code: 'H', label: 'Mar' },
+  { month: 5, code: 'M', label: 'Jun' },
+  { month: 8, code: 'U', label: 'Sep' },
+  { month: 11, code: 'Z', label: 'Dec' },
+] as const;
+
+/**
+ * Reads the next four quarterly CME 3-Month SOFR futures contracts.
+ * Futures price = 100 minus the market-implied compounded average SOFR rate.
+ * This is a forward-rate curve, NOT a FedWatch meeting probability distribution.
+ */
+async function fetchRateExpectations(
+  parentSignal?: AbortSignal
+): Promise<RateExpectationsSnapshot | null> {
+  const now = new Date();
+  const contracts: Array<{ ticker: string; label: string }> = [];
+  for (let offset = 0; offset < 8 && contracts.length < 4; offset++) {
+    const candidate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+    const quarter = SOFR_QUARTER_MONTHS.find((item) => item.month === candidate.getUTCMonth());
+    if (!quarter) continue;
+    const year = candidate.getUTCFullYear();
+    contracts.push({
+      ticker: `SR3${quarter.code}${String(year).slice(-2)}.CBT`,
+      label: `${quarter.label} ${year}`,
+    });
+  }
+
+  const results = await Promise.all(contracts.map(async (contract) => {
+    const series = await fetchYahooSeries(contract.ticker, '1d', '1mo', parentSignal);
+    if (!series || series.lastBarAgeSeconds > 4 * 24 * 60 * 60) return null;
+    const bars = series.bars;
+    const latestPrice = series.regularMarketPrice ?? bars[bars.length - 1]?.close;
+    if (typeof latestPrice !== 'number' || latestPrice <= 0 || latestPrice >= 100) return null;
+    const latestRate = 100 - latestPrice;
+    const previousRate = bars.length >= 2 ? 100 - bars[bars.length - 2].close : null;
+    const fiveSessionRate = bars.length >= 6 ? 100 - bars[bars.length - 6].close : null;
+    return {
+      contract: contract.ticker.replace('.CBT', ''),
+      referenceQuarter: contract.label,
+      impliedSofrPct: latestRate,
+      change1dBps: previousRate === null ? null : (latestRate - previousRate) * 100,
+      change5dBps: fiveSessionRate === null ? null : (latestRate - fiveSessionRate) * 100,
+      ageSeconds: series.lastBarAgeSeconds,
+    } satisfies RateExpectationContract;
+  }));
+
+  const valid = results.filter((item): item is RateExpectationContract => item !== null);
+  if (!valid.length) return null;
+
+  const fiveDayChanges = valid
+    .map((item) => item.change5dBps)
+    .filter((value): value is number => value !== null);
+  const averageFiveDayChangeBps = fiveDayChanges.length
+    ? fiveDayChanges.reduce((sum, value) => sum + value, 0) / fiveDayChanges.length
+    : null;
+  const hasOpposingMoves = fiveDayChanges.some((value) => value >= 1.5) &&
+    fiveDayChanges.some((value) => value <= -1.5);
+  const recentRepricing: RateExpectationsSnapshot['recentRepricing'] =
+    hasOpposingMoves ? 'MIXED' :
+    averageFiveDayChangeBps === null ? 'LITTLE_CHANGE' :
+    averageFiveDayChangeBps >= 1.5 ? 'RATES_RISING' :
+    averageFiveDayChangeBps <= -1.5 ? 'RATES_FALLING' : 'LITTLE_CHANGE';
+
+  const fmtBps = (value: number | null) =>
+    value === null ? 'unavailable' : `${value > 0 ? '+' : ''}${value.toFixed(1)} bps`;
+  const lines = [
+    'USD MONETARY POLICY EXPECTATIONS — CME 3-MONTH SOFR FUTURES (market-implied forward curve):',
+    ...valid.map((item) =>
+      `- ${item.referenceQuarter} (${item.contract}): implied 3-month average SOFR ${item.impliedSofrPct.toFixed(3)}% | 1-session repricing ${fmtBps(item.change1dBps)} | 5-session repricing ${fmtBps(item.change5dBps)} | quote age ${Math.round(item.ageSeconds / 3600)}h`
+    ),
+    `- Broad recent repricing across available contracts: ${recentRepricing}${averageFiveDayChangeBps === null ? '' : ` (average ${fmtBps(averageFiveDayChangeBps)} over five sessions)`}.`,
+    '- Interpretation limits: these are quarterly compounded-average SOFR rates inferred from futures prices (100 minus price), not direct FOMC target rates and not probabilities of a specific meeting outcome. The curve can include term/basis effects. Do not convert it into invented hike/hold/cut probabilities.',
+    '- Use changes in the curve to judge whether markets have recently repriced the expected USD policy path. A scheduled data release may have limited incremental impact if its likely policy implications are already reflected in these prices.',
+    '[Source: CME 3-Month SOFR futures via Yahoo Finance chart data; exchange futures quotes may be delayed.]',
+  ];
+  return {
+    source: 'CME 3-Month SOFR futures via Yahoo Finance',
+    contracts: valid,
+    recentRepricing,
+    averageFiveDayChangeBps,
+    fetchedAtMs: Date.now(),
+    promptBlock: lines.join('\\n'),
+  };
+}
+
 async function fetchRawMacroSnapshots(
   parentSignal?: AbortSignal
 ): Promise<RawMacroSnapshots> {
   if (
     cachedMacroSnapshots &&
     Date.now() - cachedMacroSnapshots.fetchedAtMs <= MACRO_CACHE_TTL_MS &&
-    (cachedMacroSnapshots.dxy || cachedMacroSnapshots.us10y)
+    (cachedMacroSnapshots.dxy || cachedMacroSnapshots.us10y || cachedMacroSnapshots.rateExpectations)
   ) {
     return cachedMacroSnapshots;
   }
 
-  const [spotDxy, dxyH1, dxyM5, tnxH1, tnxM5] = await Promise.all([
+  const [spotDxy, dxyH1, dxyM5, tnxH1, tnxM5, rateExpectations] = await Promise.all([
     fetchLiveIceBasketSpotDxy(parentSignal),
     fetchYahooSeries('DX-Y.NYB', '60m', '5d', parentSignal),
     fetchYahooSeries('DX-Y.NYB', '5m', '1d', parentSignal),
     fetchYahooSeries('^TNX', '60m', '5d', parentSignal),
     fetchYahooSeries('^TNX', '5m', '1d', parentSignal),
+    fetchRateExpectations(parentSignal),
   ]);
 
   // 1. Build DXY Snapshot
@@ -520,10 +626,11 @@ async function fetchRawMacroSnapshots(
   const result: RawMacroSnapshots = {
     dxy: dxySnap,
     us10y: us10ySnap,
+    rateExpectations,
     fetchedAtMs: Date.now(),
   };
 
-  if (dxySnap || us10ySnap) {
+  if (dxySnap || us10ySnap || rateExpectations) {
     cachedMacroSnapshots = result;
   }
 
@@ -770,12 +877,13 @@ export async function fetchMacroCorrelationFeed(
   const dxy = stripSnapshotInternals(rawSnapshots.dxy);
   const us10y = stripSnapshotInternals(rawSnapshots.us10y);
 
-  if (!dxy && !us10y) return null;
+  const rateExpectations = rawSnapshots.rateExpectations;
+  if (!dxy && !us10y && !rateExpectations) return null;
 
   const previewContext = buildMacroCorrelationContext(dxy, us10y, pair, 'HOLD');
 
   const lines: string[] = [
-    `LIVE INTERMARKET CORRELATION FILTER (DXY & US10Y — REAL-TIME MACRO TELEMETRY):`,
+    `LIVE INTERMARKET CORRELATION FILTER (DXY, US10Y & USD POLICY EXPECTATIONS):`,
   ];
 
   if (dxy) {
@@ -796,6 +904,10 @@ export async function fetchMacroCorrelationFeed(
     lines.push(
       `- US 10-Year Treasury Yield (US10Y): ${us10y.value} (${us10y.changeLabel}) | H1 Trend: ${us10y.h1Bias} | M5 Impulse: ${us10y.m5Impulse}${rangeStr} [${us10y.source}]`
     );
+  }
+
+  if (rateExpectations) {
+    lines.push('', rateExpectations.promptBlock);
   }
 
   lines.push(
