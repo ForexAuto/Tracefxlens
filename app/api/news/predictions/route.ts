@@ -1,6 +1,7 @@
 import { createOpenAIResponse, extractOpenAIOutputText, hasOpenAIApiKey } from '@/lib/openai';
 import { createGoogleModelResponse, GEMINI_FALLBACK_MODEL, hasGeminiApiKey } from '@/lib/gemini';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
+import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchNormalizedMacroCalendar } from '@/lib/forex-factory-adapter';
 import { fetchMacroCorrelationFeed } from '@/lib/macro-correlation';
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
     const selectedModel = typeof body?.selectedModel === 'string' ? body.selectedModel : 'FB';
-    if (!['QM', 'GA', 'GS', 'FB'].includes(selectedModel)) {
+    if (!['QM', 'GA', 'GS', 'FB', 'QW'].includes(selectedModel)) {
       return NextResponse.json({ error: `Unsupported news prediction model: ${selectedModel}. Select an available model in Model Configuration.` }, { status: 400 });
     }
     const requestedTimestamp = Number(body?.timestampUtcMs);
@@ -154,9 +155,9 @@ export async function POST(req: NextRequest) {
     }
 
     const fingerprint = `${getNewsEventFingerprint(event)}:${selectedPair}`;
-    const providerReady = selectedModel === 'QM' ? hasXkiroApiKey() : (selectedModel === 'GA' || selectedModel === 'GS') ? hasOpenAIApiKey() : hasGeminiApiKey();
+    const providerReady = selectedModel === 'QM' ? hasXkiroApiKey() : selectedModel === 'QW' ? hasCloudflareCredentials() : (selectedModel === 'GA' || selectedModel === 'GS') ? hasOpenAIApiKey() : hasGeminiApiKey();
     if (!providerReady) {
-      const providerName = selectedModel === 'QM' ? 'xKiro' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+      const providerName = selectedModel === 'QM' ? 'xKiro' : selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
       return NextResponse.json({ error: `${providerName} is not configured for the selected ${selectedModel} model. No fallback model was used.` }, { status: 503 });
     }
 
@@ -223,9 +224,22 @@ export async function POST(req: NextRequest) {
           for await (const chunk of stream) output += chunk;
           return output;
         })()
-      : selectedModel === 'GA' || selectedModel === 'GS'
-        ? extractOpenAIOutputText(await createOpenAIResponse({ model: selectedModel === 'GA' ? 'gpt-6.3-astra' : 'gpt-6.1-sol', instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal }))
-        : extractOpenAIOutputText(await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, GEMINI_FALLBACK_MODEL));
+      : selectedModel === 'QW'
+        ? await (async () => {
+            const stream = await createCloudflareVisionStream({
+              model: '@cf/qwen/qwen3.8-27b',
+              instructions: systemInstruction,
+              input: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+              signal: req.signal,
+              maxOutputTokens: 1800,
+            });
+            let output = '';
+            for await (const chunk of stream) output += chunk;
+            return output;
+          })()
+        : selectedModel === 'GA' || selectedModel === 'GS'
+          ? extractOpenAIOutputText(await createOpenAIResponse({ model: selectedModel === 'GA' ? 'gpt-6.3-astra' : 'gpt-6.1-sol', instructions: systemInstruction, input: prompt, responseFormat: 'json_object', reasoningEffort: 'medium', maxOutputTokens: 1800, signal: req.signal }))
+          : extractOpenAIOutputText(await createGoogleModelResponse({ instructions: systemInstruction, input: prompt, responseFormat: 'json_object', signal: req.signal }, GEMINI_FALLBACK_MODEL));
     const raw = extractJson(responseText);
     const signalValue = raw?.signal;
     const confidence = Number(raw?.confidence);
@@ -277,7 +291,7 @@ export async function POST(req: NextRequest) {
         quality: evidence.quality,
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
-      modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
+      modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'QW' ? '@cf/qwen/qwen3.8-27b-single-instrument' : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
     const saved = await createNewsPredictionVersion({
