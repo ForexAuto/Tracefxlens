@@ -316,15 +316,18 @@ export function HighImpactNewsWorkspace() {
         : a.timestampUtcMs - b.timestampUtcMs;
     });
 
-    const sourceForDayGroups =
-      orderedEvents.filter((ev) => ev.currency !== 'USD');
+    const sourceForDayGroups = orderedEvents.filter(
+      (ev) => !(ev.currency === 'USD' && ev.impact === 'High')
+    );
 
     {
-      const usdItems = orderedEvents.filter((ev) => ev.currency === 'USD');
+      const usdItems = orderedEvents.filter(
+        (ev) => ev.currency === 'USD' && ev.impact === 'High'
+      );
       if (usdItems.length > 0) {
         groups.push({
           dateKey: 'usd-priority-top',
-          heading: 'USD · United States Releases',
+          heading: 'USD · High-Impact Releases',
           isToday: false,
           isUsdPinned: true,
           showInlineDate: horizon === 'this_week' || horizon === 'next_week',
@@ -467,6 +470,31 @@ export function HighImpactNewsWorkspace() {
           aria-label="Calendar range and search"
           className="border-b border-slate-800/70 bg-transparent pb-4 space-y-3.5"
         >
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            {/* Search Input */}
+            <div className="relative w-full md:w-64 shrink-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search CPI, NFP, FOMC, PMI..."
+                aria-label="Search macroeconomic events"
+                className="min-h-[36px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-8 pr-8 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search query"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             {/* Mobile Date Horizon Dropdown (< sm) */}
             <div className="relative sm:hidden">
@@ -521,30 +549,6 @@ export function HighImpactNewsWorkspace() {
 
           </div>
 
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            {/* Search Input */}
-            <div className="relative w-full md:w-64 shrink-0">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search CPI, NFP, FOMC, PMI..."
-                aria-label="Search macroeconomic events"
-                className="min-h-[36px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-8 pr-8 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search query"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
         </section>
 
         {/* Main 12-Column Asymmetric Master-Detail Workspace */}
