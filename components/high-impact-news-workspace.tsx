@@ -152,6 +152,7 @@ export function HighImpactNewsWorkspace() {
   const router = useRouter();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const hasRestoredScroll = useRef(false);
+  const isNavigatingToDetail = useRef(false);
 
 
   const loadCalendar = useCallback(async (forceRefresh = false) => {
@@ -236,6 +237,9 @@ export function HighImpactNewsWorkspace() {
 
   useEffect(() => {
     const saveScroll = () => {
+      // Next.js scrolls the outgoing route to the top during navigation.
+      // Do not let that transition overwrite the position captured on arrow tap.
+      if (isNavigatingToDetail.current) return;
       try { window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY)); } catch {}
     };
     window.addEventListener('scroll', saveScroll, { passive: true });
@@ -373,8 +377,9 @@ export function HighImpactNewsWorkspace() {
   }, [filteredEvents, horizon, timezone, todayKey, nowMs]);
 
   const handleSelectRow = (ev: MacroCalendarEvent) => {
-    // Persist scroll synchronously before Next.js begins its route transition.
-    // Cleanup is too late because the router may already have moved the page.
+    // Capture the position and freeze scroll persistence before Next.js starts
+    // its automatic top-scroll for the outgoing route.
+    isNavigatingToDetail.current = true;
     try {
       window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY));
       window.sessionStorage.setItem(`tracefx.news.event:${ev.eventId}`, JSON.stringify(ev));
