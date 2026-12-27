@@ -112,7 +112,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
-          selectedModel: (() => { const model = window.localStorage.getItem('tracefxlens.active-analysis-model'); return model === 'PR' ? 'GS' : model === 'GA' || model === 'GS' ? model : 'FB'; })(),
+          selectedModel: (() => { const model = window.localStorage.getItem('tracefxlens.active-analysis-model'); return ['QM', 'GA', 'GS', 'FB'].includes(model || '') ? model : 'FB'; })(),
         }),
       });
       const responseText = await response.text();
@@ -314,7 +314,7 @@ export function NewsEventOverview({
             ? Math.max(0, Math.min(100, prediction.confidencePercent))
             : null;
           const outcomeLabel = prediction.outcome.primary.replace(/_/g, ' ');
-          const modelCode = prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : 'FB';
+          const modelCode = prediction.modelVersion.includes('qwen3.8-max') ? 'QM' : prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : prediction.modelVersion.includes('gemini') ? 'FB' : 'UN';
           return (
             <div className="space-y-5 py-2">
               {/* News signal hero — mirrors Smart Chart Analysis without turning this into an execution ticket */}
