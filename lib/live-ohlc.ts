@@ -1,4 +1,5 @@
 import { MARKET_PAIRS, OhlcVerificationMode } from '@/lib/trading-data';
+import { analyzeOhlcStructure, calculateWilderAtr14 } from '@/lib/ohlc-market-structure';
 
 export interface OhlcBar {
   time: number;
@@ -668,50 +669,47 @@ function computeHybridMathSummary(
   liveSpot: LiveSpotQuote | null
 ): HybridOhlcSummary | null {
   const { bars } = feed;
-  if (bars.length < 16) return null;
-  const recent = bars.slice(-90);
   const decimals = getDecimalsForPair(pair);
-  const last = recent[recent.length - 1];
   const nowSec = Math.floor(Date.now() / 1000);
-  const lastBarAgeSeconds = Math.max(0, nowSec - last.time);
+  const tfUpper = timeframe.toUpperCase();
+  const timeframeSeconds: Record<string, number> = {
+    M1: 60, M5: 300, M15: 900, M30: 1800,
+    H1: 3600, H4: 14400, D1: 86400, W1: 604800,
+  };
+  const intervalSeconds = timeframeSeconds[tfUpper] || 0;
+  // Providers timestamp candles at their opening time. Exclude the still-forming
+  // candle so pivots, BOS/CHoCH and FVGs are based only on completed OHLC bars.
+  const closedBars = intervalSeconds > 0
+    ? bars.filter((bar) => bar.time + intervalSeconds <= nowSec)
+    : bars;
+  if (closedBars.length < 16) return null;
+  const recent = closedBars.slice(-90);
+  const last = recent[recent.length - 1];
+  const lastBarAgeSeconds = Math.max(0, nowSec - (last.time + intervalSeconds));
 
-  // 1. Exact 14-period ATR (scale-invariant across constant spot/futures basis)
-  const trs: number[] = [];
-  for (let i = 1; i < recent.length; i++) {
-    const c = recent[i];
-    const prevClose = recent[i - 1].close;
-    const tr = Math.max(
-      c.high - c.low,
-      Math.abs(c.high - prevClose),
-      Math.abs(c.low - prevClose)
-    );
-    trs.push(tr);
-  }
-  const atrSlice = trs.slice(-14);
-  const atr14Numeric =
-    atrSlice.reduce((sum, v) => sum + v, 0) / Math.max(1, atrSlice.length);
+  // Wilder-smoothed ATR(14), seeded with the first 14 true ranges.
+  const atr14Numeric = calculateWilderAtr14(recent);
+  if (!Number.isFinite(atr14Numeric) || atr14Numeric <= 0) return null;
   const atr14 = fmt(atr14Numeric, decimals);
 
   // 2. Freshness & Spot-vs-Candle Basis Integrity Audit
-  const tfUpper = timeframe.toUpperCase();
-  const isFastIntraday =
-    tfUpper === 'M1' || tfUpper === 'M5' || tfUpper === 'M15';
+  const isIntraday =
+    tfUpper === 'M1' || tfUpper === 'M5' || tfUpper === 'M15' ||
+    tfUpper === 'M30' || tfUpper === 'H1';
   const maxFreshBarAgeSec =
-    tfUpper === 'M1'
-      ? 180
-      : tfUpper === 'M5'
-      ? 420
-      : tfUpper === 'M15'
-      ? 1080
-      : 4500;
+    tfUpper === 'M1' ? 180 :
+    tfUpper === 'M5' ? 420 :
+    tfUpper === 'M15' ? 1080 :
+    tfUpper === 'M30' ? 2700 :
+    tfUpper === 'H1' ? 5400 : 4500;
 
   const spotDrift = liveSpot ? Math.abs(liveSpot.mid - last.close) : 0;
   const hasSignificantSpotDrift = Boolean(
     liveSpot &&
       spotDrift > Math.max(atr14Numeric * 0.25, last.close * 0.0012)
   );
-  const isStaleIntradayWhenMarketOpen = Boolean(
-    liveSpot && isFastIntraday && lastBarAgeSeconds > maxFreshBarAgeSec
+  const isStaleIntraday = Boolean(
+    isIntraday && lastBarAgeSeconds > maxFreshBarAgeSec
   );
 
   // Filter out raw absolute candle levels whenever source is Futures (GC=F/CL=F), USDT proxy, stale intraday, or drifted from live Spot
@@ -719,14 +717,14 @@ function computeHybridMathSummary(
     feed.isFuturesProxy ||
       feed.isUsdtProxy ||
       hasSignificantSpotDrift ||
-      isStaleIntradayWhenMarketOpen
+      isStaleIntraday
   );
 
   const ohlcMode: Exclude<OhlcVerificationMode, 'disabled'> = basisFiltered
     ? 'atr_spot_only'
     : 'live_spot';
 
-  const hasVerifiedSpotPrice = Boolean(liveSpot || !basisFiltered);
+  const hasVerifiedSpotPrice = Boolean(liveSpot);
   const effectiveLatestClose = liveSpot
     ? fmt(liveSpot.mid, decimals)
     : fmt(last.close, decimals);
@@ -741,7 +739,7 @@ function computeHybridMathSummary(
   // If basisFiltered (e.g. XAU/USD GC=F futures +$13 spread & 10m delay), NEVER emit shifted candle price levels!
   if (basisFiltered) {
     const promptLines = [
-      `VERIFIED MARKET VOLATILITY & LIVE SPOT TELEMETRY (${pair} · ${timeframe}):`,
+      `OHLC VOLATILITY REFERENCE (${pair} · ${timeframe}; absolute price levels filtered):`,
       liveSpot
         ? `- Real-Time Institutional Spot Quote (${liveSpot.source}, ${liveSpot.ageSeconds}s old): Mid ${fmt(
             liveSpot.mid,
@@ -750,8 +748,9 @@ function computeHybridMathSummary(
             liveSpot.ask,
             decimals
           )})`
-        : `- Note: Direct unauthenticated Spot OHLC is unavailable for ${pair}; raw futures/proxy price levels were filtered out to prevent basis drift.`,
-      `- Verified ${timeframe} 14-Period ATR Volatility Width: ${atr14} (Recommended minimum SL buffer beyond structure wick/OB: >= 0.35x ATR = ${fmt(
+        : `- Note: An independent live spot quote is unavailable; raw futures/proxy or stale candle price levels were filtered out to prevent basis drift.`,
+      `- Completed-candle age: ${lastBarAgeSeconds}s; intraday freshness threshold exceeded or candle price basis was not spot-aligned.`,
+      `- Feed-derived Wilder ATR(14) reference (volatility context only, not a live-verified price level): ${atr14} (0.35x ATR reference buffer = ${fmt(
         atr14Numeric * 0.35,
         decimals
       )})`,
@@ -785,130 +784,14 @@ function computeHybridMathSummary(
     };
   }
 
-  // 3. Fresh, Spot-Aligned Candle Series: Compute Exact Fractal Swings, EQH/EQL & Unmitigated FVGs
-  const rawSwingHighs: Array<{ idx: number; price: number }> = [];
-  const rawSwingLows: Array<{ idx: number; price: number }> = [];
-
-  for (let i = 2; i < recent.length - 2; i++) {
-    const h = recent[i].high;
-    if (
-      h >= recent[i - 1].high &&
-      h >= recent[i - 2].high &&
-      h >= recent[i + 1].high &&
-      h >= recent[i + 2].high
-    ) {
-      rawSwingHighs.push({ idx: i, price: h });
-    }
-
-    const l = recent[i].low;
-    if (
-      l <= recent[i - 1].low &&
-      l <= recent[i - 2].low &&
-      l <= recent[i + 1].low &&
-      l <= recent[i + 2].low
-    ) {
-      rawSwingLows.push({ idx: i, price: l });
-    }
-  }
-
-  const swingHighs = rawSwingHighs
-    .slice(-5)
-    .reverse()
-    .map((s) => fmt(s.price, decimals));
-  const swingLows = rawSwingLows
-    .slice(-5)
-    .reverse()
-    .map((s) => fmt(s.price, decimals));
-
-  const eqTolerance = Math.max(atr14Numeric * 0.18, last.close * 0.00015);
-  const equalHighPools: string[] = [];
-  for (let i = 0; i < rawSwingHighs.length; i++) {
-    for (let j = i + 1; j < rawSwingHighs.length; j++) {
-      if (
-        j - i >= 2 &&
-        Math.abs(rawSwingHighs[i].price - rawSwingHighs[j].price) <= eqTolerance
-      ) {
-        const avg = (rawSwingHighs[i].price + rawSwingHighs[j].price) / 2;
-        let swept = false;
-        for (let k = rawSwingHighs[j].idx + 1; k < recent.length; k++) {
-          if (recent[k].high > avg + eqTolerance * 0.6) {
-            swept = true;
-            break;
-          }
-        }
-        const tag = `${fmt(avg, decimals)}${
-          swept ? ' (swept)' : ' (active BSL/EQH)'
-        }`;
-        if (!equalHighPools.includes(tag) && equalHighPools.length < 3) {
-          equalHighPools.push(tag);
-        }
-      }
-    }
-  }
-
-  const equalLowPools: string[] = [];
-  for (let i = 0; i < rawSwingLows.length; i++) {
-    for (let j = i + 1; j < rawSwingLows.length; j++) {
-      if (
-        j - i >= 2 &&
-        Math.abs(rawSwingLows[i].price - rawSwingLows[j].price) <= eqTolerance
-      ) {
-        const avg = (rawSwingLows[i].price + rawSwingLows[j].price) / 2;
-        let swept = false;
-        for (let k = rawSwingLows[j].idx + 1; k < recent.length; k++) {
-          if (recent[k].low < avg - eqTolerance * 0.6) {
-            swept = true;
-            break;
-          }
-        }
-        const tag = `${fmt(avg, decimals)}${
-          swept ? ' (swept)' : ' (active SSL/EQL)'
-        }`;
-        if (!equalLowPools.includes(tag) && equalLowPools.length < 3) {
-          equalLowPools.push(tag);
-        }
-      }
-    }
-  }
-
-  const unmitigatedBullishFvgs: string[] = [];
-  const unmitigatedBearishFvgs: string[] = [];
-  const minGap = atr14Numeric * 0.12;
-
-  for (let i = 2; i < recent.length; i++) {
-    const c1 = recent[i - 2];
-    const c3 = recent[i];
-
-    if (c3.low - c1.high >= minGap) {
-      let mitigated = false;
-      for (let k = i + 1; k < recent.length; k++) {
-        if (recent[k].low <= c1.high) {
-          mitigated = true;
-          break;
-        }
-      }
-      if (!mitigated) {
-        unmitigatedBullishFvgs.push(
-          `${fmt(c1.high, decimals)}–${fmt(c3.low, decimals)}`
-        );
-      }
-    }
-
-    if (c1.low - c3.high >= minGap) {
-      let mitigated = false;
-      for (let k = i + 1; k < recent.length; k++) {
-        if (recent[k].high >= c1.low) {
-          mitigated = true;
-          break;
-        }
-      }
-      if (!mitigated) {
-        unmitigatedBearishFvgs.push(
-          `${fmt(c3.high, decimals)}–${fmt(c1.low, decimals)}`
-        );
-      }
-    }
-  }
+  // 3. Confirmed pivots, HH/HL vs LH/LL, BOS/CHoCH, liquidity and FVG state.
+  const structure = analyzeOhlcStructure(recent, atr14Numeric, decimals);
+  const swingHighs = structure.swingHighs;
+  const swingLows = structure.swingLows;
+  const equalHighPools = structure.equalHighPools;
+  const equalLowPools = structure.equalLowPools;
+  const unmitigatedBullishFvgs = structure.bullishFvgs;
+  const unmitigatedBearishFvgs = structure.bearishFvgs;
 
   const recentRangeHigh = fmt(Math.max(...recent.map((b) => b.high)), decimals);
   const recentRangeLow = fmt(Math.min(...recent.map((b) => b.low)), decimals);
@@ -918,18 +801,25 @@ function computeHybridMathSummary(
   const bearFvgSlice = unmitigatedBearishFvgs.slice(-4);
 
   const promptBlock = [
-    `VERIFIED LIVE SPOT OHLC MATHEMATICAL FEED (${pair} · ${timeframe} · ${effectiveSource}):`,
+    `SPOT OHLC MARKET DATA (${pair} · ${timeframe} · ${effectiveSource}):`,
+    `- Independent live-quote cross-check: ${liveSpot ? 'AVAILABLE' : 'NOT AVAILABLE; OHLC source has not been independently spot-verified'}.`,
     liveSpot
       ? `- Real-Time Spot Quote (${liveSpot.ageSeconds}s old): ${effectiveLatestClose} (Bid ${fmt(
           liveSpot.bid,
           decimals
         )} / Ask ${fmt(liveSpot.ask, decimals)}) | Latest ${timeframe} Bar High/Low: ${latestHigh} / ${latestLow}`
-      : `- Live Spot Close (${lastBarAgeSeconds}s bar age): ${effectiveLatestClose} (Latest Bar High: ${latestHigh}, Low: ${latestLow})`,
+      : `- Latest OHLC close (completed-bar age ${lastBarAgeSeconds}s; no independent live-quote cross-check): ${effectiveLatestClose} (Latest Bar High: ${latestHigh}, Low: ${latestLow})`,
+    `- Completed-candle age: ${lastBarAgeSeconds}s; stale intraday feeds are excluded from absolute-level analysis.`,
     `- 90-Bar Visible Window High / Low: ${recentRangeHigh} / ${recentRangeLow}`,
-    `- Exact 14-Period ATR (${timeframe}): ${atr14} (Recommended minimum SL structural buffer beyond swing/OB: >= 0.35x ATR = ${fmt(
+    `- Wilder ATR(14) (${timeframe}): ${atr14} (0.35x ATR reference buffer = ${fmt(
       atr14Numeric * 0.35,
       decimals
     )})`,
+    `- Confirmed market structure: ${structure.trendContext}`,
+    ...structure.structureEvents.map((event) => '- Structure event: ' + event),
+    '- Structure labels are based on confirmed two-left/two-right pivots; the latest two bars are not used as unconfirmed pivots.',
+    '- BOS requires a completed candle close beyond a confirmed swing. A wick-only breach is not BOS.',
+    '- CHoCH marks a close against the preceding swing sequence; it is a possible transition, not proof of reversal.',
     swingHighs.length > 0
       ? `- Exact Recent Fractal Swing Highs: ${swingHighs.join(', ')}`
       : '',
@@ -937,16 +827,16 @@ function computeHybridMathSummary(
       ? `- Exact Recent Fractal Swing Lows: ${swingLows.join(', ')}`
       : '',
     bullFvgSlice.length > 0
-      ? `- Mathematical Unmitigated Bullish FVGs: ${bullFvgSlice.join(', ')}`
+      ? `- Bullish FVGs (untouched or partially mitigated; fully filled zones excluded): ${bullFvgSlice.join(', ')}`
       : '',
     bearFvgSlice.length > 0
-      ? `- Mathematical Unmitigated Bearish FVGs: ${bearFvgSlice.join(', ')}`
+      ? `- Bearish FVGs (untouched or partially mitigated; fully filled zones excluded): ${bearFvgSlice.join(', ')}`
       : '',
     equalHighPools.length > 0
-      ? `- Equal High Liquidity Clusters (EQH): ${equalHighPools.join(', ')}`
+      ? `- Buy-side liquidity pools: ${equalHighPools.join(', ')}`
       : '',
     equalLowPools.length > 0
-      ? `- Equal Low Liquidity Clusters (EQL): ${equalLowPools.join(', ')}`
+      ? `- Sell-side liquidity pools: ${equalLowPools.join(', ')}`
       : '',
     `CRITICAL LIVE vs HISTORICAL GUARD: First compare the screenshot's visible Y-axis price and instrument against Live Spot Reference (${effectiveLatestClose}). ONLY apply these exact OHLC pip numbers if the screenshot depicts ${pair} near this exact price regime (within ~1.5% and matching broker scale). If the user uploaded a historical backtest chart or a broker feed with a slight pip offset, ALWAYS trust the screenshot's printed Y-axis numbers!`,
   ]
