@@ -2,12 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  ExternalLink,
   RotateCcw,
   X,
 } from 'lucide-react';
 import {
-  EventAiMacroBrief,
   MacroCalendarEvent,
   formatFullDateTimeInZone,
   formatRelativeCountdown,
@@ -18,10 +16,6 @@ interface NewsEventOverviewProps {
   event: MacroCalendarEvent | null;
   timezone: string;
   nowMs: number;
-  aiBrief: EventAiMacroBrief | null;
-  isBriefLoading: boolean;
-  onRefreshBrief: (event: MacroCalendarEvent) => void;
-  briefError?: string | null;
   fullBleed?: boolean;
   onCloseMobile?: () => void;
 }
@@ -58,10 +52,6 @@ export function NewsEventOverview({
   event,
   timezone,
   nowMs,
-  aiBrief,
-  isBriefLoading,
-  onRefreshBrief,
-  briefError,
   fullBleed = false,
   onCloseMobile,
 }: NewsEventOverviewProps) {
