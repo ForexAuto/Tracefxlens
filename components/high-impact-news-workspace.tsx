@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   ChevronRight,
   ChevronDown,
+  CalendarDays,
 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import {
@@ -399,16 +400,11 @@ export function HighImpactNewsWorkspace() {
         rightAction={
           <button
             type="button"
-            disabled={isRefreshing}
-            onClick={() => void loadCalendar(true)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+            onClick={() => router.push('/news-data')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white whitespace-nowrap shrink-0"
           >
-            <RotateCcw
-              className={`h-3.5 w-3.5 text-sky-400 ${
-                isRefreshing ? 'animate-spin' : ''
-              }`}
-            />
-            <span>{isRefreshing ? 'Syncing...' : 'Refresh Feed'}</span>
+            <CalendarDays className="h-3.5 w-3.5 text-sky-400" />
+            <span>News Data</span>
           </button>
         }
       />
