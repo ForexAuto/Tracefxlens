@@ -40,8 +40,8 @@ function formatLiveCountdown(timestampUtcMs: number, nowMs: number, isAllDayOrTe
   const days = Math.floor(totalMinutes / 1_440);
   const hours = Math.floor((totalMinutes % 1_440) / 60);
   const minutes = totalMinutes % 60;
-  if (days > 0) return `${days}d `NaNh `NaNm`;
-  if (hours > 0) return `${hours}h `NaNm`;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
   if (minutes > 0) return `${minutes}m`;
   return 'Less than 1m';
 }
