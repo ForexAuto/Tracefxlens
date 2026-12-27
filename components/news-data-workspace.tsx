@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ArrowLeft, Download, Search, RefreshCw, CalendarDays, BrainCircuit, ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
 import type { MacroCalendarEvent } from '@/lib/macro-news';
 
@@ -52,6 +53,7 @@ export function NewsDataWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
@@ -80,9 +82,7 @@ export function NewsDataWorkspace() {
 
   const visibleIds = tab === 'events' ? filteredEvents.map((item) => String(item.id)) : filteredPredictions.map((item) => item.id);
   const toggleSelected = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
-  const toggleAllVisible = () => setSelected((current) => visibleIds.length > 0 && visibleIds.every((id) => current.includes(id))
-    ? current.filter((id) => !visibleIds.includes(id))
-    : [...new Set([...current, ...visibleIds])]);
+  const toggleAllVisible = () => setSelected(visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id)) ? [] : visibleIds);
   const deleteRecords = (ids: string[]) => {
     if (!ids.length || deleting) return;
     setPendingDeleteIds(ids);
@@ -95,7 +95,7 @@ export function NewsDataWorkspace() {
       const response = await fetch('/api/news/data/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: tab === 'events' ? 'event' : 'prediction', ids }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to delete selected records.');
-      setPendingDeleteIds(null); setSelected([]); setExpanded(null); await load();
+      setPendingDeleteIds(null); setSelected([]); setIsSelectionMode(false); setExpanded(null); await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
     finally { setDeleting(false); }
   };
@@ -121,7 +121,7 @@ export function NewsDataWorkspace() {
           <ArrowLeft className="h-3.5 w-3.5 text-sky-400" /> USD Macro News
         </Link>
       } />
-      <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <main className={`w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 ${isSelectionMode ? 'pb-32' : ''}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl">News Data</h1>
@@ -152,32 +152,28 @@ export function NewsDataWorkspace() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'events' ? 'Search event or currency...' : 'Search event, pair, model...'} className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-9 pr-3 text-xs text-white outline-none focus:border-sky-500" />
             </div>
+            <button type="button" onClick={() => { setIsSelectionMode((value) => !value); setSelected([]); }} className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-3 text-xs font-semibold ${isSelectionMode ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700'}`}>{isSelectionMode ? 'Cancel selection' : 'Select'}</button>
             <button type="button" onClick={tab === 'events' ? exportEvents : exportPredictions} disabled={tab === 'events' ? filteredEvents.length === 0 : filteredPredictions.length === 0} className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-800 bg-[#111726] px-3 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-40">
               <Download className="h-3.5 w-3.5 text-sky-400" /> Export CSV
             </button>
           </div>
         </div>
 
-        {visibleIds.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 py-2">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={visibleIds.every((id) => selected.includes(id))} onChange={toggleAllVisible} className="h-4 w-4 accent-sky-400" /> Select all on this page</label>
-          <div className="flex items-center gap-3"><span className="text-xs text-slate-500">{selected.length} selected</span>
-            <button type="button" onClick={() => void deleteRecords(selected)} disabled={!selected.length || deleting} className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-rose-500/30 px-3 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-35"><Trash2 className="h-3.5 w-3.5" /> {deleting ? 'Deleting…' : 'Delete Selected'}</button>
-          </div>
-        </div>}
+
         {error && <div role="alert" className="border-b border-rose-500/30 py-3 text-sm text-rose-300">{error}</div>}
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading saved news data...</div> :
           tab === 'events' ? (
             <section aria-label="Saved calendar events" className="divide-y divide-slate-800/70">
               {filteredEvents.map(({ id, event_payload: event }) => (
                 <div key={id} className="flex items-center gap-3 py-4">
-                  <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="h-4 w-4 shrink-0 accent-sky-400" />
+                  {isSelectionMode && <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="h-4 w-4 shrink-0 accent-sky-400" />}
                   <button key={id} type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left hover:bg-white/[0.02]">
                     <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="truncate text-sm font-semibold text-white">{event.title}</span><span className="text-[10px] font-semibold text-sky-300">{event.currency}</span><span className="text-[10px] text-slate-500">{event.impact}</span></div>
                       <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · Event ID {event.eventId} · Record {id}</div>
                       <div className="mt-1 text-[11px] text-slate-500">Actual: {event.actual || '—'} · Forecast: {event.forecast || '—'} · Previous: {event.previous || '—'}</div>
                     </div><ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
                   </button>
-                  <button type="button" onClick={() => void deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
+                  {!isSelectionMode && <button type="button" onClick={() => deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
                 </div>
               ))}
               {filteredEvents.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved events match this search.</p>}
@@ -191,7 +187,7 @@ export function NewsDataWorkspace() {
                 const signal = prediction.signal || 'OUTLOOK';
                 const signalClass = signal === 'BUY' ? 'text-emerald-400' : signal === 'SELL' ? 'text-rose-400' : 'text-slate-300';
                 return <div key={record.id} className="flex items-start gap-3 py-4">
-                  <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />
+                  {isSelectionMode && <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
                   <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <button type="button" onClick={() => setExpanded(open ? null : record.id)} className="min-w-0 flex-1 text-left">
@@ -206,7 +202,7 @@ export function NewsDataWorkspace() {
                     </button>
                     <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} className="rounded-md p-2 text-slate-500 hover:text-white"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
                   </div>
-                  <button type="button" onClick={() => void deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
+                  {!isSelectionMode && <button type="button" onClick={() => deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
                   </div>
                   {open && <div className="ml-7 mt-4 space-y-3 border-l border-slate-700 pl-4">
                     <p className="text-sm leading-relaxed text-slate-300">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
@@ -233,27 +229,38 @@ export function NewsDataWorkspace() {
         </div>
         <p className="border-t border-slate-800/70 pt-3 text-[11px] text-slate-600">Prediction versions are historical records. Original forecasts and evaluation results are preserved rather than edited in place.</p>
       </main>
-      <AnimatePresence>
-        {pendingDeleteIds && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !deleting && setPendingDeleteIds(null)} className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
-          <motion.div role="dialog" aria-modal="true" aria-labelledby="delete-news-data-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#111726] p-5 shadow-2xl sm:p-6">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-400"><Trash2 className="h-5 w-5" /></div>
-              <div className="min-w-0 flex-1">
-                <h2 id="delete-news-data-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">{pendingDeleteIds.length === 1 ? (tab === 'events' ? 'Delete Saved Event?' : 'Delete Prediction?') : 'Delete Selected Records?'}</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">This will permanently delete {pendingDeleteIds.length === 1 ? (tab === 'events' ? 'this saved event' : 'this prediction') : (pendingDeleteIds.length + ' selected ' + (tab === 'events' ? 'events' : 'predictions'))} from News Data. {tab === 'events' ? 'Linked predictions and evaluations will also be deleted.' : 'Associated evaluation records will also be deleted.'} This action cannot be undone.</p>
-              </div>
+      {isSelectionMode && visibleIds.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/80 bg-[#0B111D]/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-12px_32px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
+            <div className="flex shrink-0 items-center gap-2">
+              <button type="button" onClick={() => { setIsSelectionMode(false); setSelected([]); }} className="min-h-[42px] rounded-xl border border-slate-700 bg-[#111827] px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-slate-600 hover:text-white">Cancel</button>
+              <button type="button" onClick={toggleAllVisible} className="min-h-[42px] rounded-xl border border-slate-700 bg-[#111827] px-3 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-600">{selected.length === visibleIds.length ? 'Deselect all' : 'Select all'}</button>
+              <button type="button" disabled={selected.length === 0 || deleting} onClick={() => deleteRecords(selected)} className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /> Delete ({selected.length})</button>
             </div>
-            <div className="mt-4 rounded-xl border border-slate-800/90 bg-[#0B101B] px-3.5 py-3 text-xs text-slate-300">
-              <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Records selected</span><span className="font-semibold tabular-nums text-white">{pendingDeleteIds.length}</span></div>
-              <div className="mt-2 flex items-center justify-between gap-3"><span className="text-slate-500">Record type</span><span className="font-semibold text-white">{tab === 'events' ? 'Saved Events' : 'Predictions'}</span></div>
-            </div>
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" disabled={deleting} onClick={() => setPendingDeleteIds(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={deleting} onClick={() => void confirmDeleteRecords()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-400 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{deleting ? 'Deleting...' : 'Delete Permanently'}</button>
-            </div>
-          </motion.div>
-        </motion.div>}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteIds)}
+        title={pendingDeleteIds?.length === 1 ? (tab === 'events' ? 'Delete saved event?' : 'Delete prediction?') : 'Delete selected records?'}
+        description={pendingDeleteIds ? `Permanently delete ${pendingDeleteIds.length} selected ${tab === 'events' ? 'event' : 'prediction'} ${pendingDeleteIds.length === 1 ? 'record' : 'records'} from News Data? ${tab === 'events' ? 'Linked predictions and evaluations will also be deleted. ' : 'Associated evaluation records will also be deleted. '}This cannot be undone.` : ''}
+        confirmLabel={deleting ? 'Deleting…' : pendingDeleteIds?.length === 1 ? 'Delete record' : 'Delete selected'}
+        cancelLabel="Keep records"
+        variant="danger"
+        isLoading={deleting}
+        onCancel={() => !deleting && setPendingDeleteIds(null)}
+        onConfirm={confirmDeleteRecords}
+      />
+      <ConfirmDialog
+        open={Boolean(error)}
+        title="Unable to complete action"
+        description={error}
+        confirmLabel="Okay"
+        showCancel={false}
+        onConfirm={() => setError('')}
+        onCancel={() => setError('')}
+      />
 
     </div>
   );
