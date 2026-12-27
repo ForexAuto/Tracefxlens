@@ -356,8 +356,47 @@ export function NewsEventOverview({
       </section>
 
 
+      {/* Official indicator specifications */}
+      <section className={`${fullBleed ? 'py-5' : 'p-5 sm:p-6'} space-y-3.5 text-xs leading-relaxed`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold text-slate-200">Official Indicator Specifications</h3>
+          <span className="text-[11px] text-slate-500">{event.frequency}</span>
+        </div>
 
+        <div>
+          <span className="font-semibold text-slate-200">What It Measures: </span>
+          <span className="text-slate-300">{event.officialOverview}</span>
+        </div>
 
+        <div>
+          <span className="font-semibold text-slate-200">Usual Effect: </span>
+          <span className="text-slate-300">{event.usualEffect}</span>
+        </div>
+
+        <div>
+          <span className="font-semibold text-slate-200">Why Traders Care: </span>
+          <span className="text-slate-300">{event.whyTradersCare}</span>
+        </div>
+
+        <div>
+          <span className="font-semibold text-slate-200">Killzone Protocol: </span>
+          <span className="text-amber-300/95">{event.killzoneGuidance}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+          <span>Source: <span className="text-slate-300">{event.sourceAgency}</span></span>
+          {event.sourceUrl && (
+            <a
+              href={event.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-sky-400 transition-colors hover:text-sky-300 whitespace-nowrap"
+            >
+              Official Agency ↗
+            </a>
+          )}
+        </div>
+      </section>
 
     </div>
   );
