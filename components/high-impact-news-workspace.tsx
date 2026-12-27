@@ -186,7 +186,7 @@ export function HighImpactNewsWorkspace() {
       setEvents(fetched);
       setIsReady(true);
       try {
-        window.sessionStorage.setItem('tracefx.news.events-cache', JSON.stringify(fetched));
+        window.sessionStorage.setItem('tracefx.news.events-cache.high-only.v1', JSON.stringify(fetched));
       } catch {}
 
     } catch (err: unknown) {
@@ -205,7 +205,7 @@ export function HighImpactNewsWorkspace() {
   // refresh quietly in the background so returning from event details feels instant.
   useEffect(() => {
     try {
-      const cached = window.sessionStorage.getItem('tracefx.news.events-cache');
+      const cached = window.sessionStorage.getItem('tracefx.news.events-cache.high-only.v1');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) {
