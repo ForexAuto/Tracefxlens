@@ -431,7 +431,7 @@ async function fetchRateExpectations(
     recentRepricing,
     averageFiveDayChangeBps,
     fetchedAtMs: Date.now(),
-    promptBlock: lines.join('\\n'),
+    promptBlock: lines.join('\n'),
   };
 }
 
