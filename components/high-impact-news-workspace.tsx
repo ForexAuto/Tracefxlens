@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   RotateCcw,
@@ -152,7 +152,6 @@ export function HighImpactNewsWorkspace() {
   const router = useRouter();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const eventsRef = useRef<MacroCalendarEvent[]>([]);
 
   const loadCalendar = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) {
@@ -184,7 +183,6 @@ export function HighImpactNewsWorkspace() {
         seenIds.add(id);
         return id === item.eventId ? item : { ...item, eventId: id };
       });
-      eventsRef.current = fetched;
       setEvents(fetched);
 
     } catch (err: unknown) {
