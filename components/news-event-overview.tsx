@@ -380,11 +380,7 @@ export function NewsEventOverview({
             <span className="font-semibold text-slate-100">Why Traders Care: </span>
             {event.whyTradersCare}
           </p>
-
-          <p className="text-[14px] leading-[1.85] text-slate-200 sm:text-[15px]">
-            <span className="font-semibold text-slate-100">Killzone Protocol: </span>
-            <span className="text-amber-300/95">{event.killzoneGuidance}</span>
-          </p>
+ 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-3 text-[11px] text-slate-400">
