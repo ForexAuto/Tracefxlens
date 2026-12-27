@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   RotateCcw,
@@ -151,6 +151,7 @@ export function HighImpactNewsWorkspace() {
 
   const router = useRouter();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const hasRestoredScroll = useRef(false);
 
 
   const loadCalendar = useCallback(async (forceRefresh = false) => {
@@ -214,10 +215,11 @@ export function HighImpactNewsWorkspace() {
       }
     } catch {}
 
-    const savedScroll = Number(window.sessionStorage.getItem('tracefx.news.scroll-y') || 0);
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => window.scrollTo(0, savedScroll));
-    });
+    // Disable browser/Next automatic scroll restoration; this page restores its
+    // own position after the cached calendar has been committed to the DOM.
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
     void loadCalendar(false);
 
     // Keep page-wide calendar calculations fresh without rerendering the
@@ -239,11 +241,40 @@ export function HighImpactNewsWorkspace() {
     window.addEventListener('scroll', saveScroll, { passive: true });
     window.addEventListener('pagehide', saveScroll);
     return () => {
-      saveScroll();
       window.removeEventListener('scroll', saveScroll);
       window.removeEventListener('pagehide', saveScroll);
     };
   }, []);
+
+  // Restore only after the cached/fetched event rows have rendered. Retry while
+  // the document is still shorter than the saved position, since images/fonts
+  // and responsive layout can increase the page height on the next frames.
+  useEffect(() => {
+    if (!isReady || hasRestoredScroll.current) return;
+    hasRestoredScroll.current = true;
+
+    let frame = 0;
+    let cancelled = false;
+    let rafId = 0;
+    let attempts = 0;
+    const savedScroll = Number(window.sessionStorage.getItem('tracefx.news.scroll-y') || 0);
+    const restore = () => {
+      if (cancelled) return;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (maxScroll >= savedScroll || attempts >= 40) {
+        window.scrollTo({ top: Math.min(savedScroll, maxScroll), left: 0, behavior: 'instant' as ScrollBehavior });
+        return;
+      }
+      attempts += 1;
+      rafId = window.requestAnimationFrame(restore);
+    };
+    rafId = window.requestAnimationFrame(restore);
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isReady, events.length]);
 
   const todayKey = useMemo(
     () => formatEventDateKeyInZone(nowMs, timezone),
@@ -342,9 +373,10 @@ export function HighImpactNewsWorkspace() {
   }, [filteredEvents, horizon, timezone, todayKey, nowMs]);
 
   const handleSelectRow = (ev: MacroCalendarEvent) => {
-    // Hand the already-rendered event to the detail route before navigation.
-    // This avoids waiting for a second database lookup on the critical path.
+    // Persist scroll synchronously before Next.js begins its route transition.
+    // Cleanup is too late because the router may already have moved the page.
     try {
+      window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY));
       window.sessionStorage.setItem(`tracefx.news.event:${ev.eventId}`, JSON.stringify(ev));
     } catch {}
     router.push(`/news/${encodeURIComponent(ev.eventId)}`);
