@@ -253,7 +253,7 @@ export function NewsDataWorkspace() {
                 );
               })}
               {filteredPredictions.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved predictions match this search.</p>}
-            </section>  </section>
+            </section>
           )
         }
         <div className="flex items-center justify-between border-t border-slate-800/70 pt-4">
