@@ -1599,12 +1599,12 @@ Trigger & Tight Stop
             </div>
 
             {/* Primary Thumb-Zone CTA -> Transforms into Stop Analysis during active scan */}
-            <div>
+            <div className="flex justify-center">
               {isBusy ? (
                 <button
                   type="button"
                   onClick={requestStopAnalysis}
-                  className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-rose-500/45 bg-rose-500/15 px-5 py-3 text-sm font-semibold text-rose-100 transition-all duration-150 hover:bg-rose-500/25 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111726] whitespace-nowrap"
+                  className="flex min-h-[48px] w-fit max-w-full items-center justify-center gap-2 rounded-xl border border-rose-500/45 bg-rose-500/15 px-5 py-3 text-sm font-semibold text-rose-100 transition-all duration-150 hover:bg-rose-500/25 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111726] whitespace-nowrap"
                 >
                   <Square className="h-3.5 w-3.5 fill-current text-rose-400" />
                   <span>

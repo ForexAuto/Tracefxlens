@@ -352,14 +352,16 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
             <div className="p-5 space-y-5">
               {/* Native 1-Tap Chrome Install CTA when available */}
               {deferredPrompt && (
+                <div className="flex justify-center">
                 <button
                   type="button"
                   onClick={() => void triggerInstallOrGuide()}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap"
+                  className="flex min-h-[44px] w-fit max-w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap"
                 >
                   <Download className="h-4 w-4" />
                   <span>Install App Now</span>
                 </button>
+                </div>
               )}
 
               {/* Embedded Preview Iframe Notice */}
@@ -466,7 +468,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setSheetOpen(false)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-800 bg-[#111726] py-2 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white transition-colors"
+                className="mx-auto block min-h-[40px] w-fit rounded-xl border border-slate-800 bg-[#111726] px-5 py-2 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white transition-colors"
               >
                 Done
               </button>

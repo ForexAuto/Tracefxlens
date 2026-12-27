@@ -102,7 +102,7 @@ export function StopConfirmDialog({
               Stopping now will terminate the live model stream before final entry, stop-loss, and take-profit coordinates are generated.
             </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={onCancel}

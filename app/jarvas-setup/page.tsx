@@ -58,7 +58,7 @@ export default function JarvasSetupPage() {
           <button
             type="submit"
             disabled={busy || !secret.trim()}
-            className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            className="mx-auto block w-fit min-w-40 rounded-xl bg-primary px-5 py-2.5 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? 'Connecting…' : 'Register Telegram webhook'}
           </button>

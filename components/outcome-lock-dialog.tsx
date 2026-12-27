@@ -121,7 +121,7 @@ export function OutcomeLockDialog({
               </span>
             </div>
 
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 disabled={isSaving}

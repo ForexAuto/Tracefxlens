@@ -131,7 +131,7 @@ export function LoginForm() {
           <button
             type="submit"
             disabled={loading || !email.trim() || !password}
-            className="mt-2 flex h-12 w-full items-center justify-center rounded-xl bg-cyan-400 px-4 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-55"
+            className="mx-auto mt-2 flex h-11 w-fit min-w-40 items-center justify-center rounded-xl bg-cyan-400 px-4 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-55"
           >
             {loading ? 'Signing in…' : 'Sign in'}
           </button>

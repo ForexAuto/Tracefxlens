@@ -120,12 +120,12 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="mt-6 flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
           {showCancel && <button
             type="button"
             onClick={onCancel}
             disabled={isLoading}
-            className="w-full sm:w-auto min-h-[42px] rounded-xl border border-slate-700/80 bg-[#0D1320] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800/70 whitespace-nowrap disabled:opacity-50"
+            className="w-fit max-w-full min-h-[42px] rounded-xl border border-slate-700/80 bg-[#0D1320] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800/70 whitespace-nowrap disabled:opacity-50"
           >
             {cancelLabel}
           </button>}
@@ -133,7 +133,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className={`w-full sm:w-auto min-h-[42px] flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap disabled:opacity-60 ${variantStyles.confirmBtn}`}
+            className={`w-fit max-w-full min-h-[42px] flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap disabled:opacity-60 ${variantStyles.confirmBtn}`}
           >
             {isLoading ? (
               <>
