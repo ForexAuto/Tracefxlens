@@ -183,6 +183,10 @@ export function NewsEventOverview({
               {event.title}
             </h2>
 
+            <div className="mt-1 font-[family-name:var(--font-mono)] text-[10px] font-medium tracking-wide text-slate-500 tabular-nums">
+              EVENT ID · {event.eventId}
+            </div>
+
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 tabular-nums">
               <span className="font-[family-name:var(--font-mono)] text-slate-300">
                 {fullScheduledStr}
