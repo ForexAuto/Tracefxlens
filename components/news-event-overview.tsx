@@ -292,7 +292,7 @@ export function NewsEventOverview({
           </select>
         </label>
 
-        {newsPrediction ? (
+        {newsPrediction && (
           <div className="space-y-4 py-2">
             <div className={`relative overflow-hidden py-4 sm:py-5 ${newsPrediction.prediction.signal === 'BUY' ? 'text-emerald-300' : newsPrediction.prediction.signal === 'SELL' ? 'text-rose-300' : 'text-slate-200'}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -340,8 +340,6 @@ export function NewsEventOverview({
             </div>
             
           </div>
-        ) : (
-          
         )}
 
         {predictionError && <p role="alert" className="text-xs leading-relaxed text-rose-300">{predictionError}</p>}
@@ -354,9 +352,6 @@ export function NewsEventOverview({
           <RotateCcw className={`h-3.5 w-3.5 ${predictionLoading ? 'animate-spin' : ''}`} />
           {predictionLoading ? 'Analysing selected instrument...' : newsPrediction ? 'Refresh Outlook' : 'Generate Outlook'}
         </button>
-        {!isSupportedNewsHighImpactEvent(event) && !newsPrediction && (
-          
-        )}
         
       </section>
 
