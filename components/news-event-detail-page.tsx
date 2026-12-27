@@ -14,6 +14,12 @@ export function NewsEventDetailPage({ eventId }: { eventId: string }) {
   const [brief, setBrief] = useState<EventAiMacroBrief | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadEvent = useCallback(async () => {
     setLoading(true);
@@ -91,7 +97,7 @@ export function NewsEventDetailPage({ eventId }: { eventId: string }) {
               <NewsEventOverview
                 event={event}
                 timezone="LOCAL"
-                nowMs={Date.now()}
+                nowMs={nowMs}
                 aiBrief={brief}
                 isBriefLoading={briefLoading}
                 onRefreshBrief={(selectedEvent) => void refreshBrief(selectedEvent)}
