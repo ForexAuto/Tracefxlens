@@ -708,7 +708,7 @@ function computeHybridMathSummary(
     liveSpot &&
       spotDrift > Math.max(atr14Numeric * 0.25, last.close * 0.0012)
   );
-  const isStaleIntradayWhenMarketOpen = Boolean(
+  const isStaleIntraday = Boolean(
     isIntraday && lastBarAgeSeconds > maxFreshBarAgeSec
   );
 
@@ -717,7 +717,7 @@ function computeHybridMathSummary(
     feed.isFuturesProxy ||
       feed.isUsdtProxy ||
       hasSignificantSpotDrift ||
-      isStaleIntradayWhenMarketOpen
+      isStaleIntraday
   );
 
   const ohlcMode: Exclude<OhlcVerificationMode, 'disabled'> = basisFiltered
@@ -749,7 +749,8 @@ function computeHybridMathSummary(
             decimals
           )})`
         : `- Note: An independent live spot quote is unavailable; raw futures/proxy or stale candle price levels were filtered out to prevent basis drift.`,
-      `- Feed-derived Wilder ATR(14) reference: ${atr14} (Recommended minimum SL buffer beyond structure wick/OB: >= 0.35x ATR = ${fmt(
+      `- Completed-candle age: ${lastBarAgeSeconds}s; intraday freshness threshold exceeded or candle price basis was not spot-aligned.`,
+      `- Feed-derived Wilder ATR(14) reference (volatility context only, not a live-verified price level): ${atr14} (0.35x ATR reference buffer = ${fmt(
         atr14Numeric * 0.35,
         decimals
       )})`,
