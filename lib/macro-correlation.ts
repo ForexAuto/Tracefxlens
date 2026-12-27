@@ -372,7 +372,7 @@ async function fetchRateExpectations(
     if (!quarter) continue;
     const year = candidate.getUTCFullYear();
     contracts.push({
-      ticker: `SR3${quarter.code}${String(year).slice(-2)}.CBT`,
+      ticker: `SR3${quarter.code}${String(year).slice(-2)}.CME`,
       label: `${quarter.label} ${year}`,
     });
   }
@@ -387,7 +387,7 @@ async function fetchRateExpectations(
     const previousRate = bars.length >= 2 ? 100 - bars[bars.length - 2].close : null;
     const fiveSessionRate = bars.length >= 6 ? 100 - bars[bars.length - 6].close : null;
     return {
-      contract: contract.ticker.replace('.CBT', ''),
+      contract: contract.ticker.replace('.CME', ''),
       referenceQuarter: contract.label,
       impliedSofrPct: latestRate,
       change1dBps: previousRate === null ? null : (latestRate - previousRate) * 100,
