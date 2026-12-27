@@ -505,13 +505,21 @@ async function fetchYahooOhlc(
  * rate-limit, and server failures; invalid symbols and malformed payloads
  * fall through immediately to the secondary feed.
  */
+interface TwelveDataDiagnostics {
+  attempts: number;
+  outcome: 'success' | 'unavailable' | 'invalid_response' | 'not_configured';
+  lastHttpStatus?: number;
+  error?: string;
+}
+
 async function fetchTwelveDataOhlc(
   pair: string,
   timeframe: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  diagnostics?: TwelveDataDiagnostics
 ): Promise<RawCandleFeedResult | null> {
   const apiKey = process.env.TWELVE_DATA_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!apiKey) { if (diagnostics) diagnostics.outcome = 'not_configured'; return null; }
 
   const intervalMap: Record<string, string> = {
     M1: '1min', M5: '5min', M15: '15min', M30: '30min',
@@ -520,7 +528,7 @@ async function fetchTwelveDataOhlc(
   const tf = timeframe.toUpperCase();
   const interval = intervalMap[tf];
   const cleanPair = pair.trim().toUpperCase();
-  if (!interval || !/^[A-Z0-9]{2,12}\/[A-Z0-9]{2,12}$/.test(cleanPair)) return null;
+  if (!interval || !/^[A-Z0-9]{2,12}\/[A-Z0-9]{2,12}$/.test(cleanPair)) { if (diagnostics) diagnostics.outcome = 'invalid_response'; return null; }
 
   const url = new URL('https://api.twelvedata.com/time_series');
   url.searchParams.set('symbol', cleanPair);
@@ -530,7 +538,8 @@ async function fetchTwelveDataOhlc(
   url.searchParams.set('apikey', apiKey);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (signal.aborted) return null;
+    if (diagnostics) diagnostics.attempts = attempt + 1;
+    if (signal.aborted) { if (diagnostics) { diagnostics.outcome = 'unavailable'; diagnostics.error = 'request_aborted'; } return null; }
     const attemptController = new AbortController();
     const onAbort = () => attemptController.abort();
     signal.addEventListener('abort', onAbort, { once: true });
@@ -543,9 +552,10 @@ async function fetchTwelveDataOhlc(
         cache: 'no-store',
       });
 
+      if (diagnostics) diagnostics.lastHttpStatus = response.status;
       if (!response.ok) {
         const transient = response.status === 429 || response.status >= 500;
-        if (!transient || attempt === 2) return null;
+        if (!transient || attempt === 2) { if (diagnostics) { diagnostics.outcome = 'unavailable'; diagnostics.error = `http_${response.status}`; } return null; }
         await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
         continue;
       }
@@ -570,12 +580,12 @@ async function fetchTwelveDataOhlc(
           errorCode === 429 || errorCode >= 500 ||
           message.includes('rate limit') ||
           message.includes('temporarily unavailable');
-        if (!transient || attempt === 2) return null;
+        if (!transient || attempt === 2) { if (diagnostics) { diagnostics.outcome = 'unavailable'; diagnostics.error = `provider_${errorCode || 'error'}`; } return null; }
         await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
         continue;
       }
 
-      if (!Array.isArray(payload.values) || payload.values.length < 20) return null;
+      if (!Array.isArray(payload.values) || payload.values.length < 20) { if (diagnostics) { diagnostics.outcome = 'invalid_response'; diagnostics.error = 'insufficient_candles'; } return null; }
 
       const parsed: OhlcBar[] = [];
       for (const value of payload.values) {
@@ -591,7 +601,7 @@ async function fetchTwelveDataOhlc(
           ![open, high, low, close].every((n) => Number.isFinite(n) && n > 0) ||
           high < Math.max(open, close, low) ||
           low > Math.min(open, close, high)
-        ) return null;
+        ) { if (diagnostics) { diagnostics.outcome = 'invalid_response'; diagnostics.error = 'malformed_candle'; } return null; }
         parsed.push({ time: Math.floor(timestamp / 1000), open, high, low, close });
       }
 
@@ -608,17 +618,17 @@ async function fetchTwelveDataOhlc(
         M1: 60, M5: 300, M15: 900, M30: 1800,
         H1: 3600, H4: 14400, D1: 86400, W1: 604800,
       };
-      if (age < -60) return null;
-      if (timeframeSeconds[tf] <= 1800 && age > timeframeSeconds[tf] * 3) return null;
+      if (age < -60 || (timeframeSeconds[tf] <= 1800 && age > timeframeSeconds[tf] * 3)) { if (diagnostics) { diagnostics.outcome = 'invalid_response'; diagnostics.error = 'stale_or_future_candle'; } return null; }
 
+      if (diagnostics) diagnostics.outcome = 'success';
       return {
         bars,
         source: 'Twelve Data Spot OHLC',
         isFuturesProxy: false,
         isUsdtProxy: false,
       };
-    } catch {
-      if (signal.aborted || attempt === 2) return null;
+    } catch (error) {
+      if (signal.aborted || attempt === 2) { if (diagnostics) { diagnostics.outcome = 'unavailable'; diagnostics.error = signal.aborted ? 'request_timeout_or_aborted' : 'network_error'; } return null; }
       await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
     } finally {
       clearTimeout(timeout);
@@ -974,6 +984,51 @@ function computeHybridMathSummary(
  * Fetches verified live Spot quote + OHLC candles & mathematical SMC metrics with a strict 3.2s timeout.
  * Automatically filters out delayed futures / USDT basis-drifted absolute price levels.
  */
+export interface OhlcProviderDiagnostic {
+  provider: string;
+  status: 'passed' | 'failed' | 'skipped';
+  attempts?: number;
+  httpStatus?: number;
+  error?: string;
+  candleCount?: number;
+  latestCandleAt?: string;
+  candleAgeSeconds?: number;
+}
+
+/** Runs the same primary/fallback OHLC provider sequence without calculating trading signals. */
+export async function diagnoseOhlcFeed(pair: string, timeframe: string) {
+  const cleanPair = pair.trim().toUpperCase();
+  const cleanTf = timeframe.trim().toUpperCase();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  const providers: OhlcProviderDiagnostic[] = [];
+  try {
+    const twelveMeta: TwelveDataDiagnostics = { attempts: 0, outcome: 'unavailable' };
+    const twelve = await fetchTwelveDataOhlc(cleanPair, cleanTf, controller.signal, twelveMeta);
+    providers.push({ provider: 'Twelve Data', status: twelve ? 'passed' : twelveMeta.outcome === 'not_configured' ? 'skipped' : 'failed', attempts: twelveMeta.attempts, httpStatus: twelveMeta.lastHttpStatus, error: twelveMeta.error || (twelveMeta.outcome === 'not_configured' ? 'api_key_not_configured' : undefined), ...(twelve ? { candleCount: twelve.bars.length, latestCandleAt: new Date(twelve.bars[twelve.bars.length - 1].time * 1000).toISOString(), candleAgeSeconds: Math.max(0, Math.floor(Date.now()/1000)-twelve.bars[twelve.bars.length-1].time) } : {}) });
+    let selected = twelve;
+    if (!selected) {
+      const yahoo = await fetchYahooOhlc(cleanPair, cleanTf, controller.signal);
+      providers.push({ provider: 'Yahoo Finance', status: yahoo ? 'passed' : 'failed', ...(yahoo ? { candleCount: yahoo.bars.length, latestCandleAt: new Date(yahoo.bars[yahoo.bars.length - 1].time * 1000).toISOString(), candleAgeSeconds: Math.max(0, Math.floor(Date.now()/1000)-yahoo.bars[yahoo.bars.length-1].time) } : { error: 'no_valid_candles' }) });
+      selected = yahoo;
+    } else {
+      providers.push({ provider: 'Yahoo Finance', status: 'skipped' });
+    }
+    if (!selected && CRYPTO_BASE_MAP[cleanPair]) {
+      const base = CRYPTO_BASE_MAP[cleanPair];
+      const coinbase = await fetchCoinbaseUsdOhlc(base, cleanTf, controller.signal);
+      providers.push({ provider: 'Coinbase USD', status: coinbase ? 'passed' : 'failed', ...(coinbase ? { candleCount: coinbase.bars.length, latestCandleAt: new Date(coinbase.bars[coinbase.bars.length-1].time*1000).toISOString(), candleAgeSeconds: Math.max(0, Math.floor(Date.now()/1000)-coinbase.bars[coinbase.bars.length-1].time) } : { error: 'no_valid_candles' }) });
+      selected = coinbase;
+      if (!selected) {
+        const binance = await fetchBinanceCryptoOhlc(base, cleanTf, controller.signal);
+        providers.push({ provider: 'Binance USDT proxy', status: binance ? 'passed' : 'failed', ...(binance ? { candleCount: binance.bars.length, latestCandleAt: new Date(binance.bars[binance.bars.length-1].time*1000).toISOString(), candleAgeSeconds: Math.max(0, Math.floor(Date.now()/1000)-binance.bars[binance.bars.length-1].time) } : { error: 'no_valid_candles' }) });
+        selected = binance;
+      }
+    }
+    return { pair: cleanPair, timeframe: cleanTf, apiKeyConfigured: Boolean(process.env.TWELVE_DATA_API_KEY?.trim()), selectedSource: selected?.source || null, overall: selected ? 'passed' : 'failed', providers, testedAt: new Date().toISOString() };
+  } finally { clearTimeout(timeout); }
+}
+
 export async function fetchHybridOhlcContext(
   pair: string,
   timeframe: string,
