@@ -342,6 +342,11 @@ export function HighImpactNewsWorkspace() {
   }, [filteredEvents, horizon, timezone, todayKey, nowMs]);
 
   const handleSelectRow = (ev: MacroCalendarEvent) => {
+    // Hand the already-rendered event to the detail route before navigation.
+    // This avoids waiting for a second database lookup on the critical path.
+    try {
+      window.sessionStorage.setItem(`tracefx.news.event:${ev.eventId}`, JSON.stringify(ev));
+    } catch {}
     router.push(`/news/${encodeURIComponent(ev.eventId)}`);
   };
 
