@@ -655,14 +655,10 @@ export function HighImpactNewsWorkspace() {
                         : '';
                       const isReleased = Boolean(ev.actual) || ev.timestampUtcMs <= nowMs;
                       return (
-                        <button
+                        <div
                           key={ev.eventId}
-                          type="button"
-                          onClick={() => handleSelectRow(ev)}
                           className={`flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors ${
-                            isSelected
-                              ? 'bg-sky-500/10'
-                              : 'hover:bg-slate-800/35'
+                            isSelected ? 'bg-sky-500/10' : ''
                           }`}
                         >
                           {/* Left: Time + Currency + Event Title */}
@@ -763,13 +759,20 @@ export function HighImpactNewsWorkspace() {
                               </span>
                             )}
 
-                            <ChevronRight
-                              className={`h-4 w-4 shrink-0 transition-colors ${
-                                isSelected ? 'text-sky-400' : 'text-slate-600'
-                              }`}
-                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSelectRow(ev)}
+                              aria-label={`View details for ${ev.title}`}
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-500/10 hover:text-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                            >
+                              <ChevronRight
+                                className={`h-4 w-4 transition-colors ${
+                                  isSelected ? 'text-sky-400' : 'text-slate-600'
+                                }`}
+                              />
+                            </button>
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
