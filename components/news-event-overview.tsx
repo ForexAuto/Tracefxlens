@@ -296,56 +296,135 @@ export function NewsEventOverview({
           </select>
         </label>
 
-        {newsPrediction && (
-          <div className="space-y-4 py-2">
-            <div className={`relative overflow-hidden py-4 sm:py-5 ${newsPrediction.prediction.signal === 'BUY' ? 'text-emerald-300' : newsPrediction.prediction.signal === 'SELL' ? 'text-rose-300' : 'text-slate-200'}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  
-                  <div className="mt-1 font-[family-name:var(--font-mono)] text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                    {(newsPrediction.prediction.selectedInstrument || selectedPair).replace('/', '')}
+        {newsPrediction && (() => {
+          const prediction = newsPrediction.prediction;
+          const signal = prediction.signal || (
+            prediction.marketReaction.pairBiases?.find((item) => item.symbol === selectedPair)?.bias === 'BULLISH'
+              ? 'BUY'
+              : prediction.marketReaction.pairBiases?.find((item) => item.symbol === selectedPair)?.bias === 'BEARISH'
+                ? 'SELL'
+                : 'NO_TRADE'
+          );
+          const pairBias = prediction.marketReaction.pairBiases?.find((item) => item.symbol === selectedPair)?.bias
+            || prediction.marketReaction.pairBiases?.[0]?.bias
+            || 'UNCONFIRMED';
+          const isBuy = signal === 'BUY';
+          const isSell = signal === 'SELL';
+          const signalTone = isBuy ? 'emerald' : isSell ? 'rose' : 'amber';
+          const confidence = typeof prediction.confidencePercent === 'number'
+            ? Math.max(0, Math.min(100, prediction.confidencePercent))
+            : null;
+          const outcomeLabel = prediction.outcome.primary.replace(/_/g, ' ');
+          return (
+            <div className="space-y-5 py-2">
+              {/* News signal hero — mirrors Smart Chart Analysis without turning this into an execution ticket */}
+              <div className="relative overflow-hidden border-b border-slate-800/70 bg-transparent px-0 pb-5 pt-2 sm:pb-6">
+                <div className={`pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full blur-3xl ${isBuy ? 'bg-emerald-400/[0.06]' : isSell ? 'bg-rose-400/[0.06]' : 'bg-amber-400/[0.06]'}`} />
+                <div className="relative">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-[family-name:var(--font-mono)] text-xs font-semibold tracking-[0.28em] text-slate-300 sm:text-sm">
+                        {(prediction.selectedInstrument || selectedPair).replace('/', '')}
+                      </p>
+                      <p className="mt-1.5 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">
+                        USD NEWS EVENT <span className="px-1 text-slate-700">/</span> H1 + M5 STRUCTURE
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 sm:text-xs">Confidence</p>
+                      <p title="Model confidence in this news-driven directional outlook; not a win-probability forecast" className={`mt-1 font-[family-name:var(--font-mono)] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl ${confidence === null ? 'text-slate-500' : confidence >= 80 ? 'text-emerald-400' : confidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>
+                        {confidence === null ? '—' : `${confidence}%`}
+                      </p>
+                      <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-slate-600">Version {newsPrediction.version}</p>
+                    </div>
                   </div>
-                </div>
-                <div className={`inline-flex min-w-[104px] items-center justify-center rounded-lg px-4 py-2.5 text-sm font-bold tracking-wide ${newsPrediction.prediction.signal === 'BUY' ? 'bg-emerald-400/10 text-emerald-300' : newsPrediction.prediction.signal === 'SELL' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-700/60 text-slate-200'}`}>
-                  {newsPrediction.prediction.signal || (newsPrediction.prediction.marketReaction.pairBiases?.[0]?.bias === 'BULLISH' ? 'BUY' : newsPrediction.prediction.marketReaction.pairBiases?.[0]?.bias === 'BEARISH' ? 'SELL' : 'NO TRADE')}
-                </div>
-              </div>
-              <div className="mt-4 flex items-end justify-between gap-3">
-                <div>
-                  
-                  <div className="mt-0.5 font-[family-name:var(--font-mono)] text-3xl font-bold tabular-nums text-white">
-                    {typeof newsPrediction.prediction.confidencePercent === 'number' ? `${newsPrediction.prediction.confidencePercent}%` : '—'}
-                  </div>
-                </div>
-                <div className="text-right text-[10px] leading-relaxed text-slate-500">
-                  <div>v{newsPrediction.version}</div>
-                  <div>{new Date(newsPrediction.generatedAt).toLocaleString()}</div>
-                </div>
-              </div>
-              <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-800">
-                <div className={`h-full rounded-full ${newsPrediction.prediction.signal === 'BUY' ? 'bg-emerald-400' : newsPrediction.prediction.signal === 'SELL' ? 'bg-rose-400' : 'bg-slate-400'}`} style={{ width: `${Math.max(0, Math.min(100, newsPrediction.prediction.confidencePercent || 0))}%` }} />
-              </div>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed">
-              <div className="border-l-2 border-sky-400/60 pl-3">
-                
-                <p className="text-slate-200">{newsPrediction.prediction.signalReason || newsPrediction.prediction.outcome.explanation}</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="border-l-2 border-emerald-400/50 pl-3">
-                  
-                  <p className="text-slate-300">{newsPrediction.prediction.confirmation || newsPrediction.prediction.tradingPlan.confirmationConditions?.[0] || 'Wait for price action to confirm after release.'}</p>
-                </div>
-                <div className="border-l-2 border-rose-400/50 pl-3">
-                  
-                  <p className="text-slate-300">{newsPrediction.prediction.invalidation || newsPrediction.prediction.marketReaction.invalidationConditions?.[0] || 'Reassess if price action contradicts the expected direction.'}</p>
-                </div>
-              </div>
-            </div>
-            
-          </div>
-        )}
 
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                      <h4 className={`font-[family-name:var(--font-display)] text-4xl font-extrabold leading-none tracking-tight sm:text-5xl ${isBuy ? 'text-emerald-400' : isSell ? 'text-rose-400' : 'text-amber-300'}`}>
+                        {signal === 'NO_TRADE' ? 'NO TRADE' : signal}
+                      </h4>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                        {prediction.signalReason || prediction.outcome.explanation}
+                      </p>
+                    </div>
+                    <div className="shrink-0 self-start -translate-y-1 text-right">
+                      <span className={`mb-1.5 ml-auto flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-[9px] font-bold tracking-tight ${isBuy ? 'border-emerald-400/45 bg-emerald-400/10 text-emerald-300' : isSell ? 'border-rose-400/45 bg-rose-400/10 text-rose-300' : 'border-amber-400/45 bg-amber-400/10 text-amber-300'}`}>
+                        {prediction.modelVersion || 'NEWS'}
+                      </span>
+                      <p className="text-[9px] text-slate-600">{new Date(newsPrediction.generatedAt).toLocaleString()}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800/90 ring-1 ring-inset ring-white/[0.04]" role="meter" aria-label="News prediction confidence" aria-valuemin={0} aria-valuemax={100} aria-valuenow={confidence ?? 0}>
+                    <div className={`h-full rounded-full transition-[width] duration-700 ${isBuy ? 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-300' : isSell ? 'bg-gradient-to-r from-rose-500 via-rose-400 to-rose-300' : 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-300'}`} style={{ width: `${confidence ?? 0}%` }} />
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[9px] font-medium uppercase tracking-[0.14em] text-slate-600">
+                    <span>Lower confidence</span><span>Higher confidence</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* News-specific context: event outcome and instrument reaction */}
+              <div className="grid grid-cols-1 divide-y divide-slate-800/70 border-y border-slate-800/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                <div className="py-4 sm:pr-5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Expected Event Outcome</p>
+                  <p className="mt-1.5 font-[family-name:var(--font-mono)] text-sm font-bold text-slate-100">{outcomeLabel}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{prediction.outcome.explanation}</p>
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-[10px] tabular-nums">
+                    <div><p className="text-slate-500">Positive</p><p className="mt-0.5 font-semibold text-emerald-300">{prediction.outcome.probabilities.positive}%</p></div>
+                    <div><p className="text-slate-500">In line</p><p className="mt-0.5 font-semibold text-slate-200">{prediction.outcome.probabilities.inline}%</p></div>
+                    <div><p className="text-slate-500">Negative</p><p className="mt-0.5 font-semibold text-rose-300">{prediction.outcome.probabilities.negative}%</p></div>
+                  </div>
+                </div>
+                <div className="py-4 sm:pl-5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Selected Pair Reaction</p>
+                  <p className={`mt-1.5 font-[family-name:var(--font-mono)] text-sm font-bold ${pairBias === 'BULLISH' ? 'text-emerald-300' : pairBias === 'BEARISH' ? 'text-rose-300' : 'text-amber-300'}`}>{pairBias.replace(/_/g, ' ')}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{prediction.marketReaction.explanation}</p>
+                  <p className="mt-3 text-[10px] text-slate-500">Instrument: <span className="font-semibold text-slate-300">{selectedPair.replace('/', '')}</span></p>
+                </div>
+              </div>
+
+              {/* Distinct news-analysis rationale and trading conditions */}
+              <div className="space-y-4 text-xs leading-relaxed">
+                <div className="border-l-2 border-sky-400/60 pl-3">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300">Analysis Rationale</p>
+                  <p className="text-slate-200">{prediction.signalReason || prediction.outcome.explanation}</p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="border-l-2 border-emerald-400/50 pl-3">
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">Confirmation</p>
+                    <p className="text-slate-300">{prediction.confirmation || prediction.tradingPlan.confirmationConditions?.[0] || 'Wait for post-release price action to confirm.'}</p>
+                  </div>
+                  <div className="border-l-2 border-rose-400/50 pl-3">
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-300">Invalidation</p>
+                    <p className="text-slate-300">{prediction.invalidation || prediction.marketReaction.invalidationConditions?.[0] || 'Reassess if price action contradicts the expected direction.'}</p>
+                  </div>
+                </div>
+                <div className="border-t border-slate-800/70 pt-4">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Post-Release Approach</p>
+                  <p className="text-slate-300">{prediction.tradingPlan.entryApproach}</p>
+                </div>
+                {prediction.tradingPlan.risks.length > 0 && (
+                  <div className="border-t border-slate-800/70 pt-4">
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300">Key Risks</p>
+                    <ul className="space-y-1.5 text-slate-400">
+                      {prediction.tradingPlan.risks.map((risk, index) => <li key={index}>• {risk}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {prediction.evidence.missingData.length > 0 && (
+                  <div className="border-t border-slate-800/70 pt-4">
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Evidence Limitations</p>
+                    <ul className="space-y-1.5 text-slate-500">
+                      {prediction.evidence.missingData.map((item, index) => <li key={index}>• {item}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
         {predictionError && <p role="alert" className="text-xs leading-relaxed text-rose-300">{predictionError}</p>}
         <div className="flex justify-center">
         <button
