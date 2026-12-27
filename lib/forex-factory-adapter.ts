@@ -275,7 +275,7 @@ async function fetchLiveCalendarActuals(
       fromDate.toISOString()
     )}&to=${encodeURIComponent(
       toDate.toISOString()
-    )}&countries=US,EU,GB,JP,AU,CA,CH,NZ,CN`;
+    )}&countries=US`;
 
     const res = await fetch(url, {
       headers: {
@@ -390,11 +390,17 @@ export async function fetchNormalizedMacroCalendar(options?: {
   const fromDate = new Date(now.getTime() - 3 * 86_400_000);
   const toDate = new Date(now.getTime() + 13 * 86_400_000);
 
-  const [npmEvents, ffWeeklyJson, liveActuals] = await Promise.all([
+  const [npmEventsRaw, ffWeeklyJsonRaw, liveActualsRaw] = await Promise.all([
     tryFetchViaForexFactoryNpm(fromDate, toDate),
     fetchFairEconomyWeeklyJson(),
     fetchLiveCalendarActuals(fromDate, toDate),
   ]);
+
+  // TraceFX Lens trades USD-driven news only. Filter at the adapter boundary so
+  // non-USD records never enter enrichment, matching, deduplication, or UI state.
+  const npmEvents = npmEventsRaw.filter((event) => event.currency.trim().toUpperCase() === 'USD');
+  const ffWeeklyJson = ffWeeklyJsonRaw.filter((event) => (event.country || '').trim().toUpperCase() === 'USD');
+  const liveActuals = liveActualsRaw.filter((event) => (event.currency || '').trim().toUpperCase() === 'USD');
 
   const mergedEvents: MacroCalendarEvent[] = [];
   const usedLiveIds = new Set<string>();
