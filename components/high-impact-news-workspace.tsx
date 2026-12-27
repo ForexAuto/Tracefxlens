@@ -13,7 +13,6 @@ import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { NewsEventOverview } from '@/components/news-event-overview';
 import {
   EventAiMacroBrief,
-  MAJOR_NEWS_CURRENCIES,
   MacroCalendarEvent,
   NewsHorizon,
   formatDayHeadingInZone,
@@ -147,12 +146,8 @@ export function HighImpactNewsWorkspace() {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters: High Impact ON by default, with Medium & Holiday toggles
+  // Calendar range and text search controls
   const [horizon, setHorizon] = useState<NewsHorizon>('this_week');
-  const [showHigh, setShowHigh] = useState<boolean>(true);
-  const [showMedium, setShowMedium] = useState<boolean>(false);
-  const [showHolidays, setShowHolidays] = useState<boolean>(false);
-  const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const timezone = 'LOCAL';
 
@@ -277,22 +272,14 @@ export function HighImpactNewsWorkspace() {
     const q = searchQuery.trim().toLowerCase();
 
     return events.filter((ev) => {
-      // 1. Impact tier filter
-      if (ev.impact === 'High' && !showHigh) return false;
-      if (ev.impact === 'Medium' && !showMedium) return false;
-      if (ev.impact === 'Holiday' && !showHolidays) return false;
+      // Keep low-impact releases out of the calendar; all other tiers are shown.
       if (ev.impact === 'Low') return false;
 
-      // 2. Horizon date range filter
+      // 1. Horizon date range filter
       const evDateKey = formatEventDateKeyInZone(ev.timestampUtcMs, timezone);
       if (evDateKey < startDateKey || evDateKey > endDateKey) return false;
 
-      // 3. Currency filter
-      if (currencyFilter !== 'ALL' && ev.currency !== currencyFilter) {
-        return false;
-      }
-
-      // 4. Search query
+      // 2. Search query
       if (q) {
         const hay = `${ev.title} ${ev.currency} ${ev.countryName} ${ev.sourceAgency}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -305,10 +292,6 @@ export function HighImpactNewsWorkspace() {
     horizon,
     nowMs,
     timezone,
-    showHigh,
-    showMedium,
-    showHolidays,
-    currencyFilter,
     searchQuery,
   ]);
 
@@ -334,11 +317,9 @@ export function HighImpactNewsWorkspace() {
     });
 
     const sourceForDayGroups =
-      currencyFilter === 'ALL'
-        ? orderedEvents.filter((ev) => ev.currency !== 'USD')
-        : orderedEvents;
+      orderedEvents.filter((ev) => ev.currency !== 'USD');
 
-    if (currencyFilter === 'ALL') {
+    {
       const usdItems = orderedEvents.filter((ev) => ev.currency === 'USD');
       if (usdItems.length > 0) {
         groups.push({
@@ -368,7 +349,7 @@ export function HighImpactNewsWorkspace() {
     }
 
     return groups;
-  }, [filteredEvents, currencyFilter, horizon, timezone, todayKey, nowMs]);
+  }, [filteredEvents, horizon, timezone, todayKey, nowMs]);
 
   const selectedEvent = useMemo(() => {
     const topVisible = groupedDays[0]?.items[0] || filteredEvents[0] || null;
@@ -448,10 +429,6 @@ export function HighImpactNewsWorkspace() {
 
   const handleResetFilters = () => {
     setHorizon('this_week');
-    setShowHigh(true);
-    setShowMedium(true);
-    setShowHolidays(true);
-    setCurrencyFilter('ALL');
     setSearchQuery('');
   };
 
@@ -485,9 +462,9 @@ export function HighImpactNewsWorkspace() {
           </h1>
         </div>
 
-        {/* Interactive Filter & Search Bar */}
+        {/* Calendar Range and Search */}
         <section
-          aria-label="Calendar filters"
+          aria-label="Calendar range and search"
           className="border-b border-slate-800/70 bg-transparent pb-4 space-y-3.5"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -542,76 +519,9 @@ export function HighImpactNewsWorkspace() {
               ))}
             </div>
 
-            {/* Impact Tier Filter Buttons (High Default + Medium + Holidays) */}
-            <div
-              role="group"
-              aria-label="Impact tier filter"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              <button
-                type="button"
-                aria-pressed={showHigh}
-                onClick={() => setShowHigh((v) => !v)}
-                className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  showHigh
-                    ? 'border-rose-500/45 bg-rose-500/15 text-rose-300'
-                    : 'border-slate-800 bg-[#0D1320] text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                High Impact
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={showMedium}
-                onClick={() => setShowMedium((v) => !v)}
-                className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  showMedium
-                    ? 'border-amber-500/45 bg-amber-500/15 text-amber-300'
-                    : 'border-slate-800 bg-[#0D1320] text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                + Medium
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={showHolidays}
-                onClick={() => setShowHolidays((v) => !v)}
-                className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  showHolidays
-                    ? 'border-slate-600 bg-slate-800 text-slate-200'
-                    : 'border-slate-800 bg-[#0D1320] text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                + Bank Holidays
-              </button>
-            </div>
           </div>
 
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            {/* Currency Filter Buttons */}
-            <div
-              role="group"
-              aria-label="Currency filter"
-              className="flex flex-wrap items-center gap-1"
-            >
-              {MAJOR_NEWS_CURRENCIES.map((ccy) => (
-                <button
-                  key={ccy}
-                  type="button"
-                  onClick={() => setCurrencyFilter(ccy)}
-                  className={`min-h-[34px] rounded-lg px-2.5 py-1 font-[family-name:var(--font-mono)] text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
-                    currencyFilter === ccy
-                      ? 'bg-slate-200 text-slate-950 font-semibold'
-                      : 'bg-[#0D1320] text-slate-400 hover:text-slate-200 border border-slate-800/80'
-                  }`}
-                >
-                  {ccy}
-                </button>
-              ))}
-            </div>
-
             {/* Search Input */}
             <div className="relative w-full md:w-64 shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
