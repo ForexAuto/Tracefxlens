@@ -550,8 +550,7 @@ export function HighImpactNewsWorkspace() {
                       return (
                         <div
                           key={ev.eventId}
-                          className={`flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors ${
-                          }`}
+                          className="flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors"
                         >
                           {/* Left: Time + Currency + Event Title */}
                           <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -605,9 +604,7 @@ export function HighImpactNewsWorkspace() {
                               </div>
 
                               <div
-                                className={`mt-0.5 text-sm font-medium leading-snug ${
-                                  'text-slate-100'
-                                }`}
+                                className="mt-0.5 text-sm font-medium leading-snug text-slate-100"
                               >
                                 {ev.title}
                               </div>
@@ -658,9 +655,7 @@ export function HighImpactNewsWorkspace() {
                               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-500/10 hover:text-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                             >
                               <ChevronRight
-                                className={`h-4 w-4 transition-colors ${
-                                  'text-slate-600'
-                                }`}
+                                className="h-4 w-4 text-slate-600 transition-colors"
                               />
                             </button>
                           </div>
