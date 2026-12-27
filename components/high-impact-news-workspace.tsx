@@ -737,19 +737,6 @@ export function HighImpactNewsWorkspace() {
                                     </span>
                                   </>
                                 )}
-                                {ev.period && (
-                                  <>
-                                    <span
-                                      className="text-slate-600"
-                                      aria-hidden="true"
-                                    >
-                                      ·
-                                    </span>
-                                    <span className="font-[family-name:var(--font-mono)] text-slate-400">
-                                      {ev.period}
-                                    </span>
-                                  </>
-                                )}
                               </div>
 
                               <div
