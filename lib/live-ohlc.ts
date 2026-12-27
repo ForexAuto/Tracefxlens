@@ -499,26 +499,156 @@ async function fetchYahooOhlc(
   return null;
 }
 
+
+/**
+ * Twelve Data is the default OHLC source. Retry only transient transport,
+ * rate-limit, and server failures; invalid symbols and malformed payloads
+ * fall through immediately to the secondary feed.
+ */
+async function fetchTwelveDataOhlc(
+  pair: string,
+  timeframe: string,
+  signal: AbortSignal
+): Promise<RawCandleFeedResult | null> {
+  const apiKey = process.env.TWELVE_DATA_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const intervalMap: Record<string, string> = {
+    M1: '1min', M5: '5min', M15: '15min', M30: '30min',
+    H1: '1h', H4: '4h', D1: '1day', W1: '1week',
+  };
+  const tf = timeframe.toUpperCase();
+  const interval = intervalMap[tf];
+  const cleanPair = pair.trim().toUpperCase();
+  if (!interval || !/^[A-Z0-9]{2,12}\/[A-Z0-9]{2,12}$/.test(cleanPair)) return null;
+
+  const url = new URL('https://api.twelvedata.com/time_series');
+  url.searchParams.set('symbol', cleanPair);
+  url.searchParams.set('interval', interval);
+  url.searchParams.set('outputsize', '100');
+  url.searchParams.set('timezone', 'UTC');
+  url.searchParams.set('apikey', apiKey);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (signal.aborted) return null;
+    const attemptController = new AbortController();
+    const onAbort = () => attemptController.abort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timeout = setTimeout(() => attemptController.abort(), 1200);
+
+    try {
+      const response = await fetch(url.toString(), {
+        signal: attemptController.signal,
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        const transient = response.status === 429 || response.status >= 500;
+        if (!transient || attempt === 2) return null;
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        continue;
+      }
+
+      const payload = (await response.json()) as {
+        status?: string;
+        code?: number;
+        message?: string;
+        values?: Array<{
+          datetime?: string;
+          open?: string;
+          high?: string;
+          low?: string;
+          close?: string;
+        }>;
+      };
+
+      if (payload?.status === 'error') {
+        const errorCode = Number(payload.code);
+        const message = (payload.message || '').toLowerCase();
+        const transient =
+          errorCode === 429 || errorCode >= 500 ||
+          message.includes('rate limit') ||
+          message.includes('temporarily unavailable');
+        if (!transient || attempt === 2) return null;
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        continue;
+      }
+
+      if (!Array.isArray(payload.values) || payload.values.length < 20) return null;
+
+      const parsed: OhlcBar[] = [];
+      for (const value of payload.values) {
+        const timeText = value.datetime?.trim();
+        if (!timeText) return null;
+        const timestamp = Date.parse(timeText.replace(' ', 'T') + 'Z');
+        const open = Number(value.open);
+        const high = Number(value.high);
+        const low = Number(value.low);
+        const close = Number(value.close);
+        if (
+          !Number.isFinite(timestamp) || timestamp <= 0 ||
+          ![open, high, low, close].every((n) => Number.isFinite(n) && n > 0) ||
+          high < Math.max(open, close, low) ||
+          low > Math.min(open, close, high)
+        ) return null;
+        parsed.push({ time: Math.floor(timestamp / 1000), open, high, low, close });
+      }
+
+      parsed.sort((a, b) => a.time - b.time);
+      const bars = parsed.filter(
+        (bar, index) => index === 0 || bar.time > parsed[index - 1].time
+      ).slice(-100);
+      if (bars.length < 20) return null;
+
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const newest = bars[bars.length - 1];
+      const age = nowSeconds - newest.time;
+      const timeframeSeconds: Record<string, number> = {
+        M1: 60, M5: 300, M15: 900, M30: 1800,
+        H1: 3600, H4: 14400, D1: 86400, W1: 604800,
+      };
+      if (age < -60) return null;
+      if (timeframeSeconds[tf] <= 1800 && age > timeframeSeconds[tf] * 3) return null;
+
+      return {
+        bars,
+        source: 'Twelve Data Spot OHLC',
+        isFuturesProxy: false,
+        isUsdtProxy: false,
+      };
+    } catch {
+      if (signal.aborted || attempt === 2) return null;
+      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+  return null;
+}
+
 async function fetchBestCandleFeed(
   cleanPair: string,
   cleanTf: string,
   signal: AbortSignal
 ): Promise<RawCandleFeedResult | null> {
+  // Twelve Data is the primary OHLC provider for every supported market.
+  const twelveData = await fetchTwelveDataOhlc(cleanPair, cleanTf, signal);
+  if (twelveData) return twelveData;
+
+  // Yahoo is the first fallback after Twelve Data's three transient attempts.
+  const yahoo = await fetchYahooOhlc(cleanPair, cleanTf, signal);
+  if (yahoo) return yahoo;
+
+  // Preserve existing exchange-specific crypto fallbacks after Yahoo.
   const cryptoBase = CRYPTO_BASE_MAP[cleanPair];
   if (cryptoBase) {
-    // 1. Primary Crypto: Coinbase Exchange True USD Spot (zero USDT Tether basis spread)
     const coinbase = await fetchCoinbaseUsdOhlc(cryptoBase, cleanTf, signal);
     if (coinbase) return coinbase;
-
-    // 2. Secondary Crypto: Yahoo True USD Spot (e.g. BNB-USD or fallback)
-    const yahooCrypto = await fetchYahooOhlc(cleanPair, cleanTf, signal);
-    if (yahooCrypto) return yahooCrypto;
-
-    // 3. Tertiary Crypto: Binance USDT Proxy (flagged as USDT proxy for basis filtering)
     return fetchBinanceCryptoOhlc(cryptoBase, cleanTf, signal);
   }
-
-  return fetchYahooOhlc(cleanPair, cleanTf, signal);
+  return null;
 }
 
 function computeHybridMathSummary(
@@ -854,7 +984,7 @@ export async function fetchHybridOhlcContext(
   if (!cleanPair) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3200);
+  const timer = setTimeout(() => controller.abort(), 6500);
   const onParentAbort = () => controller.abort();
   parentSignal?.addEventListener('abort', onParentAbort, { once: true });
 
@@ -903,7 +1033,7 @@ export async function fetchTopDownCrtOhlcContext(
   const cleanExecTf = (executionTf || 'M5').trim().toUpperCase() || 'M5';
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3400);
+  const timer = setTimeout(() => controller.abort(), 7500);
   const onParentAbort = () => controller.abort();
   parentSignal?.addEventListener('abort', onParentAbort, { once: true });
 
