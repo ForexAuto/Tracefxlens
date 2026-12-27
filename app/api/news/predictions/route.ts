@@ -161,7 +161,9 @@ export async function POST(req: NextRequest) {
       m5Market?.promptBlock,
     ].filter((value): value is string => Boolean(value));
     const missingMarketData = [
-      !macroFeed ? 'Live DXY / US10Y / USD policy-expectations context was unavailable for this request.' : '',
+      !macroFeed?.rawSnapshots.dxy ? 'Live DXY context was unavailable for this request.' : '',
+      !macroFeed?.rawSnapshots.us10y ? 'Live US10Y Treasury-yield context was unavailable for this request.' : '',
+      !macroFeed?.rawSnapshots.rateExpectations ? 'USD market-implied policy-rate expectations were unavailable for this request.' : '',
       !h1Market ? 'Selected-instrument H1 OHLC context was unavailable.' : '',
       !m5Market ? 'Selected-instrument M5 OHLC context was unavailable.' : '',
     ].filter(Boolean);
