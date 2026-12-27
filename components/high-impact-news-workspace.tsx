@@ -187,7 +187,6 @@ export function HighImpactNewsWorkspace() {
       eventsRef.current = fetched;
       setEvents(fetched);
 
-      setSelectedEventId(null);
     } catch (err: unknown) {
       setError(
         err instanceof Error
