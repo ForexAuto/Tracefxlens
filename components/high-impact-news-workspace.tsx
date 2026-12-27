@@ -16,7 +16,6 @@ import {
   MAJOR_NEWS_CURRENCIES,
   MacroCalendarEvent,
   NewsHorizon,
-  TIMEZONE_PRESETS,
   formatDayHeadingInZone,
   formatEventDateKeyInZone,
   formatEventTimeInZone,
@@ -24,8 +23,6 @@ import {
   formatShortWeekdayDateInZone,
   resolveEffectiveTimezone,
 } from '@/lib/macro-news';
-
-const NEWS_TZ_STORAGE_KEY = 'tracefx_news_tz_v1';
 
 interface CalendarApiResponse {
   events: MacroCalendarEvent[];
@@ -157,7 +154,7 @@ export function HighImpactNewsWorkspace() {
   const [showHolidays, setShowHolidays] = useState<boolean>(false);
   const [currencyFilter, setCurrencyFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [timezone, setTimezone] = useState<string>('LOCAL');
+  const timezone = 'LOCAL';
 
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [mobileOverviewOpen, setMobileOverviewOpen] = useState<boolean>(false);
@@ -235,17 +232,9 @@ export function HighImpactNewsWorkspace() {
     }
   }, []);
 
-  // Boot timezone preference and initial calendar load asynchronously
+  // Load the calendar using the device's local timezone.
   useEffect(() => {
     const bootTimer = window.setTimeout(() => {
-      try {
-        const savedTz = window.localStorage.getItem(NEWS_TZ_STORAGE_KEY);
-        if (savedTz) {
-          setTimezone(savedTz);
-        }
-      } catch {
-        // Ignore storage access restrictions
-      }
       void loadCalendar(false);
     }, 0);
 
@@ -273,15 +262,6 @@ export function HighImpactNewsWorkspace() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileOverviewOpen]);
-
-  const handleTimezoneChange = (nextTz: string) => {
-    setTimezone(nextTz);
-    try {
-      window.localStorage.setItem(NEWS_TZ_STORAGE_KEY, nextTz);
-    } catch {
-      // Ignore storage restrictions
-    }
-  };
 
   const todayKey = useMemo(
     () => formatEventDateKeyInZone(nowMs, timezone),
@@ -503,25 +483,6 @@ export function HighImpactNewsWorkspace() {
           <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
             Upcoming Macro News
           </h1>
-        </div>
-
-        {/* Compact Display Timezone Control */}
-        <div className="flex justify-end">
-          <label htmlFor="news-timezone-select" className="flex items-center gap-3 text-xs text-slate-400">
-            <span>Display Timezone</span>
-            <select
-              id="news-timezone-select"
-              value={timezone}
-              onChange={(e) => handleTimezoneChange(e.target.value)}
-              className="min-h-[38px] min-w-[180px] rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none tabular-nums"
-            >
-              {TIMEZONE_PRESETS.map((tz) => (
-                <option key={tz.id} value={tz.id}>
-                  {tz.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
 
         {/* Interactive Filter & Search Bar */}
