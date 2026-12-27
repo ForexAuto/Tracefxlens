@@ -396,11 +396,11 @@ export async function fetchNormalizedMacroCalendar(options?: {
     fetchLiveCalendarActuals(fromDate, toDate),
   ]);
 
-  // TraceFX Lens trades USD-driven news only. Filter at the adapter boundary so
-  // non-USD records never enter enrichment, matching, deduplication, or UI state.
-  const npmEvents = npmEventsRaw.filter((event) => event.currency.trim().toUpperCase() === 'USD');
-  const ffWeeklyJson = ffWeeklyJsonRaw.filter((event) => (event.country || '').trim().toUpperCase() === 'USD');
-  const liveActuals = liveActualsRaw.filter((event) => (event.currency || '').trim().toUpperCase() === 'USD');
+  // TraceFX Lens stores High-impact USD news only. Filter at the adapter boundary so
+  // lower-impact and non-USD records never enter enrichment, matching, deduplication, or UI state.
+  const npmEvents = npmEventsRaw.filter((event) => event.currency.trim().toUpperCase() === 'USD' && event.impact === 'High');
+  const ffWeeklyJson = ffWeeklyJsonRaw.filter((event) => (event.country || '').trim().toUpperCase() === 'USD' && normalizeImpactTier(event.impact) === 'High');
+  const liveActuals = liveActualsRaw.filter((event) => (event.currency || '').trim().toUpperCase() === 'USD' && typeof event.importance === 'number' && event.importance >= 1);
 
   const mergedEvents: MacroCalendarEvent[] = [];
   const usedLiveIds = new Set<string>();
