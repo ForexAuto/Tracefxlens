@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
@@ -53,6 +54,7 @@ export function NewsDataWorkspace() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -81,19 +83,19 @@ export function NewsDataWorkspace() {
   const toggleAllVisible = () => setSelected((current) => visibleIds.length > 0 && visibleIds.every((id) => current.includes(id))
     ? current.filter((id) => !visibleIds.includes(id))
     : [...new Set([...current, ...visibleIds])]);
-  const deleteRecords = async (ids: string[]) => {
+  const deleteRecords = (ids: string[]) => {
     if (!ids.length || deleting) return;
-    const kind = tab === 'events' ? 'saved event' : 'prediction';
-    const message = ids.length === 1
-      ? 'Permanently delete this ' + kind + '?' + (tab === 'events' ? ' Linked predictions and evaluations will also be deleted.' : ' Its evaluation will also be deleted.')
-      : 'Permanently delete ' + ids.length + ' selected ' + kind + ' records?' + (tab === 'events' ? ' Linked predictions and evaluations will also be deleted.' : ' Their evaluations will also be deleted.');
-    if (!window.confirm(message)) return;
+    setPendingDeleteIds(ids);
+  };
+  const confirmDeleteRecords = async () => {
+    if (!pendingDeleteIds?.length || deleting) return;
+    const ids = pendingDeleteIds;
     setDeleting(true); setError('');
     try {
       const response = await fetch('/api/news/data/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: tab === 'events' ? 'event' : 'prediction', ids }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to delete selected records.');
-      setSelected([]); setExpanded(null); await load();
+      setPendingDeleteIds(null); setSelected([]); setExpanded(null); await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
     finally { setDeleting(false); }
   };
@@ -122,9 +124,7 @@ export function NewsDataWorkspace() {
       <main className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-400">News archive</p>
             <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl">News Data</h1>
-            <p className="mt-2 text-sm text-slate-400">Browse saved calendar events and the original prediction versions generated for them.</p>
           </div>
           <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-[38px] items-center justify-center gap-2 self-start rounded-lg border border-slate-800 bg-[#111726] px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 text-sky-400 ${loading ? 'animate-spin' : ''}`} /> Refresh Data
@@ -233,6 +233,28 @@ export function NewsDataWorkspace() {
         </div>
         <p className="border-t border-slate-800/70 pt-3 text-[11px] text-slate-600">Prediction versions are historical records. Original forecasts and evaluation results are preserved rather than edited in place.</p>
       </main>
+      <AnimatePresence>
+        {pendingDeleteIds && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={() => !deleting && setPendingDeleteIds(null)} className="fixed inset-0 z-[70] flex items-end justify-center bg-black/80 p-3 backdrop-blur-xs sm:items-center sm:p-6">
+          <motion.div role="dialog" aria-modal="true" aria-labelledby="delete-news-data-title" initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.98 }} transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#111726] p-5 shadow-2xl sm:p-6">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-500/10 text-rose-400"><Trash2 className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <h2 id="delete-news-data-title" className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-white">{pendingDeleteIds.length === 1 ? (tab === 'events' ? 'Delete Saved Event?' : 'Delete Prediction?') : 'Delete Selected Records?'}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">This will permanently delete {pendingDeleteIds.length === 1 ? (tab === 'events' ? 'this saved event' : 'this prediction') : (pendingDeleteIds.length + ' selected ' + (tab === 'events' ? 'events' : 'predictions'))} from News Data. {tab === 'events' ? 'Linked predictions and evaluations will also be deleted.' : 'Associated evaluation records will also be deleted.'} This action cannot be undone.</p>
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border border-slate-800/90 bg-[#0B101B] px-3.5 py-3 text-xs text-slate-300">
+              <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Records selected</span><span className="font-semibold tabular-nums text-white">{pendingDeleteIds.length}</span></div>
+              <div className="mt-2 flex items-center justify-between gap-3"><span className="text-slate-500">Record type</span><span className="font-semibold text-white">{tab === 'events' ? 'Saved Events' : 'Predictions'}</span></div>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" disabled={deleting} onClick={() => setPendingDeleteIds(null)} className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700/90 bg-[#0B101B] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={deleting} onClick={() => void confirmDeleteRecords()} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-400 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{deleting ? 'Deleting...' : 'Delete Permanently'}</button>
+            </div>
+          </motion.div>
+        </motion.div>}
+      </AnimatePresence>
+
     </div>
   );
 }
