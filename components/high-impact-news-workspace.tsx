@@ -283,36 +283,6 @@ export function HighImpactNewsWorkspace() {
     }
   };
 
-  // Next imminent Red-Folder catalyst across the entire loaded feed
-  const nextRedFolderCatalyst = useMemo(() => {
-    return (
-      events.find(
-        (ev) => ev.impact === 'High' && ev.timestampUtcMs >= nowMs - 60_000
-      ) || null
-    );
-  }, [events, nowMs]);
-
-  const todayKey = useMemo(
-    () => formatEventDateKeyInZone(nowMs, timezone),
-    [nowMs, timezone]
-  );
-
-  const todayHighStats = useMemo(() => {
-    const todaysHigh = events.filter(
-      (ev) =>
-        ev.impact === 'High' &&
-        formatEventDateKeyInZone(ev.timestampUtcMs, timezone) === todayKey
-    );
-    const released = todaysHigh.filter(
-      (ev) => Boolean(ev.actual) || ev.timestampUtcMs < nowMs
-    ).length;
-    return {
-      total: todaysHigh.length,
-      upcoming: Math.max(0, todaysHigh.length - released),
-      released,
-    };
-  }, [events, todayKey, timezone, nowMs]);
-
   const filteredEvents = useMemo(() => {
     const { startDateKey, endDateKey } = getHorizonBoundsInZone(
       horizon,
@@ -500,14 +470,6 @@ export function HighImpactNewsWorkspace() {
     setSearchQuery('');
   };
 
-  const nextCatalystCountdown = nextRedFolderCatalyst
-    ? formatRelativeCountdown(
-        nextRedFolderCatalyst.timestampUtcMs,
-        nowMs,
-        nextRedFolderCatalyst.isAllDayOrTentative
-      )
-    : null;
-
   return (
     <div className="min-h-screen bg-[#090D16] text-slate-100">
       <AppHeaderWithSidebar
@@ -538,102 +500,15 @@ export function HighImpactNewsWorkspace() {
           </h1>
         </div>
 
-        {/* Full-Width 4-Column Macro KPI & Timezone Strip */}
-        <section
-          aria-label="Macroeconomic summary strip"
-          className="grid grid-cols-1 divide-y divide-slate-800/70 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
-        >
-          {/* KPI 1: Next Red-Folder Catalyst */}
-          <button
-            type="button"
-            disabled={!nextRedFolderCatalyst}
-            onClick={() => {
-              if (nextRedFolderCatalyst) {
-                handleSelectRow(nextRedFolderCatalyst);
-              }
-            }}
-            className="p-4 sm:p-5 text-left transition-colors hover:bg-slate-800/25 disabled:cursor-default"
-          >
-            <div className="text-xs text-slate-400">Next High-Impact Catalyst</div>
-            {nextRedFolderCatalyst && nextCatalystCountdown ? (
-              <>
-                <div className="mt-1 flex items-baseline gap-2 font-[family-name:var(--font-mono)] tabular-nums">
-                  <span
-                    className={`text-lg font-semibold ${
-                      nextCatalystCountdown.isImminent
-                        ? 'text-amber-400'
-                        : 'text-rose-400'
-                    }`}
-                  >
-                    {nextCatalystCountdown.text}
-                  </span>
-                  <span className="text-xs font-semibold text-white">
-                    {nextRedFolderCatalyst.currency}
-                  </span>
-                </div>
-                <div className="mt-0.5 truncate text-xs text-slate-300">
-                  {nextRedFolderCatalyst.title}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="mt-1 font-[family-name:var(--font-mono)] text-lg font-semibold text-slate-300 tabular-nums">
-                  Clear Window
-                </div>
-                <div className="mt-0.5 text-xs text-slate-500">
-                  No pending Red-Folder events
-                </div>
-              </>
-            )}
-          </button>
-
-          {/* KPI 2: Today's Red-Folder Density */}
-          <div className="p-4 sm:p-5 sm:border-l sm:border-slate-800/80 lg:border-l-0">
-            <div className="text-xs text-slate-400">Today&apos;s Red-Folder Events</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-lg font-semibold text-white tabular-nums">
-              {todayHighStats.total}{' '}
-              <span className="text-xs font-normal text-slate-400">
-                Scheduled
-              </span>
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
-              {todayHighStats.upcoming} Upcoming · {todayHighStats.released} Released
-            </div>
-          </div>
-
-          {/* KPI 3: Active Horizon Match Count */}
-          <div className="p-4 sm:p-5 sm:border-t sm:border-slate-800/80 lg:border-t-0">
-            <div className="text-xs text-slate-400">Visible Releases</div>
-            <div className="mt-1 font-[family-name:var(--font-mono)] text-lg font-semibold text-sky-400 tabular-nums">
-              {filteredEvents.length}{' '}
-              <span className="text-xs font-normal text-slate-400">
-                Events
-              </span>
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400">
-              {[
-                showHigh ? 'High' : null,
-                showMedium ? 'Medium' : null,
-                showHolidays ? 'Holidays' : null,
-              ]
-                .filter(Boolean)
-                .join(' · ') || 'No Impact Tier Selected'}
-            </div>
-          </div>
-
-          {/* KPI 4: Display Timezone Selector */}
-          <div className="p-4 sm:p-5 sm:border-t sm:border-l sm:border-slate-800/80 lg:border-t-0 lg:border-l-0">
-            <label
-              htmlFor="news-timezone-select"
-              className="block text-xs text-slate-400"
-            >
-              Display Timezone
-            </label>
+        {/* Compact Display Timezone Control */}
+        <div className="flex justify-end">
+          <label htmlFor="news-timezone-select" className="flex items-center gap-3 text-xs text-slate-400">
+            <span>Display Timezone</span>
             <select
               id="news-timezone-select"
               value={timezone}
               onChange={(e) => handleTimezoneChange(e.target.value)}
-              className="mt-1.5 min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#0D1320] px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none tabular-nums"
+              className="min-h-[38px] min-w-[180px] rounded-lg border border-slate-800 bg-[#0D1320] px-3 py-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none tabular-nums"
             >
               {TIMEZONE_PRESETS.map((tz) => (
                 <option key={tz.id} value={tz.id}>
@@ -641,8 +516,8 @@ export function HighImpactNewsWorkspace() {
                 </option>
               ))}
             </select>
-          </div>
-        </section>
+          </label>
+        </div>
 
         {/* Interactive Filter & Search Bar */}
         <section
