@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
       m5Market?.promptBlock,
     ].filter((value): value is string => Boolean(value));
     const missingMarketData = [
-      !macroFeed ? 'Live DXY / US10Y context was unavailable for this request.' : '',
+      !macroFeed ? 'Live DXY / US10Y / USD policy-expectations context was unavailable for this request.' : '',
       !h1Market ? 'Selected-instrument H1 OHLC context was unavailable.' : '',
       !m5Market ? 'Selected-instrument M5 OHLC context was unavailable.' : '',
     ].filter(Boolean);
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
           ? 'MEDIUM' as const
           : evidenceBase.quality,
     };
-    const systemInstruction = `You are TraceFX Lens. Analyse ONLY the selected instrument for the supplied high-impact news event. Return ONLY compact JSON with these keys: signal, confidence, reason, confirmation, invalidation. signal must be BUY, SELL or NO_TRADE. confidence must be an integer from 0 to 100 representing your subjective confidence in this directional assessment, not a statistical win probability. reason, confirmation and invalidation should each be one short sentence. Do not include other instruments, probabilities, long explanations, markdown or extra keys. If evidence is mixed or insufficient, choose NO_TRADE and a low confidence score.`;
+    const systemInstruction = `You are TraceFX Lens. Analyse ONLY the selected instrument for the supplied high-impact news event. Return ONLY compact JSON with these keys: signal, confidence, reason, confirmation, invalidation. signal must be BUY, SELL or NO_TRADE. confidence must be an integer from 0 to 100 representing your subjective confidence in this directional assessment, not a statistical win probability. reason, confirmation and invalidation should each be one short sentence. Do not include other instruments, probabilities, long explanations, markdown or extra keys. If evidence is mixed or insufficient, choose NO_TRADE and a low confidence score. When USD monetary-policy expectations are supplied, compare the release's likely policy implications with the market-implied SOFR forward curve and its recent repricing. Distinguish a fresh policy-path surprise from information already priced in; do not assume a strong data reading automatically strengthens USD. Treat quarterly SOFR futures as implied average SOFR rates, not FOMC meeting probabilities or direct target-rate forecasts. If policy expectations are unavailable, do not invent them.`;
     const prompt = [
       `Currency: ${event.currency}`,
       `Event: ${event.title}`,
@@ -195,7 +195,7 @@ export async function POST(req: NextRequest) {
       historicalBlock ? 'HISTORICAL ECONOMIC RELEASE EVIDENCE (descriptive context, not a trading rule):' : 'No matching historical release observations are archived yet; do not invent historical statistics.',
       ...(historicalBlock ? [historicalBlock] : []),
       marketContextBlocks.length ? '' : 'Live market telemetry was unavailable; do not invent market prices, trends or levels.',
-      'Weigh the economic event, recent macro context and selected-instrument H1/M5 price behaviour together. Explain material agreement or disagreement. Do not treat a technical snapshot as proof of the future reaction.',
+      'Weigh the economic event, the recent USD monetary-policy repricing and selected-instrument H1/M5 price behaviour together. Assess whether the release could materially change the expected Fed path or is largely priced in; explain material agreement or disagreement. Do not treat a technical snapshot or a futures curve as proof of the future reaction.',
       'Assess the likely directional reaction for this instrument only. Avoid certainty when evidence is weak.',
     ].join('\n');
 
