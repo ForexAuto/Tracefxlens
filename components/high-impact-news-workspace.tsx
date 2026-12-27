@@ -622,7 +622,14 @@ export function HighImpactNewsWorkspace() {
                   key={day.dateKey}
                   className="overflow-hidden border-b border-slate-800/70 bg-transparent"
                 >
-                  {!day.isUsdPinned && (
+                  {day.isUsdPinned ? (
+                    <div className="flex justify-end px-0 py-1.5 text-xs">
+                      <span className="font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">
+                        {day.items.length}{' '}
+                        {day.items.length === 1 ? 'Event' : 'Events'}
+                      </span>
+                    </div>
+                  ) : (
                     <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 bg-transparent px-0 py-2.5 text-xs">
                       <span className="font-semibold text-slate-200">
                         {day.heading}
