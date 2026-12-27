@@ -310,11 +310,11 @@ export function NewsEventOverview({
             || 'UNCONFIRMED';
           const isBuy = signal === 'BUY';
           const isSell = signal === 'SELL';
-          const signalTone = isBuy ? 'emerald' : isSell ? 'rose' : 'amber';
           const confidence = typeof prediction.confidencePercent === 'number'
             ? Math.max(0, Math.min(100, prediction.confidencePercent))
             : null;
           const outcomeLabel = prediction.outcome.primary.replace(/_/g, ' ');
+          const modelCode = prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : 'FB';
           return (
             <div className="space-y-5 py-2">
               {/* News signal hero — mirrors Smart Chart Analysis without turning this into an execution ticket */}
@@ -350,7 +350,7 @@ export function NewsEventOverview({
                     </div>
                     <div className="shrink-0 self-start -translate-y-1 text-right">
                       <span className={`mb-1.5 ml-auto flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-[9px] font-bold tracking-tight ${isBuy ? 'border-emerald-400/45 bg-emerald-400/10 text-emerald-300' : isSell ? 'border-rose-400/45 bg-rose-400/10 text-rose-300' : 'border-amber-400/45 bg-amber-400/10 text-amber-300'}`}>
-                        {prediction.modelVersion || 'NEWS'}
+                        {modelCode}
                       </span>
                       <p className="text-[9px] text-slate-600">{new Date(newsPrediction.generatedAt).toLocaleString()}</p>
                     </div>
@@ -387,10 +387,12 @@ export function NewsEventOverview({
 
               {/* Distinct news-analysis rationale and trading conditions */}
               <div className="space-y-4 text-xs leading-relaxed">
-                <div className="border-l-2 border-sky-400/60 pl-3">
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300">Analysis Rationale</p>
-                  <p className="text-slate-200">{prediction.signalReason || prediction.outcome.explanation}</p>
-                </div>
+                {prediction.signalReason && (
+                  <div className="border-l-2 border-sky-400/60 pl-3">
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300">Signal Rationale</p>
+                    <p className="text-slate-200">{prediction.signalReason}</p>
+                  </div>
+                )}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="border-l-2 border-emerald-400/50 pl-3">
                     <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">Confirmation</p>
