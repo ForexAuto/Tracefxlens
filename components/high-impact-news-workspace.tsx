@@ -283,6 +283,11 @@ export function HighImpactNewsWorkspace() {
     }
   };
 
+  const todayKey = useMemo(
+    () => formatEventDateKeyInZone(nowMs, timezone),
+    [nowMs, timezone]
+  );
+
   const filteredEvents = useMemo(() => {
     const { startDateKey, endDateKey } = getHorizonBoundsInZone(
       horizon,
