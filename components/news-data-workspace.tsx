@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
@@ -96,7 +95,7 @@ export function NewsDataWorkspace() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to delete selected records.');
       setPendingDeleteIds(null); setSelected([]); setIsSelectionMode(false); setExpanded(null); await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
+    } catch (err) { setPendingDeleteIds(null); setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
     finally { setDeleting(false); }
   };
 
