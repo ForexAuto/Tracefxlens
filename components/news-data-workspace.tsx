@@ -196,7 +196,7 @@ export function NewsDataWorkspace() {
           <span className="text-xs text-slate-500">Page {page} · Showing {tab === 'events' ? filteredEvents.length : filteredPredictions.length} of {tab === 'events' ? eventTotal : predictionTotal}</span>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1 || loading} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Previous</button>
-            <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || page * pageSize >= Math.max(eventTotal, predictionTotal)} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Next</button>
+            <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || page * pageSize >= (tab === 'events' ? eventTotal : predictionTotal)} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Next</button>
           </div>
         </div>
         <p className="border-t border-slate-800/70 pt-3 text-[11px] text-slate-600">Prediction versions are historical records. Original forecasts and evaluation results are preserved rather than edited in place.</p>
