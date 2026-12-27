@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   RotateCcw,
   Search,
@@ -10,9 +11,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { NewsEventOverview } from '@/components/news-event-overview';
 import {
-  EventAiMacroBrief,
   MacroCalendarEvent,
   NewsHorizon,
   formatDayHeadingInZone,
@@ -150,17 +149,10 @@ export function HighImpactNewsWorkspace() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const timezone = 'LOCAL';
 
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [mobileOverviewOpen, setMobileOverviewOpen] = useState<boolean>(false);
+  const router = useRouter();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Cached AI Macro Playbooks keyed by `${eventId}|${actual}`
-  const [briefMap, setBriefMap] = useState<Record<string, EventAiMacroBrief>>({});
-  const [loadingBriefKey, setLoadingBriefKey] = useState<string | null>(null);
-  const [briefError, setBriefError] = useState<string | null>(null);
-  const briefAbortRef = useRef<AbortController | null>(null);
   const eventsRef = useRef<MacroCalendarEvent[]>([]);
-  const briefMapRef = useRef<Record<string, EventAiMacroBrief>>({});
 
   const loadCalendar = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) {
@@ -195,25 +187,7 @@ export function HighImpactNewsWorkspace() {
       eventsRef.current = fetched;
       setEvents(fetched);
 
-      // Auto-select the next upcoming USD High-Impact event first (falling back to global High-Impact)
-      setSelectedEventId((prev) => {
-        if (prev && fetched.some((e) => e.eventId === prev)) return prev;
-        const currentTs = Date.now();
-        const nextHigh =
-          fetched.find(
-            (e) =>
-              e.currency === 'USD' &&
-              e.impact === 'High' &&
-              e.timestampUtcMs >= currentTs - 900_000
-          ) ||
-          fetched.find((e) => e.currency === 'USD' && e.impact === 'High') ||
-          fetched.find(
-            (e) => e.impact === 'High' && e.timestampUtcMs >= currentTs - 900_000
-          ) ||
-          fetched.find((e) => e.impact === 'High') ||
-          fetched[0];
-        return nextHigh ? nextHigh.eventId : null;
-      });
+      setSelectedEventId(null);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -244,18 +218,6 @@ export function HighImpactNewsWorkspace() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Close mobile drawer on Escape
-  useEffect(() => {
-    if (!mobileOverviewOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileOverviewOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mobileOverviewOpen]);
 
   const todayKey = useMemo(
     () => formatEventDateKeyInZone(nowMs, timezone),
@@ -353,80 +315,8 @@ export function HighImpactNewsWorkspace() {
     return groups;
   }, [filteredEvents, horizon, timezone, todayKey, nowMs]);
 
-  const selectedEvent = useMemo(() => {
-    const topVisible = groupedDays[0]?.items[0] || filteredEvents[0] || null;
-    if (!selectedEventId) return topVisible || events[0] || null;
-    return (
-      filteredEvents.find((e) => e.eventId === selectedEventId) ||
-      events.find((e) => e.eventId === selectedEventId) ||
-      topVisible
-    );
-  }, [events, filteredEvents, groupedDays, selectedEventId]);
-
-  const fetchAiBriefForEvent = useCallback(
-    async (ev: MacroCalendarEvent, forceRefresh = false) => {
-      const storedModel = window.localStorage.getItem('tracefxlens.active-analysis-model');
-      const selectedModel = storedModel === 'PR' ? 'GS' : storedModel === 'GA' || storedModel === 'GS' ? storedModel : 'FB';
-      const cacheKey = `${ev.eventId}|${ev.actual || 'pending'}|${selectedModel}`;
-      if (!forceRefresh && briefMapRef.current[cacheKey]) return;
-
-      if (briefAbortRef.current) {
-        briefAbortRef.current.abort();
-      }
-      const controller = new AbortController();
-      briefAbortRef.current = controller;
-      setLoadingBriefKey(cacheKey);
-      setBriefError(null);
-
-      try {
-        const res = await fetch('/api/news/brief', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: ev, forceRefresh, selectedModel }),
-          signal: controller.signal,
-        });
-        const json = (await res.json()) as { brief?: EventAiMacroBrief; error?: string };
-        if (!res.ok) throw new Error(json.error || `Unable to generate News Brief (HTTP ${res.status}).`);
-        if (json?.brief && !controller.signal.aborted) {
-          briefMapRef.current[cacheKey] = json.brief;
-          setBriefMap((prev) => ({
-            ...prev,
-            [cacheKey]: json.brief!,
-          }));
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setBriefError(error instanceof Error ? error.message : 'Unable to generate News Brief.');
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoadingBriefKey((prev) => (prev === cacheKey ? null : prev));
-        }
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      briefAbortRef.current?.abort();
-    };
-  }, []);
-
-  const storedBriefModel = typeof window !== 'undefined' ? window.localStorage.getItem('tracefxlens.active-analysis-model') : null;
-  const activeBriefModel = storedBriefModel === 'PR' ? 'GS' : storedBriefModel === 'GA' || storedBriefModel === 'GS' ? storedBriefModel : 'FB';
-  const activeBriefKey = selectedEvent
-    ? `${selectedEvent.eventId}|${selectedEvent.actual || 'pending'}|${activeBriefModel}`
-    : '';
-  const activeAiBrief = activeBriefKey ? briefMap[activeBriefKey] || null : null;
-  const isBriefLoading =
-    Boolean(activeBriefKey) && loadingBriefKey === activeBriefKey;
-
   const handleSelectRow = (ev: MacroCalendarEvent) => {
-    setSelectedEventId(ev.eventId);
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setMobileOverviewOpen(true);
-    }
+    router.push(`/news/${encodeURIComponent(ev.eventId)}`);
   };
 
   const handleResetFilters = () => {
@@ -647,7 +537,6 @@ export function HighImpactNewsWorkspace() {
                   {/* Chronological Event Rows */}
                   <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                     {day.items.map((ev) => {
-                      const isSelected = selectedEvent?.eventId === ev.eventId;
                       const formattedTime = formatEventTimeInZone(
                         ev.timestampUtcMs,
                         ev.isAllDayOrTentative,
@@ -665,7 +554,6 @@ export function HighImpactNewsWorkspace() {
                         <div
                           key={ev.eventId}
                           className={`flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors ${
-                            isSelected ? 'bg-sky-500/10' : ''
                           }`}
                         >
                           {/* Left: Time + Currency + Event Title */}
@@ -721,7 +609,7 @@ export function HighImpactNewsWorkspace() {
 
                               <div
                                 className={`mt-0.5 text-sm font-medium leading-snug ${
-                                  isSelected ? 'text-sky-200' : 'text-slate-100'
+                                  'text-slate-100'
                                 }`}
                               >
                                 {ev.title}
@@ -774,7 +662,7 @@ export function HighImpactNewsWorkspace() {
                             >
                               <ChevronRight
                                 className={`h-4 w-4 transition-colors ${
-                                  isSelected ? 'text-sky-400' : 'text-slate-600'
+                                  'text-slate-600'
                                 }`}
                               />
                             </button>
@@ -788,50 +676,9 @@ export function HighImpactNewsWorkspace() {
             )}
           </section>
 
-          {/* Right 5 Columns: Sticky Desktop Full Event Overview Inspector */}
-          <aside
-            aria-label="Selected event full overview"
-            className="hidden lg:block lg:col-span-4 lg:sticky lg:top-20"
-          >
-            <NewsEventOverview
-              event={selectedEvent}
-              timezone={timezone}
-              nowMs={nowMs}
-              aiBrief={activeAiBrief}
-              isBriefLoading={isBriefLoading}
-              onRefreshBrief={(ev) => void fetchAiBriefForEvent(ev, true)}
-              briefError={briefError}
-            />
-          </aside>
         </div>
       </main>
 
-      {/* Mobile / Tablet Slide-Over Sheet for Full Event Overview (< lg) */}
-      {mobileOverviewOpen && selectedEvent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Full overview for ${selectedEvent.title}`}
-          className="fixed inset-0 z-50 flex justify-end lg:hidden"
-        >
-          <div
-            onClick={() => setMobileOverviewOpen(false)}
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs"
-            aria-hidden="true"
-          />
-          <div className="relative z-10 h-full w-full overflow-y-auto bg-[#090D16] px-0 py-0">
-            <NewsEventOverview
-              event={selectedEvent}
-              timezone={timezone}
-              nowMs={nowMs}
-              aiBrief={activeAiBrief}
-              isBriefLoading={isBriefLoading}
-              onRefreshBrief={(ev) => void fetchAiBriefForEvent(ev, true)}
-              onCloseMobile={() => setMobileOverviewOpen(false)}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
