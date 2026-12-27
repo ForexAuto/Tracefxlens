@@ -146,15 +146,17 @@ export function NewsDataWorkspace() {
             <button type="button" onClick={() => { setTab('events'); setExpanded(null); setSelected([]); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'events' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Saved Events</button>
             <button type="button" onClick={() => { setTab('predictions'); setExpanded(null); setSelected([]); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'predictions' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Predictions</button>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row">
             <div className="relative min-w-0 sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'events' ? 'Search event or currency...' : 'Search event, pair, model...'} className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-9 pr-3 text-xs text-white outline-none focus:border-sky-500" />
             </div>
-            <button type="button" onClick={() => { setIsSelectionMode((value) => !value); setSelected([]); }} className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-3 text-xs font-semibold ${isSelectionMode ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700'}`}>{isSelectionMode ? 'Cancel selection' : 'Select'}</button>
-            <button type="button" onClick={tab === 'events' ? exportEvents : exportPredictions} disabled={tab === 'events' ? filteredEvents.length === 0 : filteredPredictions.length === 0} className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg border border-slate-800 bg-[#111726] px-3 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-40">
-              <Download className="h-3.5 w-3.5 text-sky-400" /> Export CSV
-            </button>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <button type="button" onClick={() => { setIsSelectionMode((value) => !value); setSelected([]); }} className={`inline-flex min-h-[36px] min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-semibold sm:min-h-[38px] sm:flex-none sm:px-3 sm:text-xs ${isSelectionMode ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700'}`}>{isSelectionMode ? 'Cancel selection' : 'Select'}</button>
+              <button type="button" onClick={tab === 'events' ? exportEvents : exportPredictions} disabled={tab === 'events' ? filteredEvents.length === 0 : filteredPredictions.length === 0} className="inline-flex min-h-[36px] min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-800 bg-[#111726] px-2.5 text-[11px] font-medium text-slate-200 hover:border-slate-700 disabled:opacity-40 sm:min-h-[38px] sm:flex-none sm:gap-2 sm:px-3 sm:text-xs">
+                <Download className="h-3.5 w-3.5 shrink-0 text-sky-400" /> Export CSV
+              </button>
+            </div>
           </div>
         </div>
 
@@ -183,40 +185,75 @@ export function NewsDataWorkspace() {
                 const prediction = record.prediction || {};
                 const evaluation = evaluations.find((item) => item.predictionId === record.id);
                 const open = expanded === record.id;
-                const signal = prediction.signal || 'OUTLOOK';
+                const signal = String(prediction.signal || 'OUTLOOK').toUpperCase();
                 const signalClass = signal === 'BUY' ? 'text-emerald-400' : signal === 'SELL' ? 'text-rose-400' : 'text-slate-300';
-                return <div key={record.id} className="flex items-start gap-3 py-4">
-                  {isSelectionMode && <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
-                  <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <button type="button" onClick={() => setExpanded(open ? null : record.id)} className="min-w-0 flex-1 text-left">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`text-sm font-bold ${signalClass}`}>{signal}</span>
-                        <span className="text-sm font-semibold text-white">{prediction.selectedInstrument || '—'}</span>
-                        <span className="text-[10px] text-slate-500">Version {record.version}</span>
-                        {evaluation && <span className="text-[10px] text-sky-300">Evaluated</span>}
+                const confidence = prediction.confidencePercent;
+                return (
+                  <article key={record.id} className="py-4 sm:py-5">
+                    <div className="flex min-w-0 items-start gap-3">
+                      {isSelectionMode && (
+                        <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />
+                      )}
+                      <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-expanded={open} className="group min-w-0 flex-1 text-left">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span className={`font-[family-name:var(--font-display)] text-sm font-bold tracking-wide ${signalClass}`}>{signal}</span>
+                          <span className="text-sm font-semibold text-white">{prediction.selectedInstrument || '—'}</span>
+                          <span className="text-[10px] text-slate-500">V{record.version}</span>
+                          {evaluation && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sky-300">Evaluated</span>}
+                        </div>
+                        <p className="mt-1.5 break-words text-sm font-medium leading-snug text-slate-200 group-hover:text-white">{record.eventTitle || 'Untitled event'}</p>
+                        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[10px] leading-relaxed text-slate-500">
+                          <span>{dateLabel(record.generatedAt)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{prediction.modelVersion || 'Model unavailable'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">Confidence {confidence ?? '—'}{confidence != null ? '%' : ''}</span>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {!isSelectionMode && (
+                          <button type="button" onClick={() => deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 transition-colors hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} aria-expanded={open} className="rounded-md p-2 text-slate-500 transition-colors hover:bg-white/[0.04] hover:text-white">
+                          <ChevronRight className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-90 text-sky-400' : ''}`} />
+                        </button>
                       </div>
-                      <div className="mt-1 truncate text-sm text-slate-300">{record.eventTitle}</div>
-                      <div className="mt-1 text-[11px] text-slate-500">{dateLabel(record.generatedAt)} · {prediction.modelVersion || 'Model unavailable'} · Confidence {prediction.confidencePercent ?? '—'}%</div>
-                    </button>
-                    <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} className="rounded-md p-2 text-slate-500 hover:text-white"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
-                  </div>
-                  {!isSelectionMode && <button type="button" onClick={() => deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
-                  </div>
-                  {open && <div className="ml-7 mt-4 space-y-3 border-l border-slate-700 pl-4">
-                    <p className="text-sm leading-relaxed text-slate-300">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
-                    {prediction.confirmation && <div><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Confirmation</p><p className="mt-1 text-xs text-slate-300">{prediction.confirmation}</p></div>}
-                    {prediction.invalidation && <div><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Invalidation</p><p className="mt-1 text-xs text-slate-300">{prediction.invalidation}</p></div>}
-                    {evaluation && <div className="text-xs text-sky-300">Actual {evaluation.actual} · Forecast {evaluation.forecast} · Brier score {evaluation.brierScore.toFixed(4)}</div>}
-                    <div className="flex flex-wrap gap-3 pt-1">
-                      <Link href={`/news/${encodeURIComponent(record.eventId)}`} className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">Open event <ExternalLink className="h-3 w-3" /></Link>
-                      <button type="button" onClick={() => downloadCsv(`tracefx-prediction-${record.id}.csv`, [{...record, prediction: JSON.stringify(record.prediction), evidenceSnapshot: JSON.stringify(record.evidenceSnapshot)}])} className="text-xs font-medium text-slate-400 hover:text-white">Export record</button>
                     </div>
-                  </div>}
-                </div>;
+                    {open && (
+                      <div className="ml-7 mt-4 space-y-4 border-l border-slate-700/80 pl-4 sm:ml-8 sm:pl-5">
+                        <p className="text-sm leading-relaxed text-slate-300">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
+                        {prediction.confirmation && (
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Confirmation</p>
+                            <p className="text-xs leading-relaxed text-slate-300">{prediction.confirmation}</p>
+                          </div>
+                        )}
+                        {prediction.invalidation && (
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Invalidation</p>
+                            <p className="text-xs leading-relaxed text-slate-300">{prediction.invalidation}</p>
+                          </div>
+                        )}
+                        {evaluation && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-300">
+                            <span>Actual {evaluation.actual}</span><span aria-hidden="true">·</span>
+                            <span>Forecast {evaluation.forecast}</span><span aria-hidden="true">·</span>
+                            <span>Brier score {evaluation.brierScore.toFixed(4)}</span>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-4 pt-1">
+                          <Link href={`/news/${encodeURIComponent(record.eventId)}`} className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">Open event <ExternalLink className="h-3 w-3" /></Link>
+                          <button type="button" onClick={() => downloadCsv(`tracefx-prediction-${record.id}.csv`, [{...record, prediction: JSON.stringify(record.prediction), evidenceSnapshot: JSON.stringify(record.evidenceSnapshot)}])} className="text-xs font-medium text-slate-400 hover:text-white">Export record</button>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
               })}
               {filteredPredictions.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved predictions match this search.</p>}
-            </section>
+            </section>  </section>
           )
         }
         <div className="flex items-center justify-between border-t border-slate-800/70 pt-4">
