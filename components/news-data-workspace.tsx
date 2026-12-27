@@ -20,6 +20,7 @@ type PredictionRecord = {
   status: string;
 };
 type Evaluation = { predictionId: string; brierScore: number; actual: string; forecast: string; evaluatedAt: string };
+type SavedEvent = { id: number; fingerprint: string; updated_at: string; event_payload: MacroCalendarEvent };
 
 function dateLabel(value: string | number) {
   const date = new Date(value);
@@ -39,7 +40,11 @@ function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
 export function NewsDataWorkspace() {
   const router = useRouter();
   const [tab, setTab] = useState<'events' | 'predictions'>('events');
-  const [events, setEvents] = useState<MacroCalendarEvent[]>([]);
+  const [events, setEvents] = useState<SavedEvent[]>([]);
+  const [page, setPage] = useState(1);
+  const [eventTotal, setEventTotal] = useState(0);
+  const [predictionTotal, setPredictionTotal] = useState(0);
+  const pageSize = 25;
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [query, setQuery] = useState('');
@@ -50,38 +55,27 @@ export function NewsDataWorkspace() {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const [eventResponse, predictionResponse] = await Promise.all([
-        fetch('/api/news', { cache: 'no-store' }),
-        fetch('/api/news/predictions', { cache: 'no-store' }),
-      ]);
-      const [eventData, predictionData] = await Promise.all([eventResponse.json(), predictionResponse.json()]);
-      if (!eventResponse.ok) throw new Error(eventData.error || 'Unable to load saved calendar events.');
-      if (!predictionResponse.ok) throw new Error(predictionData.error || 'Unable to load saved predictions.');
-      setEvents(Array.isArray(eventData.events) ? eventData.events : []);
-      setPredictions(Array.isArray(predictionData.predictions) ? predictionData.predictions : []);
-      setEvaluations(Array.isArray(predictionData.evaluations) ? predictionData.evaluations : []);
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: query });
+      const response = await fetch(`/api/news/data?${params.toString()}`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to load saved News Data.');
+      setEvents(Array.isArray(data.events) ? data.events : []);
+      setPredictions(Array.isArray(data.predictions) ? data.predictions : []);
+      setEvaluations(Array.isArray(data.evaluations) ? data.evaluations : []);
+      setEventTotal(Number(data.eventTotal || 0));
+      setPredictionTotal(Number(data.predictionTotal || 0));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load News Data.');
     } finally { setLoading(false); }
-  }, []);
+  }, [page, pageSize, query]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const filteredEvents = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return events.filter((event) => !q || `${event.title} ${event.currency} ${event.eventId}`.toLowerCase().includes(q));
-  }, [events, query]);
-  const filteredPredictions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return predictions.filter((record) => {
-      const p = record.prediction || {};
-      const text = `${record.eventTitle} ${record.eventId} ${p.selectedInstrument || ''} ${p.signal || ''} ${p.modelVersion || ''}`.toLowerCase();
-      return !q || text.includes(q);
-    });
-  }, [predictions, query]);
+  const filteredEvents = useMemo(() => events, [events]);
+  const filteredPredictions = useMemo(() => predictions, [predictions]);
 
-  const exportEvents = () => downloadCsv('tracefx-saved-news-events.csv', filteredEvents.map((event) => ({
-    event_id: event.eventId, title: event.title, currency: event.currency, impact: event.impact,
+  const exportEvents = () => downloadCsv('tracefx-saved-news-events.csv', filteredEvents.map(({ id, fingerprint, event_payload: event }) => ({
+    database_id: id, fingerprint, event_id: event.eventId, title: event.title, currency: event.currency, impact: event.impact,
     scheduled_at: new Date(event.timestampUtcMs).toISOString(), actual: event.actual, forecast: event.forecast, previous: event.previous,
   })));
   const exportPredictions = () => downloadCsv('tracefx-news-predictions.csv', filteredPredictions.map((record) => ({
@@ -116,11 +110,11 @@ export function NewsDataWorkspace() {
         <div className="grid grid-cols-2 gap-3 sm:max-w-md">
           <div className="border-b border-slate-800/80 pb-3">
             <div className="flex items-center gap-2 text-xs text-slate-400"><CalendarDays className="h-3.5 w-3.5" /> Saved Events</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{events.length}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{eventTotal}</div>
           </div>
           <div className="border-b border-slate-800/80 pb-3">
             <div className="flex items-center gap-2 text-xs text-slate-400"><BrainCircuit className="h-3.5 w-3.5" /> Predictions</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{predictions.length}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">{predictionTotal}</div>
           </div>
         </div>
 
@@ -144,15 +138,15 @@ export function NewsDataWorkspace() {
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading saved news data...</div> :
           tab === 'events' ? (
             <section aria-label="Saved calendar events" className="divide-y divide-slate-800/70">
-              {filteredEvents.map((event) => (
-                <button key={event.eventId} type="button" onClick={() => router.push(`/news/${encodeURIComponent(event.eventId)}`)} className="flex w-full items-center justify-between gap-4 py-4 text-left hover:bg-white/[0.02]">
+              {filteredEvents.map(({ id, event_payload: event }) => (
+                <button key={id} type="button" onClick={() => router.push(`/news/${encodeURIComponent(event.eventId)}`)} className="flex w-full items-center justify-between gap-4 py-4 text-left hover:bg-white/[0.02]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-white">{event.title}</span>
                       <span className="text-[10px] font-semibold text-sky-300">{event.currency}</span>
                       <span className="text-[10px] text-slate-500">{event.impact}</span>
                     </div>
-                    <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · ID {event.eventId}</div>
+                    <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · Event ID {event.eventId} · Record {id}</div>
                     <div className="mt-1 text-[11px] text-slate-500">Actual: {event.actual || '—'} · Forecast: {event.forecast || '—'} · Previous: {event.previous || '—'}</div>
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
@@ -198,6 +192,13 @@ export function NewsDataWorkspace() {
             </section>
           )
         }
+        <div className="flex items-center justify-between border-t border-slate-800/70 pt-4">
+          <span className="text-xs text-slate-500">Page {page} · Showing {tab === 'events' ? filteredEvents.length : filteredPredictions.length} of {tab === 'events' ? eventTotal : predictionTotal}</span>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1 || loading} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Previous</button>
+            <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || page * pageSize >= Math.max(eventTotal, predictionTotal)} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Next</button>
+          </div>
+        </div>
         <p className="border-t border-slate-800/70 pt-3 text-[11px] text-slate-600">Prediction versions are historical records. Original forecasts and evaluation results are preserved rather than edited in place.</p>
       </main>
     </div>
