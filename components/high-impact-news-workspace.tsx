@@ -556,7 +556,7 @@ export function HighImpactNewsWorkspace() {
           {/* Left 7 Columns: Day-Grouped Chronological News Ledger */}
           <section
             aria-label="Economic calendar events"
-            className="lg:col-span-7 space-y-4"
+            className="lg:col-span-8 space-y-4"
           >
             {isLoading ? (
               <div
@@ -661,7 +661,7 @@ export function HighImpactNewsWorkspace() {
                   </div>
 
                   {/* Chronological Event Rows */}
-                  <div className="divide-y divide-slate-800/75">
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                     {day.items.map((ev) => {
                       const isSelected = selectedEvent?.eventId === ev.eventId;
                       const formattedTime = formatEventTimeInZone(
@@ -682,15 +682,15 @@ export function HighImpactNewsWorkspace() {
                           key={ev.eventId}
                           type="button"
                           onClick={() => handleSelectRow(ev)}
-                          className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+                          className={`flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors ${
                             isSelected
                               ? 'bg-sky-500/10'
                               : 'hover:bg-slate-800/35'
                           }`}
                         >
                           {/* Left: Time + Currency + Event Title */}
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <div className="w-[112px] shrink-0 font-[family-name:var(--font-mono)] tabular-nums">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <div className="w-[94px] shrink-0 font-[family-name:var(--font-mono)] tabular-nums">
                               <div className="text-[17px] sm:text-lg font-bold leading-tight tracking-tight text-white whitespace-nowrap">
                                 {formattedTime}
                               </div>
@@ -763,7 +763,7 @@ export function HighImpactNewsWorkspace() {
                           </div>
 
                           {/* Right: Tabular Actual / Forecast / Previous + Chevron */}
-                          <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="flex items-center justify-between gap-2.5 border-t border-slate-800/70 pt-2 shrink-0">
                             {ev.impact !== 'Holiday' ? (
                               <div className="text-right font-[family-name:var(--font-mono)] tabular-nums">
                                 <div className="text-xs font-semibold">
@@ -817,7 +817,7 @@ export function HighImpactNewsWorkspace() {
           {/* Right 5 Columns: Sticky Desktop Full Event Overview Inspector */}
           <aside
             aria-label="Selected event full overview"
-            className="hidden lg:block lg:col-span-5 lg:sticky lg:top-20"
+            className="hidden lg:block lg:col-span-4 lg:sticky lg:top-20"
           >
             <NewsEventOverview
               event={selectedEvent}
