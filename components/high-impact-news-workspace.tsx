@@ -140,7 +140,6 @@ function getHorizonBoundsInZone(
 
 export function HighImpactNewsWorkspace() {
   const [events, setEvents] = useState<MacroCalendarEvent[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -156,8 +155,6 @@ export function HighImpactNewsWorkspace() {
   const loadCalendar = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) {
       setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
     }
     setError(null);
 
@@ -184,24 +181,42 @@ export function HighImpactNewsWorkspace() {
         return id === item.eventId ? item : { ...item, eventId: id };
       });
       setEvents(fetched);
+      try {
+        window.sessionStorage.setItem('tracefx.news.events-cache', JSON.stringify(fetched));
+      } catch {}
 
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Network error while fetching macroeconomic calendar.'
-      );
+      if (events.length === 0) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Network error while fetching macroeconomic calendar.'
+        );
+      }
     } finally {
-      setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [events.length]);
 
-  // Load the calendar using the device's local timezone.
+  // Restore the last calendar snapshot and scroll position immediately, then
+  // refresh quietly in the background so returning from event details feels instant.
   useEffect(() => {
-    const bootTimer = window.setTimeout(() => {
-      void loadCalendar(false);
-    }, 0);
+    try {
+      const cached = window.sessionStorage.getItem('tracefx.news.events-cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setEvents(parsed as MacroCalendarEvent[]);
+          setError(null);
+        }
+      }
+    } catch {}
+
+    const savedScroll = Number(window.sessionStorage.getItem('tracefx.news.scroll-y') || 0);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => window.scrollTo(0, savedScroll));
+    });
+    void loadCalendar(false);
 
     // Keep page-wide calendar calculations fresh without rerendering the
     // entire workspace every second. Individual countdowns own their clock.
@@ -210,10 +225,22 @@ export function HighImpactNewsWorkspace() {
     }, 15_000);
 
     return () => {
-      window.clearTimeout(bootTimer);
       window.clearInterval(interval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const saveScroll = () => {
+      window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY));
+    };
+    window.addEventListener('scroll', saveScroll, { passive: true });
+    window.addEventListener('pagehide', saveScroll);
+    return () => {
+      saveScroll();
+      window.removeEventListener('scroll', saveScroll);
+      window.removeEventListener('pagehide', saveScroll);
+    };
   }, []);
 
   const todayKey = useMemo(
@@ -328,7 +355,7 @@ export function HighImpactNewsWorkspace() {
         rightAction={
           <button
             type="button"
-            disabled={isLoading || isRefreshing}
+            disabled={isRefreshing}
             onClick={() => void loadCalendar(true)}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
           >
@@ -444,25 +471,7 @@ export function HighImpactNewsWorkspace() {
             aria-label="Economic calendar events"
             className="lg:col-span-8 space-y-4"
           >
-            {isLoading ? (
-              <div
-                aria-busy="true"
-                className="divide-y divide-slate-800/70"
-              >
-                {Array.from({ length: 7 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-4 p-4"
-                  >
-                    <div className="space-y-2 flex-1">
-                      <div className="h-3.5 w-28 rounded bg-slate-800/80 animate-pulse" />
-                      <div className="h-4 w-3/4 rounded bg-slate-800/70 animate-pulse" />
-                    </div>
-                    <div className="h-4 w-20 rounded bg-slate-800/70 animate-pulse" />
-                  </div>
-                ))}
-              </div>
-            ) : error ? (
+            {error && events.length === 0 ? (
               <div
                 role="alert"
                 className="rounded-2xl border border-rose-500/30 bg-[#111726] p-6"
