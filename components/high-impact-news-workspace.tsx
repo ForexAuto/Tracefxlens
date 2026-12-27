@@ -36,15 +36,14 @@ interface CalendarApiResponse {
 
 function formatLiveCountdown(timestampUtcMs: number, nowMs: number, isAllDayOrTentative: boolean): string {
   if (isAllDayOrTentative) return 'All Day';
-  const totalSeconds = Math.max(0, Math.floor((timestampUtcMs - nowMs) / 1000));
-  const days = Math.floor(totalSeconds / 86_400);
-  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
-  const minutes = Math.floor((totalSeconds % 3_600) / 60);
-  const seconds = totalSeconds % 60;
-  if (days > 0) return `${days}d ${hours}h ${minutes}m ${seconds}s`;
-  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
+  const totalMinutes = Math.floor(Math.max(0, timestampUtcMs - nowMs) / 60_000);
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d `NaNh `NaNm`;
+  if (hours > 0) return `${hours}h `NaNm`;
+  if (minutes > 0) return `${minutes}m`;
+  return 'Less than 1m';
 }
 
 function EventCountdown({
