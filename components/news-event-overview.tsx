@@ -161,7 +161,7 @@ export function NewsEventOverview({
 
   return (
     <div className="w-full divide-y divide-slate-800/70">
-      {/* 1. Header: Unboxed Metadata Kicker + Event Title + Countdown */}
+      {/* Event heading and release time */}
       <div className={fullBleed ? 'py-5 space-y-3' : 'p-5 sm:p-6'}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -177,14 +177,6 @@ export function NewsEventOverview({
                   ? 'Bank Holiday'
                   : `${event.impact} Impact`}
               </span>
-              {event.period && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-[family-name:var(--font-mono)] text-slate-300">
-                    {event.period}
-                  </span>
-                </>
-              )}
             </div>
 
             <h2 className="mt-2 font-[family-name:var(--font-display)] text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
@@ -223,7 +215,7 @@ export function NewsEventOverview({
         </div>
       </div>
 
-      {/* 2. Release Figures & Surprise Verdict (Actual · Forecast · Previous) */}
+      {/* Release figures */}
       {event.impact !== 'Holiday' && (
         <div className={fullBleed ? 'py-5' : 'p-5 sm:p-6'}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -360,7 +352,7 @@ export function NewsEventOverview({
           className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <RotateCcw className={`h-3.5 w-3.5 ${predictionLoading ? 'animate-spin' : ''}`} />
-          {predictionLoading ? 'Analysing selected instrument...' : newsPrediction ? 'Generate new prediction' : 'Generate AI Prediction'}
+          {predictionLoading ? 'Analysing selected instrument...' : newsPrediction ? 'Refresh Outlook' : 'Generate Outlook'}
         </button>
         {!isSupportedNewsHighImpactEvent(event) && !newsPrediction && (
           
