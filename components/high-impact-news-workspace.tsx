@@ -140,6 +140,7 @@ function getHorizonBoundsInZone(
 
 export function HighImpactNewsWorkspace() {
   const [events, setEvents] = useState<MacroCalendarEvent[]>([]);
+  const [isReady, setIsReady] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,22 +182,22 @@ export function HighImpactNewsWorkspace() {
         return id === item.eventId ? item : { ...item, eventId: id };
       });
       setEvents(fetched);
+      setIsReady(true);
       try {
         window.sessionStorage.setItem('tracefx.news.events-cache', JSON.stringify(fetched));
       } catch {}
 
     } catch (err: unknown) {
-      if (events.length === 0) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Network error while fetching macroeconomic calendar.'
-        );
-      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Network error while fetching macroeconomic calendar.'
+      );
+      setIsReady(true);
     } finally {
       setIsRefreshing(false);
     }
-  }, [events.length]);
+  }, []);
 
   // Restore the last calendar snapshot and scroll position immediately, then
   // refresh quietly in the background so returning from event details feels instant.
@@ -207,6 +208,7 @@ export function HighImpactNewsWorkspace() {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) {
           setEvents(parsed as MacroCalendarEvent[]);
+          setIsReady(true);
           setError(null);
         }
       }
@@ -232,7 +234,7 @@ export function HighImpactNewsWorkspace() {
 
   useEffect(() => {
     const saveScroll = () => {
-      window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY));
+      try { window.sessionStorage.setItem('tracefx.news.scroll-y', String(window.scrollY)); } catch {}
     };
     window.addEventListener('scroll', saveScroll, { passive: true });
     window.addEventListener('pagehide', saveScroll);
@@ -471,7 +473,7 @@ export function HighImpactNewsWorkspace() {
             aria-label="Economic calendar events"
             className="lg:col-span-8 space-y-4"
           >
-            {error && events.length === 0 ? (
+            {!isReady ? null : error && events.length === 0 ? (
               <div
                 role="alert"
                 className="rounded-2xl border border-rose-500/30 bg-[#111726] p-6"
