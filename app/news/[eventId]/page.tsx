@@ -1,21 +1,43 @@
-import type { Metadata } from 'next';
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import { NewsEventDetailPage } from '@/components/news-event-detail-page';
-import { getCalendarEventByNumericId } from '@/lib/news-event-store';
+import type { MacroCalendarEvent } from '@/lib/macro-news';
 
-export const dynamic = 'force-dynamic';
+export default function NewsEventPage() {
+  const params = useParams<{ eventId: string }>();
+  const eventId = params.eventId;
+  const [event, setEvent] = useState<MacroCalendarEvent | null>(() => {
+    try {
+      const cached = window.sessionStorage.getItem(`tracefx.news.event:${eventId}`);
+      return cached ? JSON.parse(cached) as MacroCalendarEvent : null;
+    } catch {
+      return null;
+    }
+  });
 
-export const metadata: Metadata = {
-  title: 'Macro Event Details — TraceFX Lens',
-  description: 'Detailed USD macroeconomic release data, market context, and AI macro analysis.',
-};
+  useEffect(() => {
+    if (event) return;
+    let cancelled = false;
+    fetch(`/api/news/events/${encodeURIComponent(eventId)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok || !payload.event) throw new Error(payload.error || 'Unable to load event.');
+        return payload.event as MacroCalendarEvent;
+      })
+      .then((loadedEvent) => {
+        if (cancelled) return;
+        setEvent(loadedEvent);
+        try {
+          window.sessionStorage.setItem(`tracefx.news.event:${eventId}`, JSON.stringify(loadedEvent));
+        } catch {}
+      })
+      .catch(() => {
+        // The detail view owns the unavailable state when no cached or fetched event exists.
+      });
+    return () => { cancelled = true; };
+  }, [eventId, event]);
 
-export default async function NewsEventPage({ params }: { params: Promise<{ eventId: string }> }) {
-  const { eventId } = await params;
-  let event = null;
-  try {
-    event = await getCalendarEventByNumericId(eventId);
-  } catch {
-    event = null;
-  }
   return <NewsEventDetailPage event={event} />;
 }
