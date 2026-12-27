@@ -377,12 +377,6 @@ export function NewsEventOverview({
                     <div><p className="text-slate-500">Negative</p><p className="mt-0.5 font-semibold text-rose-300">{prediction.outcome.probabilities.negative}%</p></div>
                   </div>
                 </div>
-                <div className="py-4 sm:pl-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Selected Pair Reaction</p>
-                  <p className={`mt-1.5 font-[family-name:var(--font-mono)] text-sm font-bold ${pairBias === 'BULLISH' ? 'text-emerald-300' : pairBias === 'BEARISH' ? 'text-rose-300' : 'text-amber-300'}`}>{pairBias.replace(/_/g, ' ')}</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{prediction.marketReaction.explanation}</p>
-                  <p className="mt-3 text-[10px] text-slate-500">Instrument: <span className="font-semibold text-slate-300">{selectedPair.replace('/', '')}</span></p>
-                </div>
               </div>
 
               {/* Distinct news-analysis rationale and trading conditions */}
@@ -401,22 +395,6 @@ export function NewsEventOverview({
                   <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Post-Release Approach</p>
                   <p className="text-slate-300">{prediction.tradingPlan.entryApproach}</p>
                 </div>
-                {prediction.tradingPlan.risks.length > 0 && (
-                  <div className="border-t border-slate-800/70 pt-4">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300">Key Risks</p>
-                    <ul className="space-y-1.5 text-slate-400">
-                      {prediction.tradingPlan.risks.map((risk, index) => <li key={index}>• {risk}</li>)}
-                    </ul>
-                  </div>
-                )}
-                {prediction.evidence.missingData.length > 0 && (
-                  <div className="border-t border-slate-800/70 pt-4">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Evidence Limitations</p>
-                    <ul className="space-y-1.5 text-slate-500">
-                      {prediction.evidence.missingData.map((item, index) => <li key={index}>• {item}</li>)}
-                    </ul>
-                  </div>
-                )}
               </div>
             </div>
           );
