@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { NewsEventDetailPage } from '@/components/news-event-detail-page';
+import { getCalendarEventByNumericId } from '@/lib/news-event-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,5 +11,11 @@ export const metadata: Metadata = {
 
 export default async function NewsEventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
-  return <NewsEventDetailPage eventId={eventId} />;
+  let event = null;
+  try {
+    event = await getCalendarEventByNumericId(eventId);
+  } catch {
+    event = null;
+  }
+  return <NewsEventDetailPage event={event} />;
 }
