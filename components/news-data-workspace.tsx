@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
-import { ArrowLeft, Download, Search, RefreshCw, CalendarDays, BrainCircuit, ChevronRight, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Download, Search, RefreshCw, CalendarDays, BrainCircuit, ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
 import type { MacroCalendarEvent } from '@/lib/macro-news';
 
 type PredictionRecord = {
@@ -51,6 +51,8 @@ export function NewsDataWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -73,6 +75,28 @@ export function NewsDataWorkspace() {
 
   const filteredEvents = useMemo(() => events, [events]);
   const filteredPredictions = useMemo(() => predictions, [predictions]);
+
+  const visibleIds = tab === 'events' ? filteredEvents.map((item) => String(item.id)) : filteredPredictions.map((item) => item.id);
+  const toggleSelected = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleAllVisible = () => setSelected((current) => visibleIds.length > 0 && visibleIds.every((id) => current.includes(id))
+    ? current.filter((id) => !visibleIds.includes(id))
+    : [...new Set([...current, ...visibleIds])]);
+  const deleteRecords = async (ids: string[]) => {
+    if (!ids.length || deleting) return;
+    const kind = tab === 'events' ? 'saved event' : 'prediction';
+    const message = ids.length === 1
+      ? 'Permanently delete this ' + kind + '?' + (tab === 'events' ? ' Linked predictions and evaluations will also be deleted.' : ' Its evaluation will also be deleted.')
+      : 'Permanently delete ' + ids.length + ' selected ' + kind + ' records?' + (tab === 'events' ? ' Linked predictions and evaluations will also be deleted.' : ' Their evaluations will also be deleted.');
+    if (!window.confirm(message)) return;
+    setDeleting(true); setError('');
+    try {
+      const response = await fetch('/api/news/data/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: tab === 'events' ? 'event' : 'prediction', ids }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to delete selected records.');
+      setSelected([]); setExpanded(null); await load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
+    finally { setDeleting(false); }
+  };
 
   const exportEvents = () => downloadCsv('tracefx-saved-news-events.csv', filteredEvents.map(({ id, fingerprint, event_payload: event }) => ({
     database_id: id, fingerprint, event_id: event.eventId, title: event.title, currency: event.currency, impact: event.impact,
@@ -120,8 +144,8 @@ export function NewsDataWorkspace() {
 
         <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex w-fit items-center gap-1 rounded-lg bg-[#0D1320] p-1">
-            <button type="button" onClick={() => { setTab('events'); setExpanded(null); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'events' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Saved Events</button>
-            <button type="button" onClick={() => { setTab('predictions'); setExpanded(null); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'predictions' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Predictions</button>
+            <button type="button" onClick={() => { setTab('events'); setExpanded(null); setSelected([]); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'events' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Saved Events</button>
+            <button type="button" onClick={() => { setTab('predictions'); setExpanded(null); setSelected([]); }} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${tab === 'predictions' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>Predictions</button>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative min-w-0 sm:w-64">
@@ -134,23 +158,27 @@ export function NewsDataWorkspace() {
           </div>
         </div>
 
+        {visibleIds.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={visibleIds.every((id) => selected.includes(id))} onChange={toggleAllVisible} className="h-4 w-4 accent-sky-400" /> Select all on this page</label>
+          <div className="flex items-center gap-3"><span className="text-xs text-slate-500">{selected.length} selected</span>
+            <button type="button" onClick={() => void deleteRecords(selected)} disabled={!selected.length || deleting} className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-rose-500/30 px-3 text-xs font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-35"><Trash2 className="h-3.5 w-3.5" /> {deleting ? 'Deleting…' : 'Delete Selected'}</button>
+          </div>
+        </div>}
         {error && <div role="alert" className="border-b border-rose-500/30 py-3 text-sm text-rose-300">{error}</div>}
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading saved news data...</div> :
           tab === 'events' ? (
             <section aria-label="Saved calendar events" className="divide-y divide-slate-800/70">
               {filteredEvents.map(({ id, event_payload: event }) => (
-                <button key={id} type="button" onClick={() => router.push(`/news/${encodeURIComponent(event.eventId)}`)} className="flex w-full items-center justify-between gap-4 py-4 text-left hover:bg-white/[0.02]">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-white">{event.title}</span>
-                      <span className="text-[10px] font-semibold text-sky-300">{event.currency}</span>
-                      <span className="text-[10px] text-slate-500">{event.impact}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · Event ID {event.eventId} · Record {id}</div>
-                    <div className="mt-1 text-[11px] text-slate-500">Actual: {event.actual || '—'} · Forecast: {event.forecast || '—'} · Previous: {event.previous || '—'}</div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
-                </button>
+                <div key={id} className="flex items-center gap-3 py-4">
+                  <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="h-4 w-4 shrink-0 accent-sky-400" />
+                  <button key={id} type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left hover:bg-white/[0.02]">
+                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="truncate text-sm font-semibold text-white">{event.title}</span><span className="text-[10px] font-semibold text-sky-300">{event.currency}</span><span className="text-[10px] text-slate-500">{event.impact}</span></div>
+                      <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · Event ID {event.eventId} · Record {id}</div>
+                      <div className="mt-1 text-[11px] text-slate-500">Actual: {event.actual || '—'} · Forecast: {event.forecast || '—'} · Previous: {event.previous || '—'}</div>
+                    </div><ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+                  </button>
+                  <button type="button" onClick={() => void deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
+                </div>
               ))}
               {filteredEvents.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved events match this search.</p>}
             </section>
@@ -162,7 +190,9 @@ export function NewsDataWorkspace() {
                 const open = expanded === record.id;
                 const signal = prediction.signal || 'OUTLOOK';
                 const signalClass = signal === 'BUY' ? 'text-emerald-400' : signal === 'SELL' ? 'text-rose-400' : 'text-slate-300';
-                return <div key={record.id} className="py-4">
+                return <div key={record.id} className="flex items-start gap-3 py-4">
+                  <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />
+                  <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <button type="button" onClick={() => setExpanded(open ? null : record.id)} className="min-w-0 flex-1 text-left">
                       <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +206,9 @@ export function NewsDataWorkspace() {
                     </button>
                     <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} className="rounded-md p-2 text-slate-500 hover:text-white"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
                   </div>
-                  {open && <div className="mt-4 space-y-3 border-l border-slate-700 pl-4">
+                  <button type="button" onClick={() => void deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                  {open && <div className="ml-7 mt-4 space-y-3 border-l border-slate-700 pl-4">
                     <p className="text-sm leading-relaxed text-slate-300">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
                     {prediction.confirmation && <div><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Confirmation</p><p className="mt-1 text-xs text-slate-300">{prediction.confirmation}</p></div>}
                     {prediction.invalidation && <div><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Invalidation</p><p className="mt-1 text-xs text-slate-300">{prediction.invalidation}</p></div>}
@@ -186,6 +218,7 @@ export function NewsDataWorkspace() {
                       <button type="button" onClick={() => downloadCsv(`tracefx-prediction-${record.id}.csv`, [{...record, prediction: JSON.stringify(record.prediction), evidenceSnapshot: JSON.stringify(record.evidenceSnapshot)}])} className="text-xs font-medium text-slate-400 hover:text-white">Export record</button>
                     </div>
                   </div>}
+                  </div>
                 </div>;
               })}
               {filteredPredictions.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved predictions match this search.</p>}
