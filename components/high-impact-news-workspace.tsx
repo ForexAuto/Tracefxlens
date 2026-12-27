@@ -460,7 +460,7 @@ export function HighImpactNewsWorkspace() {
         {/* Page Heading */}
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white [text-wrap:balance]">
-            Upcoming Macro News
+            USD Macro News
           </h1>
         </div>
 
