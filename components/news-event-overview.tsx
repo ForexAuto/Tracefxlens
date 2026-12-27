@@ -387,12 +387,6 @@ export function NewsEventOverview({
 
               {/* Distinct news-analysis rationale and trading conditions */}
               <div className="space-y-4 text-xs leading-relaxed">
-                {prediction.signalReason && (
-                  <div className="border-l-2 border-sky-400/60 pl-3">
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300">Signal Rationale</p>
-                    <p className="text-slate-200">{prediction.signalReason}</p>
-                  </div>
-                )}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="border-l-2 border-emerald-400/50 pl-3">
                     <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">Confirmation</p>
