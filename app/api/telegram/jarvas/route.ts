@@ -373,13 +373,13 @@ export async function POST(req: NextRequest) {
     const wantsRisk = /\b(risk audit|risk intelligence|risk review|stop[- ]loss coverage|missing stop loss|position exposure|lot size exposure|entry to fill|planned entry.*fill)\b/i.test(text);
     const wantsDataQuality = /\b(data quality|data-quality|data integrity|missing records|duplicate records|inconsistent records)\b/i.test(text);
 
+    const workspaceFacts: string[] = [];
     if (wantsDatabaseOverview) {
       workspaceFacts.push(await getJarvasDatabaseOverview());
     } else if (wantsDatabaseRecords && requestedDataset) {
       const pageMatch = text.match(/\bpage\s+(\d+)\b/i);
       workspaceFacts.push(await getJarvasDatabaseRecords(requestedDataset, Number(pageMatch?.[1] || 1)));
     }
-    const workspaceFacts: string[] = [];
 
     if (wantsModelStatus) {
       const [status, signals] = await Promise.all([getJarvasModelStatus(), getJarvasRecentSignals(1)]);
