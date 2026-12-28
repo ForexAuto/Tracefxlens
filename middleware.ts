@@ -14,6 +14,18 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Allow the scheduled economic-release sync through middleware only when
+  // its private server-to-server secret is valid. The route validates it again.
+  if (pathname === '/api/news/sync') {
+    const expected = process.env.TRACEFX_NEWS_SYNC_SECRET;
+    const provided = request.headers.get('x-tracefx-sync-secret');
+    if (expected && provided && provided === expected) return NextResponse.next();
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   if (isOffline) return NextResponse.next();
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
