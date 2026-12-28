@@ -27,6 +27,23 @@ function dateLabel(value: string | number) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+function formatModelDisplayName(value: unknown) {
+  const raw = String(value || '').trim();
+  if (!raw) return 'MODEL UNAVAILABLE';
+  const withoutProvider = raw.replace(/^(?:XKIRO|OPENAI|GEMINI|CLOUDFLARE|CLOUDFLARE WORKERS AI)\s*[:/|·-]\s*/i, '');
+  const normalized = withoutProvider
+    .replace(/[_-]+/g, ' ')
+    .replace(/\bqwen\s*3[.]?8\s*max\b/i, 'QWEN 3.8 MAX')
+    .replace(/\bqwen3[.]8\s*max\b/i, 'QWEN 3.8 MAX')
+    .replace(/\bgpt\s*6[.]?3\s*astra\b/i, 'GPT 6.3 ASTRA')
+    .replace(/\bgpt\s*6[.]?1\s*sol\b/i, 'GPT 6.1 SOL')
+    .replace(/\bgemini\s*2[.]?5\s*flash\b/i, 'GEMINI 2.5 FLASH')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return normalized.toUpperCase();
+}
+
 function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   if (!rows.length) return;
   const keys = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
@@ -192,71 +209,65 @@ export function NewsDataWorkspace() {
               {filteredEvents.length === 0 && <p className="py-12 text-center text-sm text-slate-500 lg:col-span-2">No saved events match this search.</p>}
             </section>
           ) : (
-            <section aria-label="Saved event predictions" className="divide-y divide-slate-800/70">
+            <section aria-label="Saved event predictions" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {filteredPredictions.map((record) => {
                 const prediction = record.prediction || {};
                 const evaluation = evaluations.find((item) => item.predictionId === record.id);
                 const open = expanded === record.id;
                 const signal = String(prediction.signal || 'OUTLOOK').toUpperCase();
-                const signalClass = signal === 'BUY' ? 'text-emerald-400' : signal === 'SELL' ? 'text-rose-400' : 'text-slate-300';
+                const signalClass = signal === 'BUY' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : signal === 'SELL' ? 'text-rose-300 bg-rose-500/10 border-rose-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25';
                 const confidence = prediction.confidencePercent;
+                const modelName = formatModelDisplayName(prediction.modelVersion || record.prediction?.modelVersion);
                 return (
-                  <article key={record.id} className="py-4 sm:py-5">
+                  <article key={record.id} className="min-w-0 rounded-xl border border-slate-800/90 bg-[#0D1320]/80 p-3.5 transition-colors hover:border-slate-700 sm:p-4">
                     <div className="flex min-w-0 items-start gap-3">
-                      {isSelectionMode && (
-                        <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />
-                      )}
-                      <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-expanded={open} className="group min-w-0 flex-1 text-left">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                          <span className={`font-[family-name:var(--font-display)] text-sm font-bold tracking-wide ${signalClass}`}>{signal}</span>
-                          <span className="text-sm font-semibold text-white">{prediction.selectedInstrument || '—'}</span>
-                          <span className="text-[10px] text-slate-500">V{record.version}</span>
-                          {evaluation && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sky-300">Evaluated</span>}
+                      {isSelectionMode && <input aria-label="Select prediction" type="checkbox" checked={selected.includes(record.id)} onChange={() => toggleSelected(record.id)} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className={`inline-flex min-h-7 items-center rounded-md border px-2.5 text-[11px] font-bold tracking-wide ${signalClass}`}>{signal.replace('_', ' ')}</span>
+                          <span className="text-sm font-bold text-white">{prediction.selectedInstrument || '—'}</span>
+                          <span className="rounded-md bg-slate-800/70 px-2 py-1 text-[10px] font-semibold text-slate-400">V{record.version}</span>
+                          {evaluation && <span className="rounded-md bg-sky-500/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-sky-300">Evaluated</span>}
                         </div>
-                        <p className="mt-1.5 break-words text-sm font-medium leading-snug text-slate-200 group-hover:text-white">{record.eventTitle || 'Untitled event'}</p>
-                        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[10px] leading-relaxed text-slate-500">
-                          <span>{dateLabel(record.generatedAt)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{prediction.modelVersion || 'Model unavailable'}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">Confidence {confidence ?? '—'}{confidence != null ? '%' : ''}</span>
+                        <p className="mt-3 break-words text-sm font-semibold leading-snug text-slate-100">{record.eventTitle || 'Untitled event'}</p>
+                        <div className="mt-1.5 text-[11px] text-slate-500">{dateLabel(record.eventTimestamp || record.generatedAt)}</div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          <div className="min-w-0 rounded-lg bg-[#090F1A] px-3 py-2.5">
+                            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Model</p>
+                            <p className="mt-1 break-words text-[11px] font-bold leading-snug text-sky-300">{modelName}</p>
+                          </div>
+                          <div className="rounded-lg bg-[#090F1A] px-3 py-2.5">
+                            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Confidence</p>
+                            <p className="mt-1 text-base font-bold tabular-nums text-sky-300">{confidence ?? '—'}{confidence != null ? '%' : ''}</p>
+                          </div>
+                          <div className="col-span-2 rounded-lg bg-[#090F1A] px-3 py-2.5 sm:col-span-1">
+                            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Generated</p>
+                            <p className="mt-1 text-[11px] font-semibold text-slate-200">{dateLabel(record.generatedAt)}</p>
+                          </div>
                         </div>
-                      </button>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {!isSelectionMode && (
-                          <button type="button" onClick={() => deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-md p-2 text-slate-500 transition-colors hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                        <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} aria-expanded={open} className="rounded-md p-2 text-slate-500 transition-colors hover:bg-white/[0.04] hover:text-white">
+                      </div>
+                      <div className="flex shrink-0 flex-col items-center gap-2">
+                        {!isSelectionMode && <button type="button" onClick={() => deleteRecords([record.id])} disabled={deleting} aria-label="Delete prediction" className="rounded-lg bg-rose-500/10 p-2 text-rose-300 transition-colors hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
+                        <button type="button" onClick={() => setExpanded(open ? null : record.id)} aria-label={open ? 'Collapse prediction' : 'Expand prediction'} aria-expanded={open} className="rounded-lg bg-slate-800/60 p-2 text-slate-400 transition-colors hover:bg-slate-700/70 hover:text-white">
                           <ChevronRight className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-90 text-sky-400' : ''}`} />
                         </button>
                       </div>
                     </div>
                     {open && (
-                      <div className="ml-7 mt-4 space-y-4 border-l border-slate-700/80 pl-4 sm:ml-8 sm:pl-5">
-                        <p className="text-sm leading-relaxed text-slate-300">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
-                        {prediction.confirmation && (
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Confirmation</p>
-                            <p className="text-xs leading-relaxed text-slate-300">{prediction.confirmation}</p>
-                          </div>
-                        )}
-                        {prediction.invalidation && (
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Invalidation</p>
-                            <p className="text-xs leading-relaxed text-slate-300">{prediction.invalidation}</p>
-                          </div>
-                        )}
-                        {evaluation && (
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sky-300">
-                            <span>Actual {evaluation.actual}</span><span aria-hidden="true">·</span>
-                            <span>Forecast {evaluation.forecast}</span><span aria-hidden="true">·</span>
-                            <span>Brier score {evaluation.brierScore.toFixed(4)}</span>
-                          </div>
-                        )}
+                      <div className="mt-4 space-y-3 border-t border-slate-800/80 pt-4">
+                        <div className="rounded-lg bg-[#090F1A] p-3">
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Signal rationale</p>
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-200">{prediction.signalReason || prediction.outcome?.explanation || 'No explanation was saved.'}</p>
+                        </div>
+                        {prediction.confirmation && <div className="rounded-lg bg-[#090F1A] p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Confirmation</p><p className="mt-1.5 text-xs leading-relaxed text-slate-200">{prediction.confirmation}</p></div>}
+                        {prediction.invalidation && <div className="rounded-lg bg-[#090F1A] p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Invalidation</p><p className="mt-1.5 text-xs leading-relaxed text-slate-200">{prediction.invalidation}</p></div>}
+                        {evaluation && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          <div className="rounded-lg bg-sky-500/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-sky-300/70">Actual</p><p className="mt-1 text-xs font-bold text-sky-200">{evaluation.actual}</p></div>
+                          <div className="rounded-lg bg-sky-500/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-sky-300/70">Forecast</p><p className="mt-1 text-xs font-bold text-sky-200">{evaluation.forecast}</p></div>
+                          <div className="col-span-2 rounded-lg bg-sky-500/10 p-3 sm:col-span-1"><p className="text-[9px] font-bold uppercase tracking-wider text-sky-300/70">Brier score</p><p className="mt-1 text-xs font-bold tabular-nums text-sky-200">{evaluation.brierScore.toFixed(4)}</p></div>
+                        </div>}
                         <div className="flex flex-wrap items-center gap-4 pt-1">
-                          <Link href={`/news/${encodeURIComponent(record.eventId)}`} className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">Open event <ExternalLink className="h-3 w-3" /></Link>
+                          <Link href={`/news/${encodeURIComponent(record.eventId)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 hover:text-sky-200">Open event <ExternalLink className="h-3 w-3" /></Link>
                           <button type="button" onClick={() => downloadCsv(`tracefx-prediction-${record.id}.csv`, [{...record, prediction: JSON.stringify(record.prediction), evidenceSnapshot: JSON.stringify(record.evidenceSnapshot)}])} className="text-xs font-medium text-slate-400 hover:text-white">Export record</button>
                         </div>
                       </div>
@@ -264,7 +275,7 @@ export function NewsDataWorkspace() {
                   </article>
                 );
               })}
-              {filteredPredictions.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved predictions match this search.</p>}
+              {filteredPredictions.length === 0 && <p className="py-12 text-center text-sm text-slate-500 lg:col-span-2">No saved predictions match this search.</p>}
             </section>
           )
         }
