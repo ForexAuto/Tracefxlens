@@ -123,8 +123,8 @@ export function NewsDataWorkspace() {
       setLoading(true);
     }
 
+    let request = newsDataRequests.get(key);
     try {
-      let request = newsDataRequests.get(key);
       if (forceRefresh || !request) {
         const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: debouncedQuery });
         request = (async () => {
@@ -142,7 +142,11 @@ export function NewsDataWorkspace() {
         newsDataRequests.set(key, request);
       }
       const data = await request;
-      newsDataCache.set(key, { data, fetchedAt: Date.now() });
+      // A forced refresh may replace an older in-flight request for this key.
+      // Only the request currently registered for the key may update the cache.
+      if (newsDataRequests.get(key) === request) {
+        newsDataCache.set(key, { data, fetchedAt: Date.now() });
+      }
       while (newsDataCache.size > NEWS_DATA_CACHE_MAX_ENTRIES) {
         const oldestKey = newsDataCache.keys().next().value;
         if (!oldestKey) break;
