@@ -630,9 +630,10 @@ export function HighImpactNewsWorkspace() {
                         ev.rawTimeLabel,
                         timezone
                       );
-                      const inlineShortDate = day.showInlineDate
-                        ? formatShortWeekdayDateInZone(ev.timestampUtcMs, timezone)
-                        : formatShortWeekdayDateInZone(ev.timestampUtcMs, timezone);
+                      const inlineShortDate = formatShortWeekdayDateInZone(
+                        ev.timestampUtcMs,
+                        timezone
+                      );
                       const hasActual = Boolean(ev.actual && ev.actual.trim());
                       const isHighImpact = ev.impact === 'High';
                       const isMediumImpact = ev.impact === 'Medium';
