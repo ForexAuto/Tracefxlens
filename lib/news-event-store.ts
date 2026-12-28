@@ -65,13 +65,14 @@ export async function persistCalendarEventIds(events: MacroCalendarEvent[]): Pro
     .select('id,fingerprint');
   if (error) throw error;
   const idsByFingerprint = new Map((data || []).map((row: { id: number | string; fingerprint: string }) => [row.fingerprint, String(row.id)]));
-  const normalized = active.flatMap(({ event, fingerprint }) => {
+  const normalizedByFingerprint = new Map<string, MacroCalendarEvent>();
+  for (const { event, fingerprint } of active) {
     const id = idsByFingerprint.get(fingerprint);
     // A concurrent delete can cause the database guard trigger to skip this row.
-    return id ? [{ ...event, eventId: id }] : [];
-  });
+    if (id) normalizedByFingerprint.set(fingerprint, { ...event, eventId: id });
+  }
+  const normalized = [...normalizedByFingerprint.values()];
   if (!normalized.length) return [];
-  const normalizedByFingerprint = new Map(active.map(({ fingerprint }, index) => [fingerprint, normalized.find((event) => event.eventId === idsByFingerprint.get(fingerprint))]).filter((entry): entry is [string, MacroCalendarEvent] => Boolean(entry[1])));
   const payloadRows = active.flatMap(({ event, fingerprint }) => {
     const normalizedEvent = normalizedByFingerprint.get(fingerprint);
     return normalizedEvent ? [{
