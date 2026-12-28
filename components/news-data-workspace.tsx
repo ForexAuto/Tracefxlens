@@ -71,6 +71,7 @@ export function NewsDataWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activePredictionId, setActivePredictionId] = useState<string | null>(null);
+  const [activeSavedEventId, setActiveSavedEventId] = useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
@@ -186,7 +187,7 @@ export function NewsDataWorkspace() {
                     {isSelectionMode && <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-                        <button type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="min-w-0 flex-1 break-words text-left text-sm font-semibold leading-snug text-white transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:text-sky-300">{event.title}</button>
+                        <button type="button" onClick={() => { setActiveSavedEventId(String(id)); router.push('/news/' + encodeURIComponent(event.eventId)); }} className={`min-w-0 flex-1 -mx-1 rounded-md px-1 py-0.5 break-words text-left text-sm font-semibold leading-snug transition-colors active:bg-sky-500/20 active:text-sky-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${activeSavedEventId === String(id) ? 'bg-sky-500/15 text-sky-200' : 'text-white hover:text-sky-300'}`}>{event.title}</button>
                         <span className="shrink-0 rounded-md bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-300">{event.currency}</span>
                         <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${String(event.impact).toLowerCase() === 'high' ? 'border border-rose-500/30 bg-rose-500/15 text-rose-300' : 'bg-slate-800/70 text-slate-400'}`}>{event.impact}</span>
                       </div>
