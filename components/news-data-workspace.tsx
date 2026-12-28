@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { ArrowLeft, Download, Search, RefreshCw, CalendarDays, BrainCircuit, ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
+import { Download, Search, RefreshCw, CalendarDays, BrainCircuit, ChevronRight, ExternalLink, Trash2 } from 'lucide-react';
 import type { MacroCalendarEvent } from '@/lib/macro-news';
 
 type PredictionRecord = {
@@ -115,11 +115,7 @@ export function NewsDataWorkspace() {
 
   return (
     <div className="min-h-screen bg-[#090D16] text-slate-100">
-      <AppHeaderWithSidebar activeRoute="news" rightAction={
-        <Link href="/news" className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111726] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-700 hover:text-white">
-          <ArrowLeft className="h-3.5 w-3.5 text-sky-400" /> USD Macro News
-        </Link>
-      } />
+      <AppHeaderWithSidebar activeRoute="news" />
       <main className={`w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 ${isSelectionMode ? 'pb-32' : ''}`}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
