@@ -160,20 +160,36 @@ export function NewsDataWorkspace() {
         {error && <div role="alert" className="border-b border-rose-500/30 py-3 text-sm text-rose-300">{error}</div>}
         {loading ? <div className="py-12 text-center text-sm text-slate-500">Loading saved news data...</div> :
           tab === 'events' ? (
-            <section aria-label="Saved calendar events" className="divide-y divide-slate-800/70">
+            <section aria-label="Saved calendar events" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {filteredEvents.map(({ id, event_payload: event }) => (
-                <div key={id} className="flex items-center gap-3 py-4">
-                  {isSelectionMode && <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="h-4 w-4 shrink-0 accent-sky-400" />}
-                  <button key={id} type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left hover:bg-white/[0.02]">
-                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="truncate text-sm font-semibold text-white">{event.title}</span><span className="text-[10px] font-semibold text-sky-300">{event.currency}</span><span className="text-[10px] text-slate-500">{event.impact}</span></div>
-                      <div className="mt-1 text-xs text-slate-500">{dateLabel(event.timestampUtcMs)} · Event ID {event.eventId} · Record {id}</div>
-                      <div className="mt-1 text-[11px] text-slate-500">Actual: {event.actual || '—'} · Forecast: {event.forecast || '—'} · Previous: {event.previous || '—'}</div>
-                    </div><ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
-                  </button>
-                  {!isSelectionMode && <button type="button" onClick={() => deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-md p-2 text-slate-500 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
-                </div>
+                <article key={id} className="group min-w-0 rounded-xl border border-slate-800/80 bg-[#0D1320]/75 p-3.5 transition-colors hover:border-slate-700 sm:p-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {isSelectionMode && <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
+                    <button type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="min-w-0 flex-1 text-left">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+                        <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-white transition-colors group-hover:text-sky-100">{event.title}</span>
+                        <span className="shrink-0 rounded-md bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-300">{event.currency}</span>
+                        <span className="shrink-0 rounded-md bg-slate-800/70 px-2 py-1 text-[10px] font-medium text-slate-400">{event.impact}</span>
+                      </div>
+                      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] text-slate-400">
+                        <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-sky-400/80" />{dateLabel(event.timestampUtcMs)}</span>
+                        <span className="text-slate-700" aria-hidden="true">·</span>
+                        <span className="tabular-nums text-slate-500">Event ID {event.eventId}</span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#090F1A]/80 px-2.5 py-2.5">
+                        <div className="min-w-0"><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Actual</p><p className="mt-1 truncate text-xs font-medium tabular-nums text-slate-200">{event.actual || '—'}</p></div>
+                        <div className="min-w-0 border-l border-slate-800 pl-2"><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Forecast</p><p className="mt-1 truncate text-xs font-medium tabular-nums text-slate-200">{event.forecast || '—'}</p></div>
+                        <div className="min-w-0 border-l border-slate-800 pl-2"><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-500">Previous</p><p className="mt-1 truncate text-xs font-medium tabular-nums text-slate-200">{event.previous || '—'}</p></div>
+                      </div>
+                    </button>
+                    <div className="flex shrink-0 flex-col items-center gap-1">
+                      <ChevronRight className="mt-0.5 h-4 w-4 text-slate-500 transition-colors group-hover:text-sky-300" />
+                      {!isSelectionMode && <button type="button" onClick={() => deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
+                    </div>
+                  </div>
+                </article>
               ))}
-              {filteredEvents.length === 0 && <p className="py-12 text-center text-sm text-slate-500">No saved events match this search.</p>}
+              {filteredEvents.length === 0 && <p className="py-12 text-center text-sm text-slate-500 lg:col-span-2">No saved events match this search.</p>}
             </section>
           ) : (
             <section aria-label="Saved event predictions" className="divide-y divide-slate-800/70">
