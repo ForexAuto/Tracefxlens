@@ -147,11 +147,35 @@ export function HighImpactNewsWorkspace() {
 
   // Calendar range and text search controls
   const [horizon, setHorizon] = useState<NewsHorizon>('this_week');
+  const hasInitializedHorizon = useRef(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const timezone = 'LOCAL';
 
   const router = useRouter();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Restore the user's date horizon before persisting subsequent changes.
+  useEffect(() => {
+    try {
+      const savedHorizon = window.localStorage.getItem('tracefx.news.date-horizon.v1');
+      if (
+        savedHorizon === 'today' ||
+        savedHorizon === 'tomorrow' ||
+        savedHorizon === 'this_week' ||
+        savedHorizon === 'next_week'
+      ) {
+        setHorizon(savedHorizon);
+      }
+    } catch {}
+    hasInitializedHorizon.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!hasInitializedHorizon.current) return;
+    try {
+      window.localStorage.setItem('tracefx.news.date-horizon.v1', horizon);
+    } catch {}
+  }, [horizon]);
   const hasRestoredScroll = useRef(false);
   const isNavigatingToDetail = useRef(false);
 
@@ -334,9 +358,10 @@ export function HighImpactNewsWorkspace() {
       const aReleased = Boolean(a.actual) || a.timestampUtcMs <= nowMs;
       const bReleased = Boolean(b.actual) || b.timestampUtcMs <= nowMs;
       if (aReleased !== bReleased) return Number(aReleased) - Number(bReleased);
-      return aReleased
+      const timeOrder = aReleased
         ? b.timestampUtcMs - a.timestampUtcMs
         : a.timestampUtcMs - b.timestampUtcMs;
+      return timeOrder || a.eventId.localeCompare(b.eventId);
     });
 
     const sourceForDayGroups = orderedEvents.filter(
