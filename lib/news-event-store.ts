@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { MacroCalendarEvent } from '@/lib/macro-news';
+import { hasRequiredNewsBenchmarks } from '@/lib/forex-factory-adapter';
 
 let client: SupabaseClient | null = null;
 
@@ -29,9 +30,10 @@ function getEventFingerprint(event: MacroCalendarEvent): string {
 }
 
 export async function persistCalendarEventIds(events: MacroCalendarEvent[]): Promise<MacroCalendarEvent[]> {
-  if (!events.length) return events;
+  const eligibleEvents = events.filter(hasRequiredNewsBenchmarks);
+  if (!eligibleEvents.length) return [];
   const db = getNewsEventsClient();
-  const keyed = events.map((event) => ({ event, fingerprint: getEventFingerprint(event) }));
+  const keyed = eligibleEvents.map((event) => ({ event, fingerprint: getEventFingerprint(event) }));
   const rows = keyed.map(({ event, fingerprint }) => ({
     fingerprint,
     provider_event_id: event.eventId,
@@ -65,5 +67,5 @@ export async function getCalendarEventByNumericId(id: string): Promise<MacroCale
     .select('event_payload').eq('id', id).maybeSingle();
   if (error) throw error;
   const event = data?.event_payload as MacroCalendarEvent | undefined;
-  return event && typeof event === 'object' && event.eventId === id ? event : null;
+  return event && typeof event === 'object' && event.eventId === id && hasRequiredNewsBenchmarks(event) ? event : null;
 }
