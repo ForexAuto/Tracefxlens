@@ -681,6 +681,81 @@ function formatEatDate(value: number | string): string {
   });
 }
 
+
+type JarvasReadableDataset = { table: string; label: string; ownerScoped: boolean; orderBy: string; aliases: string[] };
+const JARVAS_READABLE_DATASETS: JarvasReadableDataset[] = [
+  { table: 'news_calendar_events', label: 'Saved News Events', ownerScoped: false, orderBy: 'updated_at', aliases: ['saved events', 'calendar events', 'news events', 'events'] },
+  { table: 'news_predictions', label: 'Saved News Predictions', ownerScoped: true, orderBy: 'generated_at', aliases: ['predictions', 'news predictions', 'saved predictions'] },
+  { table: 'news_prediction_evaluations', label: 'News Prediction Evaluations', ownerScoped: true, orderBy: 'evaluated_at', aliases: ['evaluations', 'prediction evaluations', 'news evaluations', 'scores'] },
+  { table: 'historical_news_releases', label: 'Historical News Releases', ownerScoped: true, orderBy: 'event_timestamp', aliases: ['historical releases', 'historical news', 'actual releases', 'release history'] },
+  { table: 'signal_history', label: 'Signal History', ownerScoped: true, orderBy: 'created_at', aliases: ['signals', 'signal history', 'saved signals'] },
+  { table: 'trace_journal', label: 'Trace Journal', ownerScoped: true, orderBy: 'journal_number', aliases: ['journal', 'trades', 'trade journal', 'trace journal'] },
+  { table: 'signal_pair_breakdown', label: 'Signal Performance by Pair', ownerScoped: false, orderBy: 'pair', aliases: ['pair breakdown', 'performance by pair', 'signal pair breakdown'] },
+  { table: 'signal_performance_summary', label: 'Signal Performance Summary', ownerScoped: false, orderBy: 'total_signals', aliases: ['performance summary', 'signal performance', 'performance overview'] },
+  { table: 'jarvas_chat_messages', label: 'JARVAS Conversation Archive', ownerScoped: true, orderBy: 'created_at', aliases: ['chat messages', 'conversation archive', 'jarvas messages', 'telegram messages'] },
+  { table: 'jarvas_chat_memory', label: 'JARVAS Long-term Memory', ownerScoped: true, orderBy: 'updated_at', aliases: ['chat memory', 'conversation memory', 'jarvas memory'] },
+  { table: 'voice_engine_settings', label: 'Voice Engine Settings', ownerScoped: false, orderBy: 'updated_at', aliases: ['voice settings', 'voice engine', 'tts settings'] },
+];
+function getJarvasDataset(tableInput: string): JarvasReadableDataset | null {
+  const normalized = tableInput.trim().toLowerCase().replace(/^public\./, '').replace(/[\s-]+/g, '_');
+  return JARVAS_READABLE_DATASETS.find((item) => item.table === normalized || item.aliases.some((alias) => alias.toLowerCase() === tableInput.trim().toLowerCase())) || null;
+}
+export function resolveJarvasDatabaseTable(query: string): string | null {
+  const normalized = query.toLowerCase();
+  const matches = JARVAS_READABLE_DATASETS.map((dataset) => ({
+    dataset,
+    score: [dataset.table, ...dataset.aliases].reduce((best, phrase) => normalized.includes(phrase.toLowerCase()) ? Math.max(best, phrase.length) : best, 0),
+  })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+  return matches[0]?.dataset.table || null;
+}
+export async function getJarvasDatabaseOverview(): Promise<string> {
+  const { db, ownerId } = getWorkspaceClient();
+  const counts = await Promise.all(JARVAS_READABLE_DATASETS.map(async (dataset) => {
+    let query = db.from(dataset.table).select('*', { count: 'exact', head: true });
+    if (dataset.ownerScoped) query = query.eq('owner_id', ownerId);
+    const { count, error } = await query;
+    if (error) throw new Error('Unable to inspect ' + dataset.table + ': ' + error.message);
+    return { ...dataset, count: count || 0 };
+  }));
+  return [
+    'TRACEFX DATABASE CATALOG · READ-ONLY',
+    'Accessible application datasets and current record counts:',
+    ...counts.map((item) => '• ' + item.label + ' (' + item.table + '): ' + item.count + ' records'),
+    '',
+    'Use /db <table name> [page] to inspect records. Dataset pages contain up to 15 rows. Owner-scoped datasets are restricted to our configured workspace owner.',
+  ].join('\n');
+}
+export async function getJarvasDatabaseRecords(tableInput: string, requestedPage = 1): Promise<string> {
+  const dataset = getJarvasDataset(tableInput);
+  if (!dataset) return 'Dataset not recognized. Use /db to list available tables and views, then /db <table name> [page].';
+  const { db, ownerId } = getWorkspaceClient();
+  const page = Math.max(1, Math.min(10000, Math.floor(requestedPage) || 1));
+  const pageSize = 15;
+  const from = (page - 1) * pageSize;
+  let query = db.from(dataset.table).select('*', { count: 'exact' }).order(dataset.orderBy, { ascending: false }).range(from, from + pageSize - 1);
+  if (dataset.ownerScoped) query = query.eq('owner_id', ownerId);
+  const { data, count, error } = await query;
+  if (error) throw new Error('Unable to read ' + dataset.table + ': ' + error.message);
+  const total = count || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const records = (data || []).map((row, index) => {
+    const serialized = JSON.stringify(row);
+    const safeRow = serialized.length > 2200 ? serialized.slice(0, 2200) + '… [row truncated for message size]' : serialized;
+    return (from + index + 1) + '. ' + safeRow;
+  });
+  return [
+    'DATABASE DATA · ' + dataset.label.toUpperCase(),
+    'Table: public.' + dataset.table,
+    'Records: ' + total + ' · Page ' + page + '/' + totalPages + ' · ' + pageSize + ' rows per page',
+    dataset.ownerScoped ? 'Scope: configured workspace owner' : 'Scope: application-wide dataset/view',
+    '',
+    records.length ? records.join('\n') : 'No records found on this page.',
+    '',
+    page < totalPages ? 'More records are available. Request /db ' + dataset.table + ' ' + (page + 1) + ' for the next page.' : 'End of dataset.',
+    'READ-ONLY: no database records were changed.',
+  ].join('\n').slice(0, 14000);
+}
+
 export async function getJarvasHighImpactNews(limit = 8) {
   const calendar = await fetchNormalizedMacroCalendar();
   const now = Date.now();
