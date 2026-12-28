@@ -74,6 +74,10 @@ export function TraceJournalWorkspace() {
   const pageSize = 25;
   const totalPages = Math.max(1, Math.ceil(records.length / pageSize));
   const paginatedRecords = records.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<JournalRecord | null>(null);
