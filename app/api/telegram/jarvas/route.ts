@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 
 const JARVAS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket, getJarvasModelStatus, formatJarvasModelStatus, formatJarvasModelList, getJarvasTradeInsights, formatJarvasTradeInsights, formatJarvasTradeReview, getJarvasRiskIntelligence, formatJarvasRiskIntelligence, getJarvasDataQuality, formatJarvasDataQuality, saveJarvasChatMessage, getJarvasConversationSummary, getJarvasMessagesForCompaction, saveJarvasConversationSummary, getJarvasConversationContext } from '@/lib/jarvas-workspace';
+import { formatJarvasHighImpactNews, formatJarvasPerformance, formatJarvasPredictedNews, formatJarvasSignalDetail, formatJarvasSignals, formatJarvasTrades, getJarvasHighImpactNews, getJarvasPerformance, getJarvasPredictedNews, getJarvasRecentSignals, getJarvasSignalDetail, getJarvasRecentTrades, getJarvasLiveMarket, formatJarvasLiveMarket, getJarvasModelStatus, formatJarvasModelStatus, formatJarvasModelList, getJarvasTradeInsights, formatJarvasTradeInsights, formatJarvasTradeReview, getJarvasRiskIntelligence, formatJarvasRiskIntelligence, getJarvasDataQuality, formatJarvasDataQuality, getJarvasDatabaseOverview, getJarvasDatabaseRecords, resolveJarvasDatabaseTable, saveJarvasChatMessage, getJarvasConversationSummary, getJarvasMessagesForCompaction, saveJarvasConversationSummary, getJarvasConversationContext } from '@/lib/jarvas-workspace';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -312,6 +312,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+
+    if (/^\/db(?:@\w+)?(?:\s|$)/i.test(text)) {
+      const args = text.replace(/^\/db(?:@\w+)?/i, '').trim().split(/\s+/).filter(Boolean);
+      if (!args.length) {
+        await sendReply(token, chatId, await getJarvasDatabaseOverview());
+      } else {
+        const pageToken = /^\d+$/.test(args[args.length - 1]) ? args.pop() : undefined;
+        await sendReply(token, chatId, await getJarvasDatabaseRecords(args.join(' '), pageToken ? Number(pageToken) : 1));
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     if (/^\/data-quality(?:@\w+)?(?:\s|$)/i.test(text)) {
       const report = await getJarvasDataQuality();
       await sendReply(token, chatId, formatJarvasDataQuality(report));
@@ -342,6 +354,11 @@ export async function POST(req: NextRequest) {
 
     await telegramRequest('sendChatAction', token, { chat_id: chatId, action: 'typing' });
 
+
+    const wantsDatabaseOverview = /\b(database overview|database tables|list (?:all )?(?:database )?tables|what(?:'s| is) in (?:the )?(?:database|db)|everything in (?:the )?(?:database|db)|all database data)\b/i.test(text);
+    const requestedDataset = resolveJarvasDatabaseTable(text);
+    const wantsDatabaseRecords = !wantsDatabaseOverview && Boolean(requestedDataset) &&
+      /\b(show|list|read|inspect|fetch|retrieve|all|every|view|compare|find|how many|count|records|rows|data)\b/i.test(text);
     const wantsModelStatus = /\b(model status|which model|active model|model provider|provider status|is xkiro|is openai|is gemini|is cloudflare)\b/i.test(text);
     const wantsLiveMarket = /\b(live market|market right now|what(?:'s| is) happening on|current price|live price|market structure right now)\b/i.test(text);
     const wantsMarketIntelligence = /\b(why is .{0,30} (?:bullish|bearish)|market analysis|analy[sz]e .{0,20}(?:market|gold|eurusd|gbpusd|btcusd)|what changed in .{0,20}structure|trend weakening|trend strengthening|market bias|bullish or bearish|bullish on|bearish on|what is the market doing)\b/i.test(text);
@@ -355,6 +372,13 @@ export async function POST(req: NextRequest) {
     const wantsReview = /\b(review my trades|trade review|review recent trades|recent trade review)\b/i.test(text);
     const wantsRisk = /\b(risk audit|risk intelligence|risk review|stop[- ]loss coverage|missing stop loss|position exposure|lot size exposure|entry to fill|planned entry.*fill)\b/i.test(text);
     const wantsDataQuality = /\b(data quality|data-quality|data integrity|missing records|duplicate records|inconsistent records)\b/i.test(text);
+
+    if (wantsDatabaseOverview) {
+      workspaceFacts.push(await getJarvasDatabaseOverview());
+    } else if (wantsDatabaseRecords && requestedDataset) {
+      const pageMatch = text.match(/\bpage\s+(\d+)\b/i);
+      workspaceFacts.push(await getJarvasDatabaseRecords(requestedDataset, Number(pageMatch?.[1] || 1)));
+    }
     const workspaceFacts: string[] = [];
 
     if (wantsModelStatus) {
