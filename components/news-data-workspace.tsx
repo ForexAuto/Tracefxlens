@@ -167,7 +167,7 @@ export function NewsDataWorkspace() {
                     {isSelectionMode && <input aria-label="Select event" type="checkbox" checked={selected.includes(String(id))} onChange={() => toggleSelected(String(id))} className="mt-1 h-4 w-4 shrink-0 accent-sky-400" />}
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-                        <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-white">{event.title}</span>
+                        <button type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} className="min-w-0 flex-1 break-words text-left text-sm font-semibold leading-snug text-white transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:text-sky-300">{event.title}</button>
                         <span className="shrink-0 rounded-md bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-300">{event.currency}</span>
                         <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${String(event.impact).toLowerCase() === 'high' ? 'border border-rose-500/30 bg-rose-500/15 text-rose-300' : 'bg-slate-800/70 text-slate-400'}`}>{event.impact}</span>
                       </div>
@@ -184,7 +184,7 @@ export function NewsDataWorkspace() {
                     </div>
                     <div className="flex shrink-0 flex-col items-center gap-3">
                       {!isSelectionMode && <button type="button" onClick={() => deleteRecords([String(id)])} disabled={deleting} aria-label="Delete saved event" className="rounded-lg bg-rose-500/10 p-2 text-rose-300 transition-colors hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>}
-                      <button type="button" onClick={() => router.push('/news/' + encodeURIComponent(event.eventId))} aria-label={`Open ${event.title} details`} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-sky-500/10 hover:text-sky-300"><ChevronRight className="h-4 w-4" /></button>
+                      
                     </div>
                   </div>
                 </article>
