@@ -63,8 +63,13 @@ export async function persistCalendarEventIds(events: MacroCalendarEvent[]): Pro
   const mergedByFingerprint = new Map<string, MacroCalendarEvent>();
   for (const { event, fingerprint } of active) {
     const existing = existingByFingerprint.get(fingerprint);
-    const incomingActual = String(event.actual || '').trim();
-    const existingActual = String(existing?.actual || '').trim();
+    const usableActual = (value: unknown) => {
+      const normalized = String(value || '').trim();
+      return ['—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not available']
+        .includes(normalized.toLowerCase()) ? '' : normalized;
+    };
+    const incomingActual = usableActual(event.actual);
+    const existingActual = usableActual(existing?.actual);
     const merged = {
       ...(existing || {}),
       ...event,
