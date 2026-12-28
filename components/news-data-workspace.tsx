@@ -154,7 +154,7 @@ export function NewsDataWorkspace() {
         setError(err instanceof Error ? err.message : 'Unable to load News Data.');
       }
     } finally {
-      if (newsDataRequests.has(key)) newsDataRequests.delete(key);
+      if (newsDataRequests.get(key) === request) newsDataRequests.delete(key);
       if (requestSequence.current === sequence) setLoading(false);
     }
   }, [page, pageSize, debouncedQuery, applyPayload]);
