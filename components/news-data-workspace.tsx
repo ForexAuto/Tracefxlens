@@ -269,7 +269,6 @@ export function NewsDataWorkspace() {
             <button type="button" onClick={() => setPage((value) => value + 1)} disabled={loading || page * pageSize >= (tab === 'events' ? eventTotal : predictionTotal)} className="min-h-[36px] rounded-lg border border-slate-800 px-3 text-xs text-slate-300 disabled:opacity-35">Next</button>
           </div>
         </div>
-        <p className="border-t border-slate-800/70 pt-3 text-[11px] text-slate-600">Prediction versions are historical records. Original forecasts and evaluation results are preserved rather than edited in place.</p>
       </main>
       {activePredictionId && (() => {
         const record = filteredPredictions.find((item) => item.id === activePredictionId);
