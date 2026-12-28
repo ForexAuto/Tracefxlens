@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppHeaderWithSidebar } from '@/components/navigation-sidebar';
@@ -22,6 +22,26 @@ type PredictionRecord = {
 };
 type Evaluation = { predictionId: string; brierScore: number; actual: string; forecast: string; evaluatedAt: string };
 type SavedEvent = { id: number; fingerprint: string; updated_at: string; event_payload: MacroCalendarEvent };
+type NewsDataPayload = {
+  events: SavedEvent[];
+  predictions: PredictionRecord[];
+  evaluations: Evaluation[];
+  eventTotal: number;
+  predictionTotal: number;
+};
+
+const NEWS_DATA_CACHE_TTL_MS = 2 * 60 * 1000;
+const NEWS_DATA_CACHE_MAX_ENTRIES = 20;
+const newsDataCache = new Map<string, { data: NewsDataPayload; fetchedAt: number }>();
+const newsDataRequests = new Map<string, Promise<NewsDataPayload>>();
+
+function newsDataCacheKey(page: number, pageSize: number, query: string) {
+  return [page, pageSize, query.trim().toLowerCase()].join(':');
+}
+
+function invalidateNewsDataCache() {
+  newsDataCache.clear();
+}
 
 function dateLabel(value: string | number) {
   const date = new Date(value);
@@ -68,6 +88,8 @@ export function NewsDataWorkspace() {
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const requestSequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activePredictionId, setActivePredictionId] = useState<string | null>(null);
@@ -77,22 +99,70 @@ export function NewsDataWorkspace() {
   const [deleting, setDeleting] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const applyPayload = useCallback((data: NewsDataPayload) => {
+    setEvents(data.events);
+    setPredictions(data.predictions);
+    setEvaluations(data.evaluations);
+    setEventTotal(data.eventTotal);
+    setPredictionTotal(data.predictionTotal);
+  }, []);
+
+  const load = useCallback(async (forceRefresh = false) => {
+    const key = newsDataCacheKey(page, pageSize, debouncedQuery);
+    const cached = newsDataCache.get(key);
+    const hasCachedData = Boolean(cached);
+    const isFresh = Boolean(cached && Date.now() - cached.fetchedAt < NEWS_DATA_CACHE_TTL_MS);
+    const sequence = ++requestSequence.current;
+
+    setError('');
+    if (cached) {
+      applyPayload(cached.data);
+      setLoading(false);
+      if (isFresh && !forceRefresh) return;
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: query });
-      const response = await fetch(`/api/news/data?${params.toString()}`, { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Unable to load saved News Data.');
-      setEvents(Array.isArray(data.events) ? data.events : []);
-      setPredictions(Array.isArray(data.predictions) ? data.predictions : []);
-      setEvaluations(Array.isArray(data.evaluations) ? data.evaluations : []);
-      setEventTotal(Number(data.eventTotal || 0));
-      setPredictionTotal(Number(data.predictionTotal || 0));
+      let request = newsDataRequests.get(key);
+      if (forceRefresh || !request) {
+        const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: debouncedQuery });
+        request = (async () => {
+          const response = await fetch('/api/news/data?' + params.toString(), { cache: 'no-store' });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unable to load saved News Data.');
+          return {
+            events: Array.isArray(data.events) ? data.events : [],
+            predictions: Array.isArray(data.predictions) ? data.predictions : [],
+            evaluations: Array.isArray(data.evaluations) ? data.evaluations : [],
+            eventTotal: Number(data.eventTotal || 0),
+            predictionTotal: Number(data.predictionTotal || 0),
+          } as NewsDataPayload;
+        })();
+        newsDataRequests.set(key, request);
+      }
+      const data = await request;
+      newsDataCache.set(key, { data, fetchedAt: Date.now() });
+      while (newsDataCache.size > NEWS_DATA_CACHE_MAX_ENTRIES) {
+        const oldestKey = newsDataCache.keys().next().value;
+        if (!oldestKey) break;
+        newsDataCache.delete(oldestKey);
+      }
+      if (requestSequence.current === sequence) applyPayload(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load News Data.');
-    } finally { setLoading(false); }
-  }, [page, pageSize, query]);
+      if (requestSequence.current === sequence && !hasCachedData) {
+        setError(err instanceof Error ? err.message : 'Unable to load News Data.');
+      }
+    } finally {
+      if (newsDataRequests.has(key)) newsDataRequests.delete(key);
+      if (requestSequence.current === sequence) setLoading(false);
+    }
+  }, [page, pageSize, debouncedQuery, applyPayload]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedQuery(query.trim()), 350);
+    return () => window.clearTimeout(timeout);
+  }, [query]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -114,7 +184,7 @@ export function NewsDataWorkspace() {
       const response = await fetch('/api/news/data/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: tab === 'events' ? 'event' : 'prediction', ids }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to delete selected records.');
-      setPendingDeleteIds(null); setSelected([]); setIsSelectionMode(false); setActivePredictionId(null); await load();
+      setPendingDeleteIds(null); setSelected([]); setIsSelectionMode(false); setActivePredictionId(null); invalidateNewsDataCache(); await load(true);
     } catch (err) { setPendingDeleteIds(null); setError(err instanceof Error ? err.message : 'Unable to delete selected records.'); }
     finally { setDeleting(false); }
   };
@@ -141,7 +211,7 @@ export function NewsDataWorkspace() {
           <div className="min-w-0">
             <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl">News Data</h1>
           </div>
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-800 bg-[#111726] px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-50">
+          <button type="button" onClick={() => void load(true)} disabled={loading} className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-800 bg-[#111726] px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 text-sky-400 ${loading ? 'animate-spin' : ''}`} /> Refresh Data
           </button>
         </div>
@@ -165,7 +235,7 @@ export function NewsDataWorkspace() {
           <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row">
             <div className="relative min-w-0 sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === 'events' ? 'Search event or currency...' : 'Search event, pair, model...'} className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-9 pr-3 text-xs text-white outline-none focus:border-sky-500" />
+              <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={tab === 'events' ? 'Search event or currency...' : 'Search event, pair, model...'} className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#0D1320] pl-9 pr-3 text-xs text-white outline-none focus:border-sky-500" />
             </div>
             <div className="flex w-full items-center gap-2 sm:w-auto">
               <button type="button" onClick={() => { setIsSelectionMode((value) => !value); setSelected([]); }} className={`inline-flex min-h-[36px] min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-lg border px-2.5 text-[11px] font-semibold sm:min-h-[38px] sm:flex-none sm:px-3 sm:text-xs ${isSelectionMode ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' : 'border-slate-800 bg-[#111726] text-slate-200 hover:border-slate-700'}`}>{isSelectionMode ? 'Cancel selection' : 'Select'}</button>
