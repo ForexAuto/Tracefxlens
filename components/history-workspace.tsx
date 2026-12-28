@@ -93,6 +93,8 @@ function getDirectionVisual(signalType: SignalType) {
 
 export function HistoryWorkspace() {
   const [records, setRecords] = useState<SignalHistoryRecord[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 25;
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -180,6 +182,9 @@ export function HistoryWorkspace() {
       }      return true;
     });
   }, [records, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const paginatedRecords = filteredRecords.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const handleLogTrade = useCallback(async (record: SignalHistoryRecord) => {
     if (record.signalType === 'HOLD' || loggedTradeIds.includes(record.id) || loggingTradeIds.includes(record.id)) return;
@@ -335,7 +340,7 @@ export function HistoryWorkspace() {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                 placeholder="Search pair or timeframe..."
                 aria-label="Search signal history"
                 className="min-h-[42px] w-full rounded-xl border border-slate-800 bg-[#0D1320] py-2 pr-3 pl-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
@@ -407,6 +412,7 @@ export function HistoryWorkspace() {
               type="button"
               onClick={() => {
                 setSearchQuery('');
+                setCurrentPage(1);
               }}
               className="mt-3 inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-[#0D1320] px-4 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white"
             >
@@ -415,7 +421,7 @@ export function HistoryWorkspace() {
           </div>
         ) : (
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {filteredRecords.map((rec) => {
+            {paginatedRecords.map((rec) => {
               const dirMeta = getDirectionVisual(rec.signalType);
               const DirIcon = dirMeta.Icon;
               const orderDisplay = resolveOrderTypeDisplay(
@@ -678,6 +684,15 @@ export function HistoryWorkspace() {
             })}
           </div>
         )}
+
+        {filteredRecords.length > 0 && <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/70 pt-4">
+          <p className="text-xs tabular-nums text-slate-400">Showing {Math.min((currentPage - 1) * pageSize + 1, filteredRecords.length)}–{Math.min(currentPage * pageSize, filteredRecords.length)} of {filteredRecords.length} signals</p>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} className="min-h-9 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-sky-500/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
+            <span className="min-w-16 text-center text-xs tabular-nums text-slate-400">Page {currentPage} of {totalPages}</span>
+            <button type="button" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} className="min-h-9 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-sky-500/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+          </div>
+        </div>}
       </main>
 
       {isSelectionMode && filteredRecords.length > 0 && (
