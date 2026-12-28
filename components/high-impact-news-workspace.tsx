@@ -167,11 +167,13 @@ export function HighImpactNewsWorkspace() {
         setHorizon(savedHorizon);
       }
     } catch {}
-    hasInitializedHorizon.current = true;
   }, []);
 
   useEffect(() => {
-    if (!hasInitializedHorizon.current) return;
+    if (!hasInitializedHorizon.current) {
+      hasInitializedHorizon.current = true;
+      return;
+    }
     try {
       window.localStorage.setItem('tracefx.news.date-horizon.v1', horizon);
     } catch {}
