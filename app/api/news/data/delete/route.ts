@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     if (!eventIds.length || eventIds.length !== new Set(ids.map(String)).size) {
       return NextResponse.json({ error: 'One or more event IDs are invalid.' }, { status: 400 });
     }
-    const selectedEvents = await db.from('news_calendar_events').select('id,fingerprint').in('id', eventIds);
+    const selectedEvents = await db.from('news_calendar_events').select('id,fingerprint,provider_event_id').in('id', eventIds);
     if (selectedEvents.error) throw new Error(`Unable to verify saved events: ${selectedEvents.error.message}`);
     const selectedRows = selectedEvents.data || [];
     const fingerprints = selectedRows.map((event) => event.fingerprint).filter(Boolean);
