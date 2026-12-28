@@ -391,10 +391,6 @@ export function NewsEventOverview({
                     <p className="text-slate-300">{prediction.invalidation || prediction.marketReaction.invalidationConditions?.[0] || 'Reassess if price action contradicts the expected direction.'}</p>
                   </div>
                 </div>
-                <div className="border-t border-slate-800/70 pt-4">
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Post-Release Approach</p>
-                  <p className="text-slate-300">{prediction.tradingPlan.entryApproach}</p>
-                </div>
               </div>
             </div>
           );
