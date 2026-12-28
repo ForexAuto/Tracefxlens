@@ -186,6 +186,10 @@ export function HistoryWorkspace() {
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const paginatedRecords = filteredRecords.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
+
   const handleLogTrade = useCallback(async (record: SignalHistoryRecord) => {
     if (record.signalType === 'HOLD' || loggedTradeIds.includes(record.id) || loggingTradeIds.includes(record.id)) return;
     setLoggingTradeIds((prev) => [...prev, record.id]);
