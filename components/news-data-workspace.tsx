@@ -169,7 +169,7 @@ export function NewsDataWorkspace() {
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                         <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-white transition-colors group-hover:text-sky-100">{event.title}</span>
                         <span className="shrink-0 rounded-md bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-300">{event.currency}</span>
-                        <span className="shrink-0 rounded-md bg-slate-800/70 px-2 py-1 text-[10px] font-medium text-slate-400">{event.impact}</span>
+                        <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${String(event.impact).toLowerCase() === 'high' ? 'border border-rose-500/30 bg-rose-500/15 text-rose-300' : 'bg-slate-800/70 text-slate-400'}`}>{event.impact}</span>
                       </div>
                       <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] text-slate-400">
                         <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-sky-400/80" />{dateLabel(event.timestampUtcMs)}</span>
