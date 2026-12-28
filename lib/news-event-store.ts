@@ -34,7 +34,27 @@ export async function persistCalendarEventIds(events: MacroCalendarEvent[]): Pro
   if (!eligibleEvents.length) return [];
   const db = getNewsEventsClient();
   const keyed = eligibleEvents.map((event) => ({ event, fingerprint: getEventFingerprint(event) }));
-  const rows = keyed.map(({ event, fingerprint }) => ({
+  const fingerprints = [...new Set(keyed.map(({ fingerprint }) => fingerprint))];
+  const providerIds = [...new Set(keyed.map(({ event }) => event.eventId).filter(Boolean))];
+
+  // Check both stable fingerprints and upstream IDs. The database trigger below
+  // provides a second guard against a refresh racing with a deletion.
+  const [fingerprintTombstones, providerTombstones] = await Promise.all([
+    db.from('news_calendar_event_tombstones').select('fingerprint').in('fingerprint', fingerprints),
+    providerIds.length
+      ? db.from('news_calendar_event_tombstones').select('provider_event_id').in('provider_event_id', providerIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (fingerprintTombstones.error) throw fingerprintTombstones.error;
+  if (providerTombstones.error) throw providerTombstones.error;
+  const blockedFingerprints = new Set((fingerprintTombstones.data || []).map((row: { fingerprint: string }) => row.fingerprint));
+  const blockedProviderIds = new Set((providerTombstones.data || []).map((row: { provider_event_id: string }) => row.provider_event_id));
+  const active = keyed.filter(({ event, fingerprint }) =>
+    !blockedFingerprints.has(fingerprint) && !blockedProviderIds.has(event.eventId)
+  );
+  if (!active.length) return [];
+
+  const rows = active.map(({ event, fingerprint }) => ({
     fingerprint,
     provider_event_id: event.eventId,
     event_payload: event,
@@ -45,17 +65,22 @@ export async function persistCalendarEventIds(events: MacroCalendarEvent[]): Pro
     .select('id,fingerprint');
   if (error) throw error;
   const idsByFingerprint = new Map((data || []).map((row: { id: number | string; fingerprint: string }) => [row.fingerprint, String(row.id)]));
-  const normalized = keyed.map(({ event, fingerprint }) => {
+  const normalized = active.flatMap(({ event, fingerprint }) => {
     const id = idsByFingerprint.get(fingerprint);
-    if (!id) throw new Error('A stable numeric event ID could not be assigned.');
-    return { ...event, eventId: id };
+    // A concurrent delete can cause the database guard trigger to skip this row.
+    return id ? [{ ...event, eventId: id }] : [];
   });
-  const payloadRows = keyed.map(({ event, fingerprint }, index) => ({
-    fingerprint,
-    provider_event_id: event.eventId,
-    event_payload: normalized[index],
-    updated_at: new Date().toISOString(),
-  }));
+  if (!normalized.length) return [];
+  const normalizedByFingerprint = new Map(active.map(({ fingerprint }, index) => [fingerprint, normalized.find((event) => event.eventId === idsByFingerprint.get(fingerprint))]).filter((entry): entry is [string, MacroCalendarEvent] => Boolean(entry[1])));
+  const payloadRows = active.flatMap(({ event, fingerprint }) => {
+    const normalizedEvent = normalizedByFingerprint.get(fingerprint);
+    return normalizedEvent ? [{
+      fingerprint,
+      provider_event_id: event.eventId,
+      event_payload: normalizedEvent,
+      updated_at: new Date().toISOString(),
+    }] : [];
+  });
   const { error: updateError } = await db.from('news_calendar_events').upsert(payloadRows, { onConflict: 'fingerprint' });
   if (updateError) throw updateError;
   return normalized;
