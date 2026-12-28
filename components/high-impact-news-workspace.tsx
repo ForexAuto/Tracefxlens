@@ -49,11 +49,11 @@ function formatLiveCountdown(timestampUtcMs: number, nowMs: number, isAllDayOrTe
 function EventCountdown({
   timestampUtcMs,
   isAllDayOrTentative,
-  isReleased,
+  hasActual,
 }: {
   timestampUtcMs: number;
   isAllDayOrTentative: boolean;
-  isReleased: boolean;
+  hasActual: boolean;
 }) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -62,27 +62,27 @@ function EventCountdown({
     return () => window.clearInterval(interval);
   }, []);
 
-  if (isReleased) {
-    return <span className="text-slate-500">Released</span>;
+  if (hasActual) {
+    return <span className="font-semibold text-emerald-400">RELEASED</span>;
   }
 
-  const countdown = formatLiveCountdown(
-    timestampUtcMs,
-    nowMs,
-    isAllDayOrTentative
-  );
-  const relative = formatRelativeCountdown(
-    timestampUtcMs,
-    nowMs,
-    isAllDayOrTentative
-  );
+  if (isAllDayOrTentative) {
+    return <span className="text-slate-300">ALL DAY</span>;
+  }
+
+  if (timestampUtcMs <= nowMs) {
+    return <span className="font-semibold text-amber-300">RELEASING NOW</span>;
+  }
+
+  const countdown = formatLiveCountdown(timestampUtcMs, nowMs, false);
+  const relative = formatRelativeCountdown(timestampUtcMs, nowMs, false);
 
   return (
     <span
       aria-label={`Time until release: ${countdown}`}
-      className={relative.isImminent ? 'text-amber-300' : 'text-sky-400'}
+      className={relative.isImminent ? 'font-semibold text-amber-300' : 'font-semibold text-cyan-300'}
     >
-      {countdown}
+      ${countdown}
     </span>
   );
 }
@@ -631,125 +631,101 @@ export function HighImpactNewsWorkspace() {
                         timezone
                       );
                       const inlineShortDate = day.showInlineDate
-                        ? formatShortWeekdayDateInZone(
-                            ev.timestampUtcMs,
-                            timezone
-                          )
-                        : '';
-                      const isReleased = Boolean(ev.actual) || ev.timestampUtcMs <= nowMs;
+                        ? formatShortWeekdayDateInZone(ev.timestampUtcMs, timezone)
+                        : formatShortWeekdayDateInZone(ev.timestampUtcMs, timezone);
+                      const hasActual = Boolean(ev.actual && ev.actual.trim());
+                      const isHighImpact = ev.impact === 'High';
+                      const isMediumImpact = ev.impact === 'Medium';
                       return (
-                        <div
+                        <article
                           key={ev.eventId}
-                          className="flex h-full w-full flex-col items-stretch justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0D1320] p-3.5 text-left transition-colors"
+                          className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-gradient-to-br from-[#111C30] via-[#0D1628] to-[#0A1120] text-left shadow-[0_12px_35px_rgba(0,0,0,0.18)] transition-all duration-200 hover:border-sky-500/40 hover:shadow-[0_14px_38px_rgba(2,132,199,0.10)]"
                         >
-                          {/* Left: Time + Currency + Event Title */}
-                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                            <div className="w-[94px] shrink-0 font-[family-name:var(--font-mono)] tabular-nums">
-                              <div className="text-[17px] sm:text-lg font-bold leading-tight tracking-tight text-white whitespace-nowrap">
+                          <div className={`absolute inset-y-0 left-0 w-1 ${isHighImpact ? 'bg-rose-500' : isMediumImpact ? 'bg-amber-400' : 'bg-slate-500'}`} />
+                          <div className="relative p-4 sm:p-5">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${isHighImpact ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : isMediumImpact ? 'border-amber-400/35 bg-amber-400/10 text-amber-200' : 'border-slate-600/50 bg-slate-700/20 text-slate-300'}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${isHighImpact ? 'bg-rose-400' : isMediumImpact ? 'bg-amber-300' : 'bg-slate-400'}`} />
+                                {ev.impact === 'Holiday' ? 'Bank Holiday' : `${ev.impact} Impact`}
+                              </span>
+                              <span className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] text-slate-200">
+                                <span className="text-base leading-none">{ev.currency === 'USD' ? '🇺🇸' : '🌐'}</span>
+                                {ev.currency}
+                              </span>
+                            </div>
+
+                            <h3 className="mt-3 text-xl font-bold leading-tight tracking-tight text-white [text-wrap:balance] sm:text-[22px]">
+                              {ev.title}
+                            </h3>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-400 tabular-nums">
+                              <span className="inline-flex items-center gap-1.5">
+                                <CalendarDays className="h-3.5 w-3.5 text-sky-400" />
+                                {inlineShortDate}
+                              </span>
+                              <span className="text-slate-700" aria-hidden="true">•</span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
                                 {formattedTime}
-                              </div>
-                              <div className="mt-1 text-[11px] sm:text-xs font-semibold leading-tight whitespace-nowrap">
-                                <EventCountdown
-                                  timestampUtcMs={ev.timestampUtcMs}
-                                  isAllDayOrTentative={ev.isAllDayOrTentative}
-                                  isReleased={isReleased}
-                                />
-                              </div>
+                              </span>
                             </div>
 
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums">
-                                <span className="font-[family-name:var(--font-mono)] font-semibold text-white">
-                                  {ev.currency}
-                                </span>
-                                <span className="text-slate-600" aria-hidden="true">
-                                  ·
-                                </span>
-                                <span
-                                  className={
-                                    ev.impact === 'High'
-                                      ? 'font-semibold text-rose-400'
-                                      : ev.impact === 'Medium'
-                                      ? 'font-medium text-amber-400'
-                                      : 'text-slate-400'
-                                  }
-                                >
-                                  {ev.impact === 'Holiday'
-                                    ? 'Holiday'
-                                    : ev.impact}
-                                </span>
-                                {inlineShortDate && (
-                                  <>
-                                    <span
-                                      className="text-slate-600"
-                                      aria-hidden="true"
-                                    >
-                                      ·
-                                    </span>
-                                    <span className="font-[family-name:var(--font-mono)] text-slate-300">
-                                      {inlineShortDate}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-
-                              <div
-                                className="mt-0.5 text-sm font-medium leading-snug text-slate-100"
-                              >
-                                {ev.title}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Right: Tabular Actual / Forecast / Previous + Chevron */}
-                          <div className="flex items-center justify-between gap-2.5 border-t border-slate-800/70 pt-2 shrink-0">
                             {ev.impact !== 'Holiday' ? (
-                              <div className="text-right font-[family-name:var(--font-mono)] tabular-nums">
-                                <div className="text-xs font-semibold">
-                                  {ev.actual ? (
-                                    <span
-                                      className={
-                                        ev.surpriseDirection === 'bullish'
-                                          ? 'text-emerald-400'
-                                          : ev.surpriseDirection === 'bearish'
-                                          ? 'text-rose-400'
-                                          : 'text-white'
-                                      }
-                                    >
-                                      {ev.actual}
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-400">
-                                      {ev.forecast
-                                        ? `Fcst ${ev.forecast}`
-                                        : 'Scheduled'}
-                                    </span>
-                                  )}
+                              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-2.5">
+                                <div className="min-w-0 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.07] px-2.5 py-3 sm:px-3">
+                                  <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-300/80 sm:text-[10px]">Actual</p>
+                                  <p className={`mt-1 break-words font-[family-name:var(--font-mono)] text-base font-bold tabular-nums sm:text-lg ${hasActual ? 'text-emerald-300' : 'text-slate-500'}`}>
+                                    {hasActual ? ev.actual : '—'}
+                                  </p>
                                 </div>
-                                <div className="mt-0.5 text-[11px] text-slate-500 whitespace-nowrap">
-                                  {ev.actual
-                                    ? `Fcst ${ev.forecast || '—'}`
-                                    : `Prev ${ev.previous || '—'}`}
+                                <div className="min-w-0 rounded-xl border border-sky-400/20 bg-sky-400/[0.06] px-2.5 py-3 sm:px-3">
+                                  <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-sky-300/80 sm:text-[10px]">Forecast</p>
+                                  <p className="mt-1 break-words font-[family-name:var(--font-mono)] text-base font-bold text-slate-100 tabular-nums sm:text-lg">
+                                    {ev.forecast || '—'}
+                                  </p>
+                                </div>
+                                <div className="min-w-0 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-2.5 py-3 sm:px-3">
+                                  <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-violet-300/80 sm:text-[10px]">Previous</p>
+                                  <p className="mt-1 break-words font-[family-name:var(--font-mono)] text-base font-bold text-slate-100 tabular-nums sm:text-lg">
+                                    {ev.previous || '—'}
+                                  </p>
                                 </div>
                               </div>
                             ) : (
-                              <span className="text-xs text-slate-500 whitespace-nowrap">
-                                Bank Closed
-                              </span>
+                              <div className="mt-5 rounded-xl border border-slate-700/60 bg-slate-900/50 px-3 py-3 text-xs text-slate-400">
+                                Bank holiday · No scheduled economic release figures
+                              </div>
                             )}
+                          </div>
 
+                          <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-700/60 bg-slate-950/35 px-4 py-3 sm:px-5">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan-400/25 bg-cyan-400/10 text-cyan-300">
+                                <CalendarDays className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                                  {hasActual ? 'Release status' : 'Time to release'}
+                                </p>
+                                <p className="mt-0.5 truncate font-[family-name:var(--font-mono)] text-xs tabular-nums">
+                                  <EventCountdown
+                                    timestampUtcMs={ev.timestampUtcMs}
+                                    isAllDayOrTentative={ev.isAllDayOrTentative}
+                                    hasActual={hasActual}
+                                  />
+                                </p>
+                              </div>
+                            </div>
                             <button
                               type="button"
                               onClick={() => handleSelectRow(ev)}
                               aria-label={`View details for ${ev.title}`}
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-sky-500/10 hover:text-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-800/50 text-slate-400 transition-all hover:border-sky-400/40 hover:bg-sky-400/10 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                             >
-                              <ChevronRight
-                                className="h-4 w-4 text-slate-600 transition-colors"
-                              />
+                              <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                             </button>
                           </div>
-                        </div>
+                        </article>
                       );
                     })}
                   </div>
