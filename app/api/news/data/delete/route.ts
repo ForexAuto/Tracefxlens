@@ -40,7 +40,20 @@ export async function POST(req: NextRequest) {
     }
     const selectedEvents = await db.from('news_calendar_events').select('id,fingerprint').in('id', eventIds);
     if (selectedEvents.error) throw new Error(`Unable to verify saved events: ${selectedEvents.error.message}`);
-    const fingerprints = (selectedEvents.data || []).map((event) => event.fingerprint).filter(Boolean);
+    const selectedRows = selectedEvents.data || [];
+    const fingerprints = selectedRows.map((event) => event.fingerprint).filter(Boolean);
+    if (fingerprints.length) {
+      const tombstones = selectedRows
+        .filter((event) => Boolean(event.fingerprint))
+        .map((event) => ({
+          fingerprint: event.fingerprint,
+          provider_event_id: event.provider_event_id || null,
+          deleted_at: new Date().toISOString(),
+        }));
+      const { error: blacklistError } = await db.from('news_calendar_event_tombstones')
+        .upsert(tombstones, { onConflict: 'fingerprint' });
+      if (blacklistError) throw new Error(`Unable to protect deleted events from being re-fetched: ${blacklistError.message}`);
+    }
     let deletedPredictions = 0;
     let deletedEvaluations = 0;
     if (fingerprints.length) {
