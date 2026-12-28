@@ -16,6 +16,18 @@ function formatTimestamp(timestamp: number, timezone: string = 'America/New_York
   }
 }
 
+/**
+ * A calendar release is eligible only when both consensus benchmarks are present.
+ * Actual is intentionally optional because upcoming releases have not printed yet.
+ */
+export function hasRequiredNewsBenchmarks(event: Pick<MacroCalendarEvent, 'forecast' | 'previous'>): boolean {
+  const isUsable = (value: string | null | undefined) => {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return Boolean(normalized) && !['—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not available'].includes(normalized);
+  };
+  return isUsable(event.forecast) && isUsable(event.previous);
+}
+
 export interface MacroCalendarEngineResult {
   events: MacroCalendarEvent[];
   engineMeta: {
@@ -594,7 +606,9 @@ export async function fetchNormalizedMacroCalendar(options?: {
     });
   }
 
-  mergedEvents.sort((a, b) => a.timestampUtcMs - b.timestampUtcMs);
+  // Exclude releases with missing consensus inputs before they reach any consumer or storage.
+  const eligibleEvents = mergedEvents.filter(hasRequiredNewsBenchmarks);
+  eligibleEvents.sort((a, b) => a.timestampUtcMs - b.timestampUtcMs);
 
   const activeSource =
     npmEvents.length > 0
@@ -602,16 +616,16 @@ export async function fetchNormalizedMacroCalendar(options?: {
       : 'ForexFactory Official JSON + Live Actuals Fallback';
 
   const engineResult: MacroCalendarEngineResult = {
-    events: mergedEvents,
+    events: eligibleEvents,
     engineMeta: {
       primaryPackage: 'forexfactory_official_mirror',
       activeSource,
       fetchedAtIso: new Date().toISOString(),
-      count: mergedEvents.length,
+      count: eligibleEvents.length,
     },
   };
 
-  if (mergedEvents.length > 0) {
+  if (eligibleEvents.length > 0) {
     cachedCalendarResult = {
       data: engineResult,
       cachedAtMs: Date.now(),
