@@ -228,6 +228,20 @@ export function HighImpactNewsWorkspace() {
     }
   }, []);
 
+  // Keep release values current while the calendar is open. The background
+  // database sync runs independently; this refresh updates the visible cards.
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void loadCalendar(false);
+    };
+    const interval = window.setInterval(refreshWhenVisible, 120_000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [loadCalendar]);
+
   // Restore the last calendar snapshot and scroll position immediately, then
   // refresh quietly in the background so returning from event details feels instant.
   useEffect(() => {
