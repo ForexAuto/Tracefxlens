@@ -152,7 +152,7 @@ export function validateNewsPredictionPayload(
     outcome: {
       primary: direction,
       probabilities: probability,
-      explanation: 'Compact AI signal. Review the pair directions and confirm with price action before trading.',
+      explanation: 'Compact signal. Review the pair directions and confirm with price action before trading.',
     },
     marketReaction: {
       currencyBias,
