@@ -690,10 +690,10 @@ export function HistoryWorkspace() {
         )}
 
         {filteredRecords.length > 0 && <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/70 pt-4">
-          <p className="text-xs tabular-nums text-slate-400">Showing {Math.min((currentPage - 1) * pageSize + 1, filteredRecords.length)}–{Math.min(currentPage * pageSize, filteredRecords.length)} of {filteredRecords.length} signals</p>
+          <p className="text-xs text-slate-500">Page {currentPage} · Showing {paginatedRecords.length} of {filteredRecords.length}</p>
           <div className="flex items-center gap-2">
             <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} className="min-h-9 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-sky-500/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
-            <span className="min-w-16 text-center text-xs tabular-nums text-slate-400">Page {currentPage} of {totalPages}</span>
+            
             <button type="button" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} className="min-h-9 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-sky-500/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Next</button>
           </div>
         </div>}
