@@ -61,9 +61,10 @@ export async function POST(req: NextRequest) {
     const selectedPair = typeof body?.pair === 'string' ? body.pair.trim() : '';
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
-    const selectedModel = typeof body?.selectedModel === 'string' ? body.selectedModel : 'FB';
+    const requestedModel = typeof body?.selectedModel === 'string' ? body.selectedModel.trim() : '';
+    const selectedModel = requestedModel === 'XK' ? 'QM' : requestedModel === 'PR' ? 'GS' : requestedModel;
     if (!['QM', 'GA', 'GS', 'FB', 'QW'].includes(selectedModel)) {
-      return NextResponse.json({ error: `Unsupported news prediction model: ${selectedModel}. Select an available model in Model Configuration.` }, { status: 400 });
+      return NextResponse.json({ error: `Unsupported or missing news prediction model: ${requestedModel || 'none'}. Select an available model in Model Configuration and try again.` }, { status: 400 });
     }
     const requestedTimestamp = Number(body?.timestampUtcMs);
     if ((!eventId || eventId.length > 180) && (!requestedCurrency || !requestedTitle || !Number.isFinite(requestedTimestamp))) {
@@ -291,6 +292,7 @@ export async function POST(req: NextRequest) {
         quality: evidence.quality,
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
+      modelCode: selectedModel,
       modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'QW' ? '@cf/qwen/qwen3.8-27b-single-instrument' : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
