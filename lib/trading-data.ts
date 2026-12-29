@@ -553,7 +553,7 @@ export function createInitialAnalysisStages(
     {
       step: 1,
       title: 'Chart Verification & Axis Calibration',
-      waitingText: `Awaiting AI approval that uploaded image is a valid ${pair} price chart...`,
+      waitingText: `Verifying that the uploaded image is a valid ${pair} price chart...`,
       finding: null,
       status: 'active',
     },
