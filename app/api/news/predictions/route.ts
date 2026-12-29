@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     const fingerprint = `${getNewsEventFingerprint(event)}:${selectedPair}`;
     const providerReady = selectedModel === 'QM' ? hasXkiroApiKey() : selectedModel === 'QW' ? hasCloudflareCredentials() : (selectedModel === 'GA' || selectedModel === 'GS') ? hasOpenAIApiKey() : hasGeminiApiKey();
     if (!providerReady) {
-      const providerName = selectedModel === 'QM' ? 'xKiro' : selectedModel === 'QW' ? 'Cloudflare Workers AI' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Google AI Studio';
+      const providerName = selectedModel === 'QM' ? 'xKiro' : selectedModel === 'QW' ? 'Cloudflare Workers' : (selectedModel === 'GA' || selectedModel === 'GS') ? 'OpenAI' : 'Gemini';
       return NextResponse.json({ error: `${providerName} is not configured for the selected ${selectedModel} model. No fallback model was used.` }, { status: 503 });
     }
 
