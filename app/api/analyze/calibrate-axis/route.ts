@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
         return { price, y: yById.get(tick.id!)! };
       })
       .filter((point) => Number.isFinite(point.price) && point.price > 0);
-    if (points.length < 3) throw new Error('AI could not confidently read at least three printed price labels. Try a sharper screenshot with the full right axis visible.');
+    if (points.length < 3) throw new Error('The model could not confidently read at least three printed price labels. Try a sharper screenshot with the full right axis visible.');
     points.sort((a, b) => a.y - b.y);
     for (let i = 1; i < points.length; i += 1) {
       if (points[i].y <= points[i - 1].y || points[i].price >= points[i - 1].price) {
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json({
-      error: error instanceof Error ? error.message : 'AI axis calibration failed.',
+      error: error instanceof Error ? error.message : 'Axis calibration failed.',
     }, { status: 502 });
   }
 }
