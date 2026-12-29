@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'TraceFX Lens',
     short_name: 'TraceFX',
     description:
-      'AI-powered trading chart analysis with Smart Money Concepts markup and offline signal history.',
+      'Advanced trading chart analysis with Smart Money Concepts markup and offline signal history.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
