@@ -330,7 +330,7 @@ export function NewsEventOverview({
             ) : (
               <>
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>{newsPrediction ? 'Repredict' : 'Predict'}</span>
+                <span>{newsPrediction ? 'Re-Predict' : 'Predict'}</span>
               </>
             )}
           </button>
