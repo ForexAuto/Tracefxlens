@@ -12,6 +12,7 @@ import {
   formatRelativeCountdown,
 } from '@/lib/macro-news';
 import { isSupportedNewsHighImpactEvent, getNewsEventFingerprint, type NewsPredictionRecord } from '@/lib/news-prediction';
+import { isModelCode } from '@/lib/model-catalog';
 
 interface NewsEventOverviewProps {
   event: MacroCalendarEvent | null;
@@ -113,7 +114,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
-          selectedModel: (() => { const model = window.localStorage.getItem('tracefxlens.active-analysis-model'); return ['QM', 'GA', 'GS', 'FB', 'QW'].includes(model || '') ? model : 'FB'; })(),
+          selectedModel: (() => { const stored = window.localStorage.getItem('tracefxlens.active-analysis-model'); const model = stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored; if (!isModelCode(model)) throw new Error('The selected analysis model is unavailable. Open Model Configuration, select an available model, and try again.'); return model; })(),
         }),
       });
       const responseText = await response.text();
@@ -337,7 +338,7 @@ export function NewsEventOverview({
             ? Math.max(0, Math.min(100, prediction.confidencePercent))
             : null;
           const outcomeLabel = prediction.outcome.primary.replace(/_/g, ' ');
-          const modelCode = prediction.modelVersion.includes('qwen3.8-max') ? 'QM' : prediction.modelVersion.includes('qwen3.8-27b') ? 'QW' : prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : prediction.modelVersion.includes('gemini') ? 'FB' : 'UN';
+          const modelCode = prediction.modelCode || (prediction.modelVersion.includes('qwen3.8-max') ? 'QM' : prediction.modelVersion.includes('qwen3.8-27b') ? 'QW' : prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : prediction.modelVersion.includes('gemini') ? 'FB' : 'UN');
           return (
             <div className="space-y-5 py-2">
               {/* News signal hero — mirrors Smart Chart Analysis without turning this into an execution ticket */}
