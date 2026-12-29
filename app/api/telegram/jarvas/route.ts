@@ -214,7 +214,7 @@ export async function POST(req: NextRequest) {
     if (/^\/status(?:@\w+)?(?:\s|$)/i.test(text)) {
       const gemmaReady = hasCloudflareCredentials();
       await sendReply(token, chatId,
-        `TRACE JARVAS STATUS\n\nBot backend: Online\nAccess: Private allowlist\nMode: Read-only\nAI engine: ${gemmaReady ? 'Gemma 4 26B A4B via Cloudflare' : 'Waiting for Cloudflare Workers AI configuration'}\nWorkspace data: Signal History, Trace Journal, and performance connected`);
+        `TRACE JARVAS STATUS\n\nBot backend: Online\nAccess: Private allowlist\nMode: Read-only\nAnalysis engine: ${gemmaReady ? 'Gemma 4 26B A4B via Cloudflare' : 'Waiting for the Cloudflare model connection'}\nWorkspace data: Signal History, Trace Journal, and performance connected`);
       return NextResponse.json({ ok: true });
     }
 
@@ -239,7 +239,7 @@ export async function POST(req: NextRequest) {
     }
     if (/^\/market(?:@\w+)?(?:\s|$)/i.test(text)) {
       if (!hasCloudflareCredentials()) {
-        await sendReply(token, chatId, 'Market Intelligence needs the dedicated Gemma 4 connection. Please check the Cloudflare Workers AI configuration in Render.');
+        await sendReply(token, chatId, 'Market Intelligence needs the dedicated Gemma 4 connection. Please check the Cloudflare model connection in Render.');
         return NextResponse.json({ ok: true });
       }
       const query = text.replace(/^\/market(?:@\w+)?/i, '').trim();
