@@ -14,6 +14,12 @@ import {
 import { isSupportedNewsHighImpactEvent, getNewsEventFingerprint, type NewsPredictionRecord } from '@/lib/news-prediction';
 import { isModelCode } from '@/lib/model-catalog';
 
+const newsPredictionCache = new Map<string, NewsPredictionRecord>();
+
+function getPredictionCacheKey(event: MacroCalendarEvent, pair: string): string {
+  return `${getNewsEventFingerprint(event)}::${pair}`;
+}
+
 interface NewsEventOverviewProps {
   event: MacroCalendarEvent | null;
   timezone: string;
@@ -71,10 +77,15 @@ export function NewsEventOverview({
 
   useEffect(() => {
     let active = true;
-    setNewsPrediction(null);
     setPredictionError(null);
-    if (!event || !selectedPair) return () => { active = false; };
+    if (!event || !selectedPair) {
+      setNewsPrediction(null);
+      return () => { active = false; };
+    }
     const fingerprint = getNewsEventFingerprint(event);
+    const cacheKey = getPredictionCacheKey(event, selectedPair);
+    const cachedPrediction = newsPredictionCache.get(cacheKey) || null;
+    setNewsPrediction(cachedPrediction);
     fetch(`/api/news/predictions?eventFingerprint=${encodeURIComponent(fingerprint)}&pair=${encodeURIComponent(selectedPair)}`, { cache: 'no-store' })
       .then(async (response) => {
         const responseText = await response.text();
@@ -91,7 +102,11 @@ export function NewsEventOverview({
       .then((payload) => {
         if (active && Array.isArray(payload.predictions) && payload.predictions.length) {
           const latest = payload.predictions.sort((a: NewsPredictionRecord, b: NewsPredictionRecord) => b.version - a.version)[0];
+          newsPredictionCache.set(cacheKey, latest);
           setNewsPrediction(latest);
+        } else if (active) {
+          newsPredictionCache.delete(cacheKey);
+          setNewsPrediction(null);
         }
       })
       .catch((error) => {
@@ -127,6 +142,7 @@ export function NewsEventOverview({
       }
       if (!response.ok) throw new Error(payload.error || `Unable to generate prediction (HTTP ${response.status}).`);
       if (!payload.prediction) throw new Error('The prediction service returned an empty response. Please try again.');
+      newsPredictionCache.set(getPredictionCacheKey(event, selectedPair), payload.prediction);
       setNewsPrediction(payload.prediction);
     } catch (error) {
       setPredictionError(error instanceof Error ? error.message : 'Unable to generate prediction.');
@@ -304,7 +320,7 @@ export function NewsEventOverview({
             disabled={predictionLoading || !selectedPair || !isSupportedNewsHighImpactEvent(event)}
             onClick={() => void generateNewsPrediction()}
             aria-live="polite"
-            className="inline-flex min-h-[38px] w-fit max-w-full items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-400/50 hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[40px] w-fit max-w-full items-center justify-center gap-2 rounded-lg border border-sky-400/70 bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-[0_4px_18px_rgba(14,165,233,0.22)] transition-all hover:border-sky-300 hover:bg-sky-400 hover:shadow-[0_6px_22px_rgba(14,165,233,0.30)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
           >
             {predictionLoading ? (
               <>
