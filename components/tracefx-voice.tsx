@@ -29,7 +29,7 @@ function buildNarration(signal: TradingSignalResponse): string {
     : '';
   const target = targetIndex && targetPrice
     ? `Recommended main target is TP${targetIndex} at ${targetPrice}.${signal.preferredTakeProfitReason ? ` ${signal.preferredTakeProfitReason}` : ''}`
-    : 'An Recommended main target has not been specified.';
+    : 'A recommended main target has not been specified.';
 
   return [
     'Sir, here is the technical confluence behind this setup.',
