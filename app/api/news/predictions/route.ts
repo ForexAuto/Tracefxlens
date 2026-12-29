@@ -13,7 +13,7 @@ import {
   type NewsMarketBias,
   type NewsOutcomeDirection,
 } from '@/lib/news-prediction';
-import { createNewsPredictionVersion, listNewsPredictions } from '@/lib/news-prediction-store';
+import { saveNewsPrediction, listNewsPredictions } from '@/lib/news-prediction-store';
 import { getCalendarEventByNumericId } from '@/lib/news-event-store';
 import { evaluateNewsPrediction } from '@/lib/news-prediction-evaluation';
 import { listNewsPredictionEvaluations, saveNewsPredictionEvaluation } from '@/lib/news-prediction-evaluation-store';
@@ -294,7 +294,7 @@ export async function POST(req: NextRequest) {
       modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'QW' ? '@cf/qwen/qwen3.8-27b-single-instrument' : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
       status: 'PREDICTED' as const,
     };
-    const saved = await createNewsPredictionVersion({
+    const saved = await saveNewsPrediction({
       eventFingerprint: fingerprint,
       eventId: event.eventId,
       eventTitle: event.title,
