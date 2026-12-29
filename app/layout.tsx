@@ -35,9 +35,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'TraceFX Lens — AI Trading Chart Signal Analysis',
+  title: 'TraceFX Lens — Trading Chart Signal Analysis',
   description:
-    'AI-powered trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
+    'Advanced trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
   applicationName: 'TraceFX Lens',
   appleWebApp: {
     capable: true,
@@ -63,16 +63,16 @@ export const metadata: Metadata = {
     'mobile-web-app-capable': 'yes',
   },
   openGraph: {
-    title: 'TraceFX Lens — AI Trading Chart Signal Analysis',
+    title: 'TraceFX Lens — Trading Chart Signal Analysis',
     description:
-      'AI-powered trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
+      'Advanced trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TraceFX Lens — AI Trading Chart Signal Analysis',
+    title: 'TraceFX Lens — Trading Chart Signal Analysis',
     description:
-      'AI-powered trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
+      'Advanced trading chart analysis delivering precise BUY, SELL, and HOLD signals with visual chart markup, entry, stop-loss, and take-profit levels across global currency, commodity, and cryptocurrency pairs.',
   },
 };
 
