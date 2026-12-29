@@ -1639,7 +1639,7 @@ Trigger & Tight Stop
                         : 'Generate Top-Down CRT Signal'
                       : signal
                       ? 'Re-Analyze Chart'
-                      : 'Generate Trading Signal'}
+                      : 'Analyze Chart'}
                   </span>
                   <span
                     aria-label={`Selected model ${selectedAnalysisModel}`}
