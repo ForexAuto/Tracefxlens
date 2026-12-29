@@ -71,7 +71,7 @@ export function VoiceNarrationWorkspace() {
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-violet-400/50 bg-violet-400/10 text-xs font-bold text-violet-300">GEM</span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-slate-100">Gemini TTS</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">Google AI · Charon voice · Automatic narration</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-500">Gemini · Charon voice · Automatic narration</span>
               </span>
             </div>
 
