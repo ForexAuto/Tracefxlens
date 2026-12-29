@@ -297,6 +297,28 @@ export function NewsEventOverview({
           </select>
         </label>
 
+        <div className="flex justify-center">
+          <button
+            type="button"
+            disabled={predictionLoading || !selectedPair || !isSupportedNewsHighImpactEvent(event)}
+            onClick={() => void generateNewsPrediction()}
+            aria-live="polite"
+            className="inline-flex min-h-[38px] w-fit max-w-full items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-400/50 hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {predictionLoading ? (
+              <>
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                <span>Analyzing {selectedPair.replace('/', '')}…</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{newsPrediction ? 'Repredict' : 'Predict'}</span>
+              </>
+            )}
+          </button>
+        </div>
+
         {newsPrediction && (() => {
           const prediction = newsPrediction.prediction;
           const signal = prediction.signal || (
@@ -397,27 +419,7 @@ export function NewsEventOverview({
           );
         })()}
         {predictionError && <p role="alert" className="text-xs leading-relaxed text-rose-300">{predictionError}</p>}
-        <div className="flex justify-center">
-          <button
-            type="button"
-            disabled={predictionLoading || !selectedPair || !isSupportedNewsHighImpactEvent(event)}
-            onClick={() => void generateNewsPrediction()}
-            aria-live="polite"
-            className="inline-flex min-h-[38px] w-fit max-w-full items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition-colors hover:border-sky-400/50 hover:bg-sky-500/15 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {predictionLoading ? (
-              <>
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                <span>Analyzing {selectedPair.replace('/', '')}…</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Predict</span>
-              </>
-            )}
-          </button>
-        </div>
+
         
       </section>
 
