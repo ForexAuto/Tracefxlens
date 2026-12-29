@@ -20,7 +20,7 @@ export default function OfflinePage() {
         </h1>
 
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          Live AI chart scanning requires an internet connection, but all previously saved setups and marked charts in your local Signal History are available right now offline.
+          Live chart scanning requires an internet connection, but all previously saved setups and marked charts in your local Signal History are available right now offline.
         </p>
 
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
