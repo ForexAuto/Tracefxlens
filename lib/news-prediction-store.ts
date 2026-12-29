@@ -43,7 +43,7 @@ export async function listNewsPredictions(limit = 60): Promise<NewsPredictionRec
   return (data || []).map(mapRow);
 }
 
-export async function createNewsPredictionVersion(input: {
+export async function saveNewsPrediction(input: {
   eventFingerprint: string;
   eventId: string;
   eventTitle: string;
@@ -53,25 +53,58 @@ export async function createNewsPredictionVersion(input: {
 }): Promise<NewsPredictionRecord> {
   const db = getClient();
   if (!db) throw new Error('News prediction storage is not configured. Run supabase/news-predictions.sql and configure Supabase environment variables.');
+
   const { data: latest, error: latestError } = await db.from('news_predictions')
-    .select('version').eq('event_fingerprint', input.eventFingerprint)
-    .order('version', { ascending: false }).limit(1).maybeSingle();
-  if (latestError) throw new Error(`Unable to check prediction version: ${latestError.message}`);
-  const version = Number(latest?.version || 0) + 1;
-  const id = randomUUID();
+    .select('id, version, locked_at, status')
+    .eq('event_fingerprint', input.eventFingerprint)
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestError) throw new Error(`Unable to check saved prediction: ${latestError.message}`);
+
   const generatedAt = new Date().toISOString();
-  const prediction = { ...input.prediction, id, version, generatedAt };
+  if (latest) {
+    if (latest.locked_at || latest.status !== 'PREDICTED') {
+      throw new Error('This prediction is locked and can no longer be replaced.');
+    }
+
+    const prediction = {
+      ...input.prediction,
+      id: String(latest.id),
+      version: Number(latest.version),
+      generatedAt,
+    };
+    const { data, error } = await db.from('news_predictions')
+      .update({
+        event_id: input.eventId,
+        event_title: input.eventTitle,
+        event_timestamp: input.eventTimestamp,
+        prediction_json: prediction,
+        evidence_snapshot: input.evidenceSnapshot,
+        generated_at: generatedAt,
+        status: 'PREDICTED',
+      })
+      .eq('id', latest.id)
+      .is('locked_at', null)
+      .eq('status', 'PREDICTED')
+      .select('*')
+      .single();
+    if (error) throw new Error(`Unable to replace saved prediction: ${error.message}`);
+    return mapRow(data);
+  }
+
+  const id = randomUUID();
+  const prediction = { ...input.prediction, id, version: 1, generatedAt };
   const row = {
     id,
     event_fingerprint: input.eventFingerprint,
     event_id: input.eventId,
     event_title: input.eventTitle,
     event_timestamp: input.eventTimestamp,
-    version,
+    version: 1,
     prediction_json: prediction,
     evidence_snapshot: input.evidenceSnapshot,
     generated_at: generatedAt,
-    // New forecasts must be inserted unlocked; release locking is handled separately.
     locked_at: null,
     status: 'PREDICTED',
   };
