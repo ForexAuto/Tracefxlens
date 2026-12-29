@@ -321,7 +321,7 @@ export function SignalResult({
           <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-400">
             {isCrtReadyMode
               ? `Upload both the ${readyMacroTf} Macro chart and the ${readyExecTf} Execution chart. ${readyMacroTf} dictates directional bias, CRT range validity, and macro liquidity targets; ${readyExecTf} refines entry timing and compresses stop-loss risk. If ${readyMacroTf} CRT is invalid, ${readyExecTf} signals are vetoed to HOLD.`
-              : 'Upload a chart screenshot to start. The AI gatekeeper verifies your chart first, streams each structural checkpoint live, and delivers a BUY, SELL, or HOLD signal with visual chart markup.'}
+              : 'Upload a chart screenshot to start. The chart verification checks your upload first, streams each structural checkpoint live, and delivers a BUY, SELL, or HOLD signal with visual chart markup.'}
           </p>
 
           {!hasChart && (
@@ -444,7 +444,7 @@ export function SignalResult({
     `Take Profit 1: ${signal.takeProfit1}`,
     `Take Profit 2: ${signal.takeProfit2}`,
     `Take Profit 3: ${signal.takeProfit3}`,
-    ...(signal.preferredTakeProfit ? [`AI Recommended Main Target: TP${signal.preferredTakeProfit}`, `Reason: ${signal.preferredTakeProfitReason || 'Selected by model'}`] : []),
+    ...(signal.preferredTakeProfit ? [`Recommended Main Target: TP${signal.preferredTakeProfit}`, `Reason: ${signal.preferredTakeProfitReason || 'Selected by model'}`] : []),
     `Risk / Reward: ${signal.riskRewardRatio}`,
     `Trigger: ${signal.entryTriggerNote}`,
   ];
@@ -475,7 +475,7 @@ export function SignalResult({
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 sm:text-xs">Confidence</p>
-              <p title="AI-estimated setup quality based on technical confluence; not a win-probability forecast" className={`mt-1 font-[family-name:var(--font-mono)] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl ${typeof signal.signalConfidence !== 'number' ? 'text-slate-500' : signal.signalConfidence >= 80 ? 'text-emerald-400' : signal.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>
+              <p title="Model-estimated setup quality based on technical confluence; not a win-probability forecast" className={`mt-1 font-[family-name:var(--font-mono)] text-3xl font-bold leading-none tracking-tight tabular-nums sm:text-4xl ${typeof signal.signalConfidence !== 'number' ? 'text-slate-500' : signal.signalConfidence >= 80 ? 'text-emerald-400' : signal.signalConfidence >= 65 ? 'text-sky-400' : 'text-amber-400'}`}>
                 {typeof signal.signalConfidence === 'number' ? `${signal.signalConfidence}%` : '—'}
               </p>
               <p className="mt-1 text-[9px] uppercase tracking-[0.16em] text-slate-600">R:R {signal.riskRewardRatio}</p>
@@ -499,7 +499,7 @@ export function SignalResult({
             </div>
           </div>
 
-          <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800/90 ring-1 ring-inset ring-white/[0.04]" role="meter" aria-label="AI setup confidence" aria-valuemin={0} aria-valuemax={99} aria-valuenow={typeof signal.signalConfidence === 'number' ? signal.signalConfidence : 0}>
+          <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800/90 ring-1 ring-inset ring-white/[0.04]" role="meter" aria-label="Setup confidence" aria-valuemin={0} aria-valuemax={99} aria-valuenow={typeof signal.signalConfidence === 'number' ? signal.signalConfidence : 0}>
             <motion.div initial={{ width: 0 }} animate={{ width: `${typeof signal.signalConfidence === 'number' ? Math.min(99, Math.max(1, signal.signalConfidence)) : 0}%` }} transition={{ duration: 0.8, ease: 'easeOut' }} className={`h-full rounded-full ${signal.signalType === 'SELL' ? 'bg-gradient-to-r from-rose-500 via-rose-400 to-rose-300' : signal.signalType === 'HOLD' ? 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-300' : 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-300'}`} />
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[9px] font-medium uppercase tracking-[0.14em] text-slate-600"><span>Lower confluence</span><span>Stronger confluence</span></div>
@@ -983,7 +983,7 @@ export function SignalResult({
           </div>
         )}
 
-        {/* Collapsible Live AI Verification Log */}
+        {/* Collapsible Live Verification Log */}
         {signal.auditTrail && signal.auditTrail.length > 0 && (
           <div ref={auditTrailRef} className="border-t border-slate-800/70 pt-2">
             <button
@@ -992,7 +992,7 @@ export function SignalResult({
               className="flex min-h-[44px] w-full items-center justify-between text-left text-xs font-medium text-slate-400 transition-colors hover:text-slate-200"
             >
               <span>
-                AI Verification Trail ({signal.auditTrail.length}/5 Stages Approved)
+                Verification Trail ({signal.auditTrail.length}/5 Stages Approved)
               </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
