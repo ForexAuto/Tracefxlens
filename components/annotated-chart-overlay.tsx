@@ -19,7 +19,7 @@ interface AnnotatedChartOverlayProps {
 }
 
 /**
- * Renders the pixel-calibrated AI technical analysis markup onto a high-DPI HTML5
+ * Renders the pixel-calibrated technical analysis markup onto a high-DPI HTML5
  * Canvas locked to the image's exact natural dimensions, guaranteeing 100% visual
  * and geometric parity between in-app preview, fullscreen lightbox, and PNG export.
  */
@@ -70,7 +70,7 @@ export function AnnotatedChartOverlay({
   return (
     <canvas
       ref={canvasRef}
-      aria-label={`AI technical analysis drawings for ${signal.detectedPair}`}
+      aria-label={`technical analysis drawings for ${signal.detectedPair}`}
       className={`pointer-events-none absolute inset-0 block h-full w-full select-none transition-opacity duration-150 ${
         visible ? 'opacity-100' : 'opacity-0'
       }`}
