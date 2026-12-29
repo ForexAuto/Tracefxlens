@@ -143,7 +143,7 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
 
     const parsed = extractFirstJson(extractOpenAIOutputText(response));
     if (!parsed || !parsed.headlineVerdict) {
-      return NextResponse.json({ error: 'The selected AI model returned an incomplete event brief. Please retry.' }, { status: 502 });
+      return NextResponse.json({ error: 'The selected model returned an incomplete event brief. Please retry.' }, { status: 502 });
     }
     const brief: EventAiMacroBrief = {
       eventId: event.eventId,
@@ -162,6 +162,6 @@ Given an economic calendar event, return ONLY a single valid JSON object (no mar
     briefCache.set(cacheKey, brief);
     return NextResponse.json({ brief });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'The selected AI provider failed.' }, { status: 502 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'The selected model provider failed.' }, { status: 502 });
   }
 }
