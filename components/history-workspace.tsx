@@ -225,7 +225,7 @@ export function HistoryWorkspace() {
       [
         'ID', 'Created At', 'Pair', 'Timeframe', 'Signal', 'Order Type', 'Execution Category',
         'Model Route', 'Confidence %', 'Current Market Price', 'Entry Price', 'Stop Loss',
-        'TP1', 'TP2', 'TP3', 'AI Recommended Main Target', 'Recommended Target Reason',
+        'TP1', 'TP2', 'TP3', 'Recommended Main Target', 'Recommended Target Reason',
         'Risk Reward', 'Market Structure', 'Confidence Summary', 'Entry Trigger',
         'Technical Rationale', 'Invalidation Condition', 'Macro Context', 'Key Levels',
         'Outcome', 'Outcome Locked At'
@@ -306,7 +306,7 @@ export function HistoryWorkspace() {
       `${entryLabel}: ${rec.entryPrice}`,
       `Stop Loss: ${rec.stopLoss}`,
       `TP1: ${rec.takeProfit1} | TP2: ${rec.takeProfit2} | TP3: ${rec.takeProfit3}`,
-      ...(rec.preferredTakeProfit ? [`AI Recommended Main Target: TP${rec.preferredTakeProfit}`, `Reason: ${rec.preferredTakeProfitReason || 'Selected by model'}`] : []),
+      ...(rec.preferredTakeProfit ? [`Recommended Main Target: TP${rec.preferredTakeProfit}`, `Reason: ${rec.preferredTakeProfitReason || 'Selected by model'}`] : []),
       `Risk / Reward: ${rec.riskRewardRatio}`,
     ].join('\n');
 
@@ -486,7 +486,7 @@ export function HistoryWorkspace() {
                         <Link href="/trace-journal" className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:border-sky-500/40 hover:text-white">View Journal</Link>
                       )}
                       {String(rec.signalType || '').toUpperCase() !== 'HOLD' && typeof rec.signalConfidence === 'number' && Number.isFinite(rec.signalConfidence) && (
-                        <div className="ml-1 flex min-h-[40px] items-center justify-center text-right" title="Original AI setup confidence recorded with this signal">
+                        <div className="ml-1 flex min-h-[40px] items-center justify-center text-right" title="Original setup confidence recorded with this signal">
                           <span className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums tracking-tight text-sky-400 sm:text-2xl">CONFIDENCE-{Math.round(rec.signalConfidence)}%</span>
                         </div>
                       )}
@@ -544,7 +544,7 @@ export function HistoryWorkspace() {
                   {rec.preferredTakeProfit && (
                     <div className="border-t border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 sm:px-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300">AI Recommended Main Target</span>
+                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300">Recommended Main Target</span>
                         <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">TP {rec.preferredTakeProfit} · Use this</span>
                       </div>
                       <p className="mt-1 text-sm leading-relaxed text-slate-200">{rec.preferredTakeProfitReason || 'Selected by the model as the preferred target for this setup.'}</p>                    </div>
