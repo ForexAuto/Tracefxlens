@@ -57,6 +57,8 @@ export interface NewsPredictionV1 {
   };
   generatedAt: string;
   modelVersion: string;
+  /** Exact selected analysis model code; optional for legacy saved predictions. */
+  modelCode?: 'QM' | 'GS' | 'GA' | 'FB' | 'QW';
   schemaVersion: 1 | 2 | 3;
   selectedInstrument?: string;
   signal?: 'BUY' | 'SELL' | 'NO_TRADE';
