@@ -1629,14 +1629,14 @@ Trigger & Tight Stop
                   type="button"
                   disabled={!isReadyToAnalyze}
                   onClick={() => (signal ? setReanalyzeConfirmOpen(true) : handleAnalyze())}
-                  className="flex min-h-[46px] w-fit max-w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition-all duration-150 hover:bg-sky-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111726] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 whitespace-nowrap"
+                  className="flex min-h-[42px] w-fit max-w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-all duration-150 hover:bg-sky-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111726] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 whitespace-nowrap"
                 >
                   <ScanLine className="h-4 w-4" />
                   <span>
                     {isTopDownCrt
                       ? signal
-                        ? 'Re-Run Top-Down CRT'
-                        : 'Generate Top-Down CRT Signal'
+                        ? 'Re-Analyze Charts'
+                        : 'Analyze Charts'
                       : signal
                       ? 'Re-Analyze Chart'
                       : 'Analyze Chart'}
