@@ -1,140 +1,228 @@
 # TraceFX Lens
 
-TraceFX Lens is a personal, single-user AI-assisted trading analysis and trade-journaling application. It turns chart screenshots and market context into structured BUY, SELL, or HOLD analysis, keeps an auditable signal history, provides a macroeconomic news workspace, and lets the user explicitly log actionable signals as trades.
+> **A private trading workspace. Built for one operator, one workflow, and a lot of careful iteration.**
 
-> **Important:** TraceFX Lens is an analysis and record-keeping tool, not a broker, exchange, investment adviser, or automated execution system. Signals are model-generated assessments and can be wrong. Verify prices, market conditions, risk, and order validity independently before placing any trade.
+TraceFX Lens is my personal chart-analysis, market-monitoring, macro-news, and trade-recording workspace. It is not a public trading platform, a multi-user SaaS product, a broker, or an automated trading service.
 
-## Contents
+I use it to study charts, compare model-generated trade ideas, follow important economic releases, preserve the reasoning behind signals, and keep a proper record of trades I choose to track. The goal is not to produce more signals for the sake of it. The goal is to make better-informed decisions and keep a clear record of what happened.
 
-- [Product overview](#product-overview)
-- [Application areas](#application-areas)
-- [TRACE JARVAS Telegram assistant](#trace-jarvas-telegram-assistant)
-- [Signal analysis workflow](#signal-analysis-workflow)
-- [AI providers and model routing](#ai-providers-and-model-routing)
-- [Market data and trading sessions](#market-data-and-trading-sessions)
-- [News analysis](#news-analysis)
-- [Signal History and Trace Journal](#signal-history-and-trace-journal)
-- [Architecture](#architecture)
-- [Persistence and offline behavior](#persistence-and-offline-behavior)
-- [Technology stack](#technology-stack)
-- [Environment configuration](#environment-configuration)
-- [Local development](#local-development)
-- [Supabase setup](#supabase-setup)
-- [Render deployment](#render-deployment)
-- [API reference](#api-reference)
-- [Repository map](#repository-map)
-- [Operational notes and limitations](#operational-notes-and-limitations)
+This README is written as an operating guide for the actual application—not as public product marketing. It describes the current implementation and calls out important limitations where a feature should not be mistaken for something more complete than it is.
 
-## Product overview
+---
 
-The application is designed around a personal trading workflow:
+## What TraceFX contains
 
-1. Analyze a chart and produce a structured trading assessment.
-2. Review the proposed direction, execution type, entry, invalidation, and profit targets.
-3. Save the signal to Signal History.
-4. Explicitly log a BUY or SELL signal into Trace Journal when it is to be tracked as a trade.
-5. Update the journal record as the trade progresses and review performance.
-
-The application supports forex, commodities, and cryptocurrency instruments from its configured market-pair catalogue. It is a single-user application; it is not designed as a multi-tenant trading platform.
-
-## Application areas
-
-### 1. Analyze — Smart Chart Analysis
-
-The main analysis workspace accepts a chart image and analysis context such as instrument, timeframe, and analysis mode. The analysis pipeline returns a structured result rather than an unstructured chat response.
-
-The signal contract includes:
-
-- **Signal:** BUY, SELL, or HOLD.
-- **Execution:** market execution, pending limit, pending stop, or stand aside, with a normalized order type where applicable.
-- **Market context:** current market price, market structure, key price levels, and technical rationale.
-- **Risk levels:** entry, stop-loss, and TP1, TP2, and TP3.
-- **Preferred target:** an AI-recommended main take-profit level and its reason when supplied by the analysis.
-- **Risk/reward:** a displayed risk-to-reward assessment.
-- **Confidence:** a normalized confidence percentage.
-- **Trade management context:** entry trigger and invalidation condition.
-
-The workspace supports two analysis modes:
-
-- **Single Chart:** analyzes the selected chart/timeframe.
-- **Top-Down CRT:** evaluates a higher-timeframe context together with a lower-timeframe execution view. The top-down context and execution chart are coordinated as one analysis workflow.
-
-An optional verification step checks the returned analysis and price relationships. The signal sanitizer normalizes the model response and validates execution geometry, including the relationship between order type, entry, and current market price. Validation is intended to catch invalid output; it should not silently substitute a different execution strategy for the one selected by the model.
-
-### 2. Upcoming Macro News
-
-The news workspace brings macroeconomic calendar events and AI-assisted event context into one view. It supports the configured high-impact event currencies and event classifications, including major US releases such as CPI, PCE, PPI, employment/NFP, FOMC, GDP, retail sales, and ISM releases.
-
-The workspace includes:
-
-- Upcoming and released event views.
-- Event timing and release countdowns for upcoming events.
-- Event details and affected-market context.
-- AI-generated event briefs.
-- User-triggered news predictions, rather than relying on an unattended prediction scheduler.
-- Versioned prediction records so a later forecast does not overwrite an earlier forecast.
-- Post-release evaluation records comparing a forecast with the reported result.
-
-News predictions can contain a directional market bias, expected outcome direction, evidence quality, supporting evidence, and a trading plan. Prediction and evaluation data are stored separately so the original forecast remains available after the release.
-
-### 3. Trace Journal
-
-Trace Journal is the personal trade log. A journal entry is created from an existing actionable BUY or SELL signal using the **Log Trade** action in Signal History.
-
-Key behavior:
-
-- HOLD signals cannot be logged as trades.
-- A signal can be linked to at most one journal entry.
-- The entry preserves the original signal timestamp instead of replacing it with the time the Log Trade button was clicked.
-- The original signal details are retained in the journal payload, including entry, stop-loss, take-profit levels, preferred target and reason, and model route.
-- The session snapshot is captured for the signal's original timestamp from the historical session source. If that historical snapshot cannot be obtained or validated, the log operation is rejected rather than substituting an estimated session.
-- Journal statuses are OPEN, WON, LOST, and CLOSED.
-- Status changes can capture trade-management details such as emotional state, notes, used lot size, and number of positions.
-- Profit/loss is relevant to WON and LOST outcomes.
-- Journal entries are ordered newest logged trades first.
-
-The journal is backed by Supabase and also maintains client-side caches for responsive access and offline continuity.
-
-### 4. History Catalyst
-
-Signal History is the archive of generated signals. It is distinct from Trace Journal:
-
-- Signals are recorded in history as analysis results.
-- A BUY or SELL signal only becomes a journal trade after the user chooses **Log Trade**.
-- Signal outcomes can be sealed as WON or LOST in the history workflow.
-- The history store preserves execution-ticket fields and the original signal timestamp.
-- Duplicate signals are reconciled using a signal fingerprint.
-- Deletion tombstones are used in the client history layer to prevent deleted records from reappearing during a later synchronization.
-
-Signal History includes chart previews, signal details, model-route attribution, and performance summaries.
-
-
-## TRACE JARVAS Telegram assistant
-
-**TRACE JARVAS** is the private Telegram companion for TraceFX Lens. It provides read-only access to selected market, signal, news, model, history, journal, performance, risk, and data-quality information. It is designed for the application's single authorized user, not as a public Telegram bot.
-
-### Available commands
-
-| Command | Capability |
+| Workspace | What I use it for |
 |---|---|
-| `/start` | Introduce the assistant and initialize the conversation. |
-| `/help` | Show the available commands and usage. |
-| `/status` | Show the assistant's service/status information. |
-| `/news` | Show high-impact USD economic-calendar news, with event times in East Africa Time (EAT). |
-| `/predicted-news` | Show saved news predictions separately from the live news calendar. |
-| `/history` | Review saved signal-history records. |
-| `/signal [PAIR] [TIMEFRAME]` | Retrieve the latest matching saved signal; pair and timeframe filters are optional. |
-| `/live-market [PAIR] [TIMEFRAME]` | Retrieve a factual live-market snapshot, including price context and recent market-structure observations. Defaults to XAUUSD H1 when no filters are supplied. |
-| `/market [PAIR] [TIMEFRAME]` | Ask for an interpretation of current market conditions and structure using retrieved market data. Defaults to XAUUSD H1. |
-| `/performance` | Summarize recorded signal activity and Trace Journal performance, including recorded outcomes and profit/loss. |
-| `/insights` | Break down recorded journal performance by instrument and trading session. |
-| `/review` | Review recent journal trades and their recorded statuses and results. |
-| `/risk` | Audit recorded trade-risk and execution details, such as entry, stop-loss, risk/reward, fills, lot sizes, and position counts. |
-| `/data-quality` | Audit available Signal History and Trace Journal records for missing, malformed, inconsistent, or duplicate data that may need attention. |
-| `/model-status` | Report configured model/provider availability and the active or recently used model information. |
-| `/model-list` | List the models currently available in Model Configuration. |
+| **Smart Chart Analysis** | Analyze a chart image in Single Chart or Top-Down CRT mode and receive a structured BUY, SELL, or HOLD assessment. |
+| **TraceFX Live Chart** | Watch a live Kline chart, inspect recent market structure, and manually request a signal from the latest candle data. |
+| **High Impact News** | Follow macroeconomic releases, inspect event details, view Actual/Forecast/Previous values, and request event-specific predictions. |
+| **News Data** | Review saved calendar events and prediction/evaluation records. |
+| **Trace Journal** | Keep the trade log for signals I deliberately choose to track. |
+| **Signal History** | Preserve generated analysis results separately from actual journal trades. |
+| **Voice Assistant** | Manage the narration engine used for generated analysis briefings. |
+| **Model Configuration** | Choose the model used by the analysis workspaces. TRACE JARVAS has its own reserved model. |
+| **TRACE JARVAS** | Ask the private Telegram companion about saved records, news, market context, risk, and performance. |
 
-Commands that accept a pair and timeframe use the application's supported instrument and timeframe data. Examples:
+The interface and route labels may evolve as the app is refined. The distinction between the underlying workspaces and their stored data is more important than any particular menu wording.
+
+## How I use it
+
+My normal workflow is deliberately manual:
+
+1. **Analyze.** I choose an instrument, timeframe, and analysis mode, then submit the chart or market context.
+2. **Review.** I inspect the proposed direction, execution type, entry, stop-loss, targets, rationale, and invalidation condition.
+3. **Keep the record.** I save a generated result to Signal History when I want to preserve it.
+4. **Log a trade only when appropriate.** From an eligible BUY or SELL signal, I use Log Trade to create a Trace Journal entry.
+5. **Track the outcome.** I update the journal as an order fills or a trade closes, then use the saved records to review execution and performance.
+6. **Study the calendar.** Around important releases, I review the event details and can request a prediction for the relevant instrument.
+
+A generated signal is not an order. TraceFX does not connect to a broker to place, modify, or close trades.
+
+---
+
+## 1. Smart Chart Analysis
+
+This is the main chart-analysis workspace.
+
+### Analysis modes
+
+- **Single Chart** — analyzes one selected chart and its timeframe.
+- **Top-Down CRT** — combines higher-timeframe context with a lower-timeframe execution view. The two chart inputs belong to one coordinated analysis, but their upload and execution state are kept distinct.
+
+The analysis result is structured around:
+
+- BUY, SELL, or HOLD direction.
+- Execution category and order type where applicable.
+- Current market price and proposed entry.
+- Stop-loss and TP1, TP2, and TP3.
+- Preferred main take-profit target and its rationale, when supplied.
+- Risk/reward assessment and confidence.
+- Market structure, key levels, technical rationale, and supporting context.
+- Entry trigger and invalidation condition.
+
+The server-side analysis pipeline can enrich the request with market data, OHLC context, and macro-correlation context. It then parses and normalizes the selected model's response and validates signal and order geometry. The verification stage can inspect chart markup and price placement as a second pass.
+
+Validation helps catch malformed or structurally inconsistent output. It does not prove that a setup will work, that a broker will fill an order, or that a price remains current after analysis.
+
+### Saving a signal
+
+Signal History is a deliberate archive of analysis results. Saving a signal there does not automatically create a Trace Journal trade. Only eligible BUY and SELL signals can be logged as trades.
+
+---
+
+## 2. TraceFX Live Chart
+
+The Live Chart workspace is separate from screenshot-based analysis.
+
+- It displays a Kline/candlestick chart.
+- Instrument and timeframe selections are retained in the browser workspace.
+- The chart retrieves historical candles from the BiQuote market-data endpoint and receives live updates through its market feed integration.
+- The signal action is manual; the chart does not continuously generate trades in the background.
+- Signal generation examines the most recent candle window and a deterministic market-structure audit before asking the selected model for one discretionary assessment.
+- Generated results can be saved to Signal History.
+
+The market-structure engine identifies features such as swing points, BOS, CHoCH, liquidity sweeps, FVG/IFVG, BPR, Order Blocks, and equal highs/lows. These are evidence for analysis, not automatic entry instructions. A single structure label does not, by itself, justify a trade.
+
+Live market data depends on the upstream feed. A chart can be delayed or unavailable if that feed fails. Always check the timestamp and price before relying on a displayed market level.
+
+---
+
+## 3. High Impact News and News Data
+
+The news workspace is built around the economic calendar and the relationship between scheduled releases and market context.
+
+### Event information
+
+Event records can include:
+
+- Currency and event title.
+- Impact classification.
+- Scheduled release time and countdown.
+- Actual, Forecast, and Previous values.
+- Event details and relevant instrument context.
+
+The Actual field is stored with the saved event. The scheduled synchronization job refreshes the calendar every five minutes and preserves an existing non-empty Actual value if a later upstream response omits it.
+
+The sync job runs independently of the browser:
+
+1. Supabase Cron calls the private Render endpoint.
+2. The endpoint checks a server-to-server secret.
+3. TraceFX fetches the normalized calendar and persists eligible events.
+4. The stored event data can then be read by the app.
+
+The provider must publish the actual release value before TraceFX can store it. The five-minute schedule is a polling interval, not a guarantee that the upstream provider publishes every result immediately. An already-open event-details view may also need to refresh its data before the newly saved value appears on screen.
+
+### Event predictions
+
+Predictions are generated when I request them for a supported event and selected instrument. They are not a promise that the market will move in the predicted direction.
+
+A saved prediction can include a directional bias, expected outcome direction, evidence, supporting context, and a trading plan. The selected model code is stored with the result so the displayed attribution reflects the model actually selected.
+
+**Re-Predict behavior:** an unlocked current prediction is replaced in place when it is re-predicted. Once a prediction is locked, it cannot be replaced. Evaluation is stored separately from the forecast so post-release assessment does not rewrite the original prediction.
+
+### Actual-value automation
+
+The scheduled sync is defined in:
+
+`supabase/migrations/20261228000200_schedule_news_actual_sync.sql`
+
+It schedules `tracefx-news-actual-sync` every five minutes and reads the private request secret from Supabase Vault. The secret must also exist in the Render environment. Never paste it into the README, source code, or chat.
+
+---
+
+## 4. Signal History and Trace Journal
+
+These are intentionally different workspaces.
+
+### Signal History
+
+Signal History answers: **What did the analysis produce?**
+
+It stores generated signals, their model attribution, instrument/timeframe, prices, rationale, confidence, and outcome information. It is the source record from which a trade can later be logged.
+
+### Trace Journal
+
+Trace Journal answers: **Which signals did I actually choose to track as trades, and what happened?**
+
+A journal entry is created from an existing BUY or SELL signal. The journal preserves the source signal's original timestamp and its execution details. HOLD results cannot be logged as trades, and the same source signal should not create multiple journal entries.
+
+The journal tracks order/trade states including:
+
+- **PENDING** — a pending order is waiting to be filled.
+- **OPEN** — an order has filled or a market trade is open.
+- **WON / LOST** — a completed outcome.
+- **CLOSED** — closed without a WON/LOST outcome.
+- **CANCELLED / EXPIRED** — a pending order that did not become an open trade.
+
+A pending order marked as filled must include its actual fill price. Closing a trade can capture the reflection and execution details, including notes, emotional state, used lot size, number of positions, and realized result where applicable.
+
+The journal uses a historical market-session snapshot for the original signal time. If the external session source cannot provide a valid historical snapshot, the log operation is rejected rather than inventing a session.
+
+### Pagination note
+
+The Journal and History interfaces have page controls, but the current implementation should not be described as fully server-paginated:
+
+- Trace Journal's GET endpoint currently retrieves the journal record set before the UI paginates it.
+- Signal History's server-side listing has a bounded result set (currently up to 120 records) before the UI paginates.
+
+This is an important distinction if either dataset grows substantially. UI pagination improves navigation; it does not by itself reduce the amount of data fetched from the server.
+
+---
+
+## 5. Model Configuration
+
+The selected analysis model is shared by the chart-analysis workflows. The current model catalogue is:
+
+| Provider group | Code | Model | Role |
+|---|---:|---|---|
+| XKIRO | **QM** | Qwen 3.8 Max | Chart and news analysis |
+| OPENAI | **GS** | GPT 6.1 Sol | Chart and news analysis |
+| OPENAI | **GA** | GPT 6.3 Astra | Chart and news analysis |
+| GEMINI | **FB** | Gemini 3.1 Flash Lite | Chart and news analysis |
+| CLOUDFLARE | **QW** | Qwen 3.8 27B | Chart and news analysis |
+| JARVAS BRAIN | **GM** | Gemma 4 26B A4B | Reserved for TRACE JARVAS |
+
+GM is reserved for JARVAS Brain and is not selectable as the analysis model. JARVAS uses its own Cloudflare model route, independently of the model selected in Model Configuration.
+
+News predictions support the selectable analysis codes QM, GA, GS, FB, and QW. A saved prediction records its model code; older records may have legacy attribution that needs normalization.
+
+The analysis API resolves the explicitly selected model to its provider. It does not silently switch to a different provider when that selected provider fails or is not configured. That is intentional: a result should not appear to have come from the model I selected if another model actually produced it.
+
+Provider availability depends on valid credentials, provider service health, quotas, and the selected model being enabled.
+
+---
+
+## 6. TRACE JARVAS — private Telegram companion
+
+TRACE JARVAS is the private Telegram companion for this workspace. It is designed for the single authorized operator and is read-only with respect to trading records.
+
+It can retrieve and explain saved signals, journal trades, calendar events, predictions, model availability, market snapshots, performance, risk, and data quality. It can also answer natural-language questions using the data and capabilities wired into the assistant.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/start` | Starts the conversation. |
+| `/help` | Lists supported commands. |
+| `/status` | Reports assistant status. |
+| `/news` | Shows high-impact calendar news. |
+| `/predicted-news` | Shows saved event predictions. |
+| `/history` | Reviews saved signal history. |
+| `/signal [PAIR] [TIMEFRAME]` | Retrieves the latest matching saved signal. |
+| `/journal` | Reviews Trace Journal records. |
+| `/live-market [PAIR] [TIMEFRAME]` | Retrieves a live-market snapshot and recent structure observations. |
+| `/market [PAIR] [TIMEFRAME]` | Interprets the retrieved market context. |
+| `/performance` | Summarizes recorded outcomes and journal performance. |
+| `/insights` | Breaks down journal performance by instrument/session. |
+| `/review` | Reviews recent journal trades. |
+| `/risk` | Audits recorded trade-risk and execution information. |
+| `/data-quality` | Checks stored records for missing or inconsistent data. |
+| `/model-status` | Reports provider/model availability. |
+| `/model-list` | Lists models currently configured for analysis. |
+| `/db` | Provides read-only access to supported database tables and views. |
+
+Examples:
 
 ```text
 /signal XAUUSD H1
@@ -142,214 +230,204 @@ Commands that accept a pair and timeframe use the application's supported instru
 /market EURUSD M15
 ```
 
-The assistant also supports natural-language questions for its market and trade-intelligence workflows. Explicit command behavior takes precedence where a command is supplied.
+### Access and boundaries
 
-### Access and safety
+- Telegram requests are checked against the configured webhook secret and the one allowed Telegram user ID.
+- The webhook is exempted from the normal browser Supabase-session middleware because Telegram cannot provide that cookie; the route performs its own Telegram authentication checks.
+- JARVAS uses server-side Supabase credentials and owner-scoped queries.
+- It does not place, modify, or close broker orders.
+- It does not edit or delete Signal History or Trace Journal records.
+- Its summaries describe the records and upstream data available at the time of the request. Missing information should be reported as missing, not guessed.
 
-- The Telegram webhook validates its configured secret and restricts requests to the configured authorized Telegram user ID.
-- The bot ignores group conversations, other bots, and unsupported non-text messages.
-- Provider credentials and webhook secrets are stored as server-side environment variables; they must never be placed in source control or shared in chat.
-- JARVAS is a read-only companion. Its commands retrieve and analyze existing data; they do not place, modify, or close broker trades, and they do not edit or delete Signal History or Trace Journal records.
-- Reports reflect the records and upstream data available to the application. Missing historical values are reported as missing rather than reconstructed or invented. A market snapshot can be unavailable or stale when its upstream market-data source is unavailable.
-- Performance, risk, and data-quality reports are informational checks of recorded data, not guarantees of trading outcomes or account-level exposure calculations.
+JARVAS's guiding principle is simple:
 
-### Configuration
+> **Our objective is not simply about knowing more. It's about understanding better and thinking ahead.**
 
-The Telegram integration is configured on the server using these environment variables:
+---
 
-| Variable | Purpose |
-|---|---|
-| `TRACE_JARVAS_BOT_TOKEN` | Telegram bot token. Keep secret. |
-| `TRACE_JARVAS_WEBHOOK_SECRET` | Secret used to validate Telegram webhook requests. |
-| `TRACE_JARVAS_ALLOWED_USER_ID` | Numeric Telegram user ID permitted to use the private bot. |
+## 7. Voice Assistant
 
-Do not commit real values. Configure them in the hosting provider's environment settings. The bot uses the application's configured XKIRO chat integration for supported natural-language replies; the Telegram bot token and webhook secret are not substitutes for the required AI-provider configuration.
+TraceFX can generate an audio narration of a completed analysis using Gemini text-to-speech. The voice configuration is stored in the Supabase `voice_engine_settings` table and checked by the server before audio generation.
 
-## Signal analysis workflow
+The current implementation uses the Gemini TTS route only. It does not silently fall back to browser speech or another provider when Gemini TTS is disabled, unavailable, or out of quota. Generated audio is handled by the voice workspace; narration availability depends on the configured Gemini key and the TTS account's quota.
 
-At a high level, the Analyze request follows this sequence:
-
-1. The browser submits chart and analysis context to the server-side Analyze API.
-2. The server prepares the model request and structured output contract.
-3. The selected AI provider returns an analysis.
-4. The response is parsed, normalized, and validated.
-5. Execution order geometry and price relationships are checked by the sanitizer.
-6. The result is streamed or returned to the workspace.
-7. The client can save the result into Signal History.
-8. History synchronization writes to the server-side store when Supabase is configured, with local persistence available as a fallback.
-
-The model proposes the strategy; validation checks whether the proposed order is structurally coherent. A valid signal is not a guarantee of execution, fill, or profitability.
-
-## AI providers and model routing
-
-AI calls are made from server-side code. Provider keys must never be exposed in browser code.
-
-The current provider routing is:
-
-| Route label | Provider/model | Purpose |
-|---|---|---|
-| **FB** | Google Gemini — `gemini-3.1-flash-lite` | Google AI Studio chart and news analysis |
-| **GS** | OpenAI Responses API — `gpt-6.1-sol` | Explicitly selected GPT 6.1 Sol route |
-| **GA** | OpenAI Responses API — `gpt-6.3-astra` | Explicitly selected GPT 6.3 Astra route |
-
-The Analyze route uses exactly the model selected in Model Management. It does not silently fall back between providers. The UI records the provider that actually produced the signal: FB for Gemini Flash Lite, HY for Gemini Hydrogen, GM for Gemma 4 26B A4B, QW for Qwen 3.8 27B, and GS or GA for GPT. Retired NV1/NV2 provider codes remain readable on older history records but cannot be selected for new analyses.
-
-## Market data and trading sessions
-
-The repository contains adapters and utilities for:
-
-- Economic-calendar retrieval and normalization.
-- Market quote retrieval through the server-side market-quote route.
-- Macro context and instrument correlation.
-- Live OHLC data helpers and chart verification context.
-- Trading-session snapshots.
-
-The live session banner uses a hardcoded East Africa Time (EAT / Africa-Kampala) session schedule, including London and New York daylight-saving changes. Historical journal session capture uses the FXMacroData historical session endpoint and records the resulting snapshot with the trade.
-
-Market quotes and external calendar/session sources are network-dependent. If an upstream provider is unavailable, a request may return an error or unavailable data; the application should not treat a missing quote as a verified live price.
-
-## News analysis
-
-News-related code is organized around separate event, prediction, and evaluation data models:
-
-- `lib/macro-news.ts` and `lib/forex-factory-adapter.ts`: calendar event sourcing and normalization.
-- `lib/news-prediction.ts`: prediction schema, supported-event checks, payload validation, and evidence snapshots.
-- `lib/news-prediction-store.ts`: persisted prediction versions.
-- `lib/news-prediction-evaluation.ts`: comparison of a forecast with the released actual category.
-- `lib/news-prediction-evaluation-store.ts`: persisted evaluation records.
-- `lib/historical-news-releases.ts`: historical release dataset utilities.
-
-Prediction versions are append-oriented records: creating a revised prediction should preserve the earlier forecast. Evaluation is a separate record and should not rewrite the pre-release prediction. The evaluation logic classifies actual results relative to expectations (above, in line, or below) and accounts for inverse-indicator behavior where configured.
-
-The application includes the underlying prediction and evaluation storage logic; do not assume that every desired aggregate, market-reaction metric, or historical performance dashboard is already implemented.
-
-## Signal History and Trace Journal
-
-### Data ownership
-
-- **Signal History:** server-side signal archive in Supabase when configured, with local fallback and browser persistence.
-- **Trace Journal:** Supabase is the source of truth for journal records. Browser caches support faster loading and offline continuity.
-- **News predictions/evaluations:** persisted in their dedicated Supabase tables.
-
-### Important distinction
-
-A signal and a trade are not the same record. Signal History records what the analysis generated. Trace Journal records only the actionable signals the user deliberately chose to track.
-
-### Deletion and synchronization
-
-History and journal storage code includes reconciliation and tombstone handling. When modifying deletion or synchronization behavior, preserve the coordination between Supabase, IndexedDB, Local Storage, and the service-worker cache. Do not clear browser databases or caches as a general troubleshooting step without first understanding what user data they contain.
+---
 
 ## Architecture
 
-TraceFX Lens is a Next.js App Router application. The main layers are:
-
-- **UI:** React client workspaces under `components/` and route entry points under `app/`.
-- **API:** Next.js route handlers under `app/api/`; AI provider keys and database service credentials stay server-side.
-- **Domain logic:** shared TypeScript types, market/session utilities, sanitizers, news schemas, and persistence adapters under `lib/`.
-- **Database:** Supabase PostgreSQL for signal history, journal records, and news prediction data.
-- **Browser persistence:** IndexedDB, Local Storage, and Serwist-managed caches.
-- **PWA:** manifest, install support, service worker, precached app routes, and an offline document fallback.
-- **Hosting:** Render web service connected to this GitHub repository.
-
-### Main request flow
+TraceFX is a Next.js App Router application with server-side API routes, domain logic in `lib/`, and Supabase-backed persistence.
 
 ```text
-Browser UI
+Private browser session
+        |
+        v
+Next.js pages and React workspaces
+        |
+        v
+Next.js API routes
+   |       |          |
+   |       |          +----> Market/calendar/session providers
+   |       |
+   |       +---------------> Selected analysis provider
+   |                         XKIRO / OpenAI / Gemini / Cloudflare
    |
-   v
-Next.js App Router pages and React workspaces
-   |
-   v
-Next.js API route handlers
-   |                 |
-   |                 +----> Google Gemini API (FB or HY, explicitly selected)
-   |                 |
-   |                 +----> OpenAI Responses API (GS or GA, explicitly selected)
-   |                 |
-   |                 +----> Calendar / quote / session data sources
-   |
-   +----> Supabase PostgreSQL
-   |
-   +----> Local fallback and browser persistence
+   +-----------------------> Supabase PostgreSQL
+                              |
+                              +-- Signal History
+                              +-- Trace Journal
+                              +-- News events
+                              +-- News predictions/evaluations
+                              +-- Voice settings
 ```
 
-## Persistence and offline behavior
+### Main code areas
 
-The application uses several persistence layers for different purposes:
-
-| Layer | Purpose |
+| Path | Responsibility |
 |---|---|
-| Supabase | Durable server-side signal history, Trace Journal, and news prediction/evaluation records |
-| IndexedDB | Workspace state and structured browser-side records |
-| Local Storage | Lightweight preferences, selected fallback records, and deletion metadata |
-| Serwist service worker | App-shell/precache support, offline document fallback, and selected runtime API caching |
+| `app/` | App Router pages, metadata, API routes, and service-worker source. |
+| `app/api/analyze/` | Screenshot-based chart analysis and verification. |
+| `app/api/live-chart/` | Live-chart OHLC retrieval and manual signal generation. |
+| `app/api/news/` | Calendar, event brief, prediction, and scheduled-sync endpoints. |
+| `app/api/history/` | Signal History retrieval and synchronization. |
+| `app/api/trace-journal/` | Journal retrieval, creation from signals, state changes, and deletion. |
+| `app/api/telegram/jarvas/` | Private Telegram webhook. |
+| `components/` | Main workspaces and reusable interface components. |
+| `lib/model-catalog.ts` | The selectable analysis models and reserved JARVAS model. |
+| `lib/signal-sanitizer.ts` | Signal, order-type, and price-relationship normalization. |
+| `lib/live-ohlc.ts` | OHLC retrieval and verification context used by analysis. |
+| `lib/live-market-structure.ts` | Deterministic live-chart structure analysis. |
+| `lib/jarvas-workspace.ts` | JARVAS data retrieval, reporting, and conversation support. |
+| `lib/supabase-history-store.ts` | Server-side Signal History persistence. |
+| `lib/news-event-store.ts` | Saved calendar event persistence. |
+| `lib/news-prediction*.ts` | Prediction schemas, persistence, and evaluation. |
+| `lib/trace-journal-storage.ts` | Browser-side journal cache and synchronization support. |
+| `lib/workspace-storage.ts` | IndexedDB-backed workspace state, including Live Chart state. |
+| `supabase/` | Database schema and migrations. |
 
-The IndexedDB database is named `tracefx_lens_persistence`. Workspace state includes the active Analyze session. The service worker precaches the main application routes and icons, uses an offline fallback for document navigation, and applies a network-first cache to the Trace Journal GET API. Analyze API requests are network-only.
+---
 
-The service worker uses `skipWaiting` and `clientsClaim` so an updated worker can take control after activation. The service worker cache is not a replacement for Supabase or the browser database.
+## Data, authentication, and persistence
 
-## Technology stack
+### Private access
 
-- **Framework:** Next.js 15 (App Router)
+The normal application routes are protected by Supabase authentication. Middleware validates the signed-in user's JWT claims and checks the subject against `TRACEFX_OWNER_ID`. An authenticated account that does not match the configured owner is denied access.
+
+The Telegram webhook and private scheduled news-sync endpoint are narrow exceptions to the browser-session check. Each has its own server-to-server authentication validation.
+
+### Where data lives
+
+| Store | Use |
+|---|---|
+| **Supabase PostgreSQL** | Durable signal history, journal records, saved news events, predictions/evaluations, and voice-engine settings. |
+| **IndexedDB** | Browser-side workspace and structured state persistence. |
+| **Local Storage** | Lightweight preferences, selected model, and some client-side cache/metadata. |
+| **Service worker** | App-shell/offline navigation support. Authenticated API responses are network-only and are not cached by the service worker. |
+
+Supabase is the durable source for the server-backed records. Browser persistence helps the interface restore state and remain responsive; it should not be treated as a replacement for the database.
+
+When changing storage or synchronization, preserve record compatibility, owner scoping, and deletion/tombstone behavior. A careless cache clear or storage reset can destroy useful local state or cause deleted records to be reintroduced by a later sync.
+
+### Offline behavior
+
+The PWA can provide the cached application shell and an offline document fallback. Model requests, live quotes, calendar refreshes, scheduled synchronization, and database writes require network access. Offline availability does not mean the market data or analysis is live.
+
+---
+
+## Technology
+
+- **Framework:** Next.js 15 App Router
 - **Language:** TypeScript
 - **UI:** React 19, Tailwind CSS 4, Motion, Lucide React
-- **AI:** Google Gemini API via `@google/genai` and OpenAI Responses API, routed by explicit model selection
-- **Database:** Supabase PostgreSQL via `@supabase/supabase-js`
-- **PWA/offline:** Serwist
-- **Build tooling:** npm, ESLint, PostCSS
+- **Model providers:** xKiro, OpenAI, Google Gemini, Cloudflare Workers AI
+- **Database/authentication:** Supabase PostgreSQL and Supabase Auth
+- **Live chart:** KlineCharts and BiQuote market data
+- **PWA:** Serwist
 - **Hosting:** Render
+
+---
 
 ## Environment configuration
 
-Create a local `.env.local` file for development. In Render, add the same variables in the service's Environment settings. Never commit real API keys or service-role credentials.
+Use `.env.local` for local development and the Render service's private Environment settings for deployment. The names below describe configuration keys, not values. Never commit actual credentials, owner identifiers, or webhook secrets.
 
-| Variable | Required? | Description |
-|---|---|---|
-| `GEMINI_API_KEY` | Required for FB/HY | Server-side Google AI Studio key for Gemini Flash Lite and Gemini Hydrogen. |
-| `CLOUDFLARE_ACCOUNT_ID` | Required for GM/QW | Cloudflare account ID for Workers AI. |
-| `CLOUDFLARE_API_TOKEN` | Required for GM/QW | Cloudflare API token with Workers AI permission. |
-| `OPENAI_API_KEY` | Optional | Server-side key for GPT; only used when GS or GA is explicitly selected and paid access is enabled. |
-| `ENABLE_PAID_OPENAI_FALLBACK` | Optional; defaults to `false` | Explicitly permits paid GPT as a last-resort fallback. |
-| `SUPABASE_URL` | Required for Supabase persistence | Supabase project URL. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Recommended for server persistence | Server-only Supabase service-role key. Never expose it to the browser. |
-| `SUPABASE_ANON_KEY` | Optional fallback | Supabase anon/public key if the server-side store is configured to use the anon fallback. |
-| `APP_URL` | Optional / deployment-dependent | Public application URL for any feature that needs to construct an absolute app URL. |
+### Application authentication and database
 
-Example:
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL used by the browser auth client. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable/anon key used by the browser auth flow and middleware. |
+| `SUPABASE_URL` | Server-side Supabase project URL. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only service-role key for protected database operations. Keep private. |
+| `SUPABASE_ANON_KEY` | Optional server-side fallback where a store supports it. |
+| `TRACEFX_OWNER_ID` | The one Supabase Auth user UUID authorized to use the app. |
+
+### Model providers
+
+| Variable | Purpose |
+|---|---|
+| `XKIRO_API_KEY` | xKiro access for Qwen 3.8 Max (QM). |
+| `OPENAI_API_KEY` | OpenAI access for GPT 6.1 Sol (GS) and GPT 6.3 Astra (GA). |
+| `GEMINI_API_KEY` | Gemini analysis and Gemini TTS. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account for Workers AI. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI API token. |
+| `ENABLE_PAID_OPENAI_FALLBACK` | Optional explicit switch for any code path that permits paid OpenAI fallback. Defaults to disabled. |
+
+The analysis API uses the selected model route. A provider key being present does not mean its model is selected, and a configured key does not guarantee provider availability or remaining quota.
+
+### Telegram and scheduled news synchronization
+
+| Variable | Purpose |
+|---|---|
+| `TRACE_JARVAS_BOT_TOKEN` | Telegram bot token. |
+| `TRACE_JARVAS_WEBHOOK_SECRET` | Telegram webhook secret token. |
+| `TRACE_JARVAS_ALLOWED_USER_ID` | The one Telegram user ID allowed to interact with JARVAS. |
+| `TRACEFX_NEWS_SYNC_SECRET` | Private secret shared by Render and the Supabase Vault cron request. |
+
+The scheduled news job also requires the Vault secret named `tracefx_news_sync_secret` in Supabase. Do not expose or copy the secret into this document.
+
+### Example local setup
 
 ```dotenv
-GEMINI_API_KEY=your_gemini_api_key
-ENABLE_PAID_OPENAI_FALLBACK=false
-# Only add OPENAI_API_KEY if you intentionally enable paid GPT fallback.
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
 
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-SUPABASE_ANON_KEY=your_anon_key
+TRACEFX_OWNER_ID=your_supabase_auth_user_uuid
 
-APP_URL=http://localhost:3000
+XKIRO_API_KEY=your_xkiro_key
+GEMINI_API_KEY=your_gemini_key
+CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
+# Add OPENAI_API_KEY only if you intend to use the OpenAI routes.
+
+TRACE_JARVAS_BOT_TOKEN=your_telegram_bot_token
+TRACE_JARVAS_WEBHOOK_SECRET=your_telegram_webhook_secret
+TRACE_JARVAS_ALLOWED_USER_ID=your_telegram_user_id
+
+TRACEFX_NEWS_SYNC_SECRET=your_private_sync_secret
 ```
 
-The repository's `.env.example` contains placeholder values. Replace them in your private environment; do not commit actual secrets.
+Some optional integrations may work without every provider configured. The selected feature will report an unavailable provider rather than safely assuming that every credential exists.
+
+---
 
 ## Local development
 
 ### Requirements
 
-- Node.js compatible with the installed Next.js version (Node.js 20 or newer is recommended).
+- Node.js 20 or newer.
 - npm.
-- API credentials for the AI provider(s) and Supabase if you want those integrations enabled.
+- A local environment file with the credentials for the features you want to test.
 
-### Install and run
+### Start the app
 
 ```bash
 git clone https://github.com/ForexAuto/Tracefxlens.git
 cd Tracefxlens
 npm install
-```
-
-Create `.env.local` with the variables described above, then start the development server:
-
-```bash
+cp .env.example .env.local
+# Edit .env.local with your own private values.
 npm run dev
 ```
 
@@ -357,147 +435,101 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Available scripts
 
-| Command | Description |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | Start the Next.js development server. |
-| `npm run build` | Create an optimized production build. |
-| `npm run start` | Start the production Next.js server. |
+| `npm run dev` | Start the development server. |
+| `npm run build` | Run the production Next.js build. |
+| `npm run start` | Start the production server. |
 | `npm run lint` | Run ESLint. |
 | `npm run clean` | Remove the local `.next` build directory. |
 
-## Supabase setup
+The production build enforces TypeScript errors. ESLint is currently configured to be skipped during `next build`, so run `npm run lint` separately when validating a change.
 
-Create a Supabase project and configure the server environment variables before enabling durable server persistence.
+---
 
-SQL files in this repository:
+## Supabase database setup
 
-| File | Purpose |
+The repository contains the core schema and feature-specific SQL files. Review the SQL and apply the scripts that match the features being enabled.
+
+| SQL file | Purpose |
 |---|---|
-| `supabase/schema.sql` | Core production schema, including `signal_history`, signal performance views, immutable outcome enforcement, and the Trace Journal table/policies. |
-| `supabase/migrations/20261126000100_add_model_route_to_signal_history.sql` | Adds model-route attribution to existing signal history installations. |
-| `supabase/migrations/20261201000100_create_trace_journal.sql` | Creates the Trace Journal table and its policies/index. |
-| `supabase/news-predictions.sql` | News prediction storage schema. |
-| `supabase/news-prediction-evaluations.sql` | Post-release prediction evaluation storage schema. |
-| `supabase/historical-news-releases.sql` | Historical macro release dataset schema. |
+| `supabase/schema.sql` | Core signal history and Trace Journal schema/policies. |
+| `supabase/migrations/20261126000100_add_model_route_to_signal_history.sql` | Model-route attribution on signal history. |
+| `supabase/migrations/20261201000100_create_trace_journal.sql` | Trace Journal table and supporting policy/index. |
+| `supabase/news-predictions.sql` | Saved news predictions. |
+| `supabase/news-prediction-evaluations.sql` | Post-release prediction evaluations. |
+| `supabase/historical-news-releases.sql` | Historical macro release data. |
 | `supabase/pending-orders-history.sql` | Pending-order history support. |
-| `supabase/preferred-take-profit-history.sql` | Preferred take-profit history support. |
+| `supabase/preferred-take-profit-history.sql` | Preferred target history support. |
+| `supabase/migrations/20261228000200_schedule_news_actual_sync.sql` | Five-minute scheduled calendar Actual-value synchronization. |
 
-For a new database, review and apply the complete `supabase/schema.sql` script in the Supabase SQL Editor, then apply the news and optional feature SQL scripts required by the features you intend to use. For an existing database, apply the relevant migrations in order and inspect the SQL before running it. Avoid blindly rerunning a migration that has already been applied unless it is explicitly idempotent.
+For a fresh project, review the complete schema and the feature SQL before applying them. For an existing project, apply outstanding migrations in order; do not blindly rerun a migration that has already been applied. Some scheduled-job setup also depends on Supabase extensions and a secret provisioned in Vault.
 
-The schema includes database-side constraints and triggers for signal outcome locking and execution-ticket immutability. These are intentional data-integrity safeguards.
+---
 
 ## Render deployment
 
-The production application is hosted on Render.
+The production app is hosted on Render and deployed from the GitHub `main` branch.
 
-- **Service:** `Tracefxlens`
 - **Repository:** [ForexAuto/Tracefxlens](https://github.com/ForexAuto/Tracefxlens)
 - **Branch:** `main`
 - **Build command:** `npm install && npm run build`
 - **Start command:** `npm run start`
-- **Application URL:** [https://tracefxlens.onrender.com](https://tracefxlens.onrender.com)
+- **Application:** [https://tracefxlens.onrender.com](https://tracefxlens.onrender.com)
 
-The Render service is configured for automatic deployment from `main`. Pushes to that branch trigger a new deployment.
+Keep deployment configuration and environment variables in Render. Do not reintroduce the retired Vercel deployment URL into application metadata or documentation.
 
-When diagnosing slow starts, distinguish a Render Free-instance cold start from an in-session browser freeze. A Free web service can spin down after inactivity and take time to wake. Client-side navigation, service-worker behavior, browser storage hydration, and expensive component rerenders are separate concerns and should be investigated independently.
-
-The Next.js configuration intentionally uses the regular `next start` server command; do not add `output: 'standalone'` without also changing the Render start/build arrangement to match.
-
-## API reference
-
-The following are the principal application API routes in the repository:
-
-| Method | Route | Purpose |
-|---|---|---|
-| POST | `/api/analyze` | Generate and stream chart analysis. |
-| POST | `/api/analyze/verify` | Verify/validate an analysis result. |
-| GET | `/api/history` | Retrieve signal history. |
-| POST | `/api/history` | Persist or synchronize signal history records. |
-| GET | `/api/history/[id]` | Retrieve a specific history record. |
-| POST / other supported methods | `/api/trace-journal` | Journal list/create/update/delete operations, depending on request method/action. |
-| GET | `/api/news` | Retrieve normalized macro calendar events. |
-| POST | `/api/news/brief` | Generate an AI-assisted event brief. |
-| GET, POST | `/api/news/predictions` | List and create versioned news predictions. |
-| GET | `/api/market-quote` | Retrieve a market quote for a supported symbol. |
-| GET | `/api/market-sessions` | Retrieve the current market-session snapshot. |
-
-The API route handlers are the authoritative source for request bodies, response shapes, validation rules, and supported methods. Consult the route implementation before integrating another client.
-
-## Repository map
-
-```text
-app/
-  api/
-    analyze/                 Chart analysis and verification endpoints
-    history/                 Signal history endpoints
-    market-quote/            Market quote endpoint
-    market-sessions/         Session snapshot endpoint
-    news/                    Calendar, brief, and prediction endpoints
-    trace-journal/            Trade journal endpoint
-  history/                   Signal History page
-  news/                      Upcoming Macro News page
-  offline/                   Offline fallback page
-  trace-journal/              Journal list and detail pages
-  sw.ts                      Serwist service worker source
-  layout.tsx                 Global app layout, metadata, PWA provider, footer
-
-components/
-  analyze-workspace.tsx      Main chart-analysis experience
-  history-workspace.tsx      Signal archive experience
-  high-impact-news-workspace.tsx
-  trace-journal-workspace.tsx
-  trace-journal-trade-detail.tsx
-  navigation-sidebar.tsx
-  signal-result.tsx
-  pwa-provider.tsx
-  confirm-dialog.tsx
-
-lib/
-  openai.ts                  OpenAI Responses API and provider fallback
-  gemini.ts                  Gemini provider integration
-  signal-sanitizer.ts        Signal and order validation
-  trading-data.ts            Trading types, pairs, timeframes, and signal schemas
-  trading-sessions.ts        Session schedule and session snapshot helpers
-  macro-news.ts              Macro event domain logic
-  forex-factory-adapter.ts   Calendar source adapter
-  news-prediction*.ts        Prediction/evaluation logic and storage
-  supabase-history-store.ts  Server-side signal history store
-  history-storage.ts         Browser history synchronization
-  trace-journal-storage.ts   Journal cache and tombstones
-  workspace-storage.ts       IndexedDB workspace persistence
-
-supabase/
-  schema.sql
-  migrations/
-  news-predictions.sql
-  news-prediction-evaluations.sql
-  historical-news-releases.sql
-```
-
-## Operational notes and limitations
-
-- TraceFX Lens is a personal workflow tool, not a multi-user SaaS product.
-- AI output is probabilistic. A confidence percentage is a model assessment, not a measured probability of profit.
-- The application does not place trades with a broker. Users remain responsible for order placement and risk.
-- External quote, calendar, session, and AI services can fail, rate-limit, or return delayed data.
-- Supabase configuration is needed for durable server-side history, journal, and news records. Browser caches alone should not be treated as the permanent source of truth.
-- Offline mode is best-effort. AI analysis, live quotes, calendar refreshes, and server writes require network access.
-- The Render Free plan may spin down when idle; this affects the first request after inactivity but does not by itself explain every browser-side freeze.
-- Keep changes focused and avoid unrelated files in a commit. The production branch is `main`.
-- When changing storage, preserve existing record compatibility, tombstones, and synchronization behavior so deleted records do not reappear and existing journal/history data is not lost.
-
-## Contributing and maintenance
-
-This repository is maintained for a single user's trading workflow. Before changing a feature:
-
-1. Inspect the relevant page, API route, domain types, and persistence layer together.
-2. Keep changes scoped to the requested behavior.
-3. Preserve the established signal schema and history/journal compatibility.
-4. Run the production build and lint checks where available.
-5. Verify the Render deployment and production behavior before declaring a change complete.
+A Render Free web service may spin down after inactivity, which can make the first request slower while the service wakes. That is different from a client-side navigation freeze, a browser storage issue, or an application error. Diagnose those separately before changing hosting plans.
 
 ---
 
-**Project:** TraceFX Lens  
-**Repository:** https://github.com/ForexAuto/Tracefxlens  
-**Production:** https://tracefxlens.onrender.com
+## Main API routes
+
+These are the central routes; the route handlers remain the source of truth for exact request and response schemas.
+
+| Route | Purpose |
+|---|---|
+| `POST /api/analyze` | Run chart analysis and stream the result. |
+| `POST /api/analyze/verify` | Run the visual verification/correction stage. |
+| `GET /api/history` | Retrieve saved Signal History. |
+| `POST /api/history` | Synchronize Signal History records. |
+| `GET/POST/PATCH/DELETE /api/trace-journal` | Read, create from a source signal, update trade state, and delete journal records. |
+| `GET /api/news` | Retrieve normalized macro-calendar events. |
+| `POST /api/news/brief` | Generate an event brief. |
+| `GET/POST /api/news/predictions` | Retrieve predictions/evaluations and create or update a prediction. |
+| `GET /api/news/sync` | Private scheduled calendar synchronization; requires the sync-secret header. |
+| `GET /api/market-quote` | Retrieve a live bid/ask quote from the configured market feed. |
+| `GET /api/market-sessions` | Retrieve current market-session data. |
+| `GET /api/live-chart/ohlc` | Retrieve historical candles for the Live Chart. |
+| `POST /api/live-chart/signal` | Generate a manual signal from Live Chart candles. |
+| `POST /api/voice/speak` | Generate a voice narration. |
+| `POST /api/telegram/jarvas` | Private Telegram webhook. |
+
+---
+
+## Important operating boundaries
+
+A few things are worth keeping visible, especially when returning to this code after time away:
+
+- **No automatic execution.** TraceFX does not send orders to a broker.
+- **A confidence score is not a win probability.** It is a model-produced assessment, not a statistically calibrated guarantee.
+- **A model can be wrong.** Check the chart, current price, spread, session, event risk, and account risk independently.
+- **External data can be delayed or unavailable.** BiQuote, calendar sources, FXMacroData, and model providers are outside this application's control.
+- **The news sync cannot invent an Actual value.** It can only persist a value once the upstream calendar publishes it.
+- **Re-Predict is not a new prediction version for an unlocked current record.** It replaces that current record; a locked record is not replaceable.
+- **UI pagination is not server pagination.** Journal and History currently paginate after retrieval, and Signal History has a bounded server listing.
+- **Offline mode is limited.** It helps restore the app shell and local workspace state; it does not make live services available offline.
+- **Keep secrets out of Git.** Use Render and Supabase Vault for deployment credentials.
+- **Preserve data semantics.** Signal History, Trace Journal, news predictions, and their evaluation records are not interchangeable.
+
+## Notes to my future self
+
+TraceFX has grown through many small, deliberate changes. Before changing a feature, inspect its page, API route, domain logic, database schema, and browser persistence together. A button can look correct while the underlying data flow is wrong; a successful API response can still be attributed to the wrong model; and a local cache can make old data appear to be current.
+
+Keep changes focused. Avoid unrelated edits. Preserve existing records and compatibility. Commit directly to `main`, and only call a deployment live after Render confirms it is live and the behavior has been checked.
+
+The point of this workspace is to help me think more clearly, keep better records, and improve the quality of my decisions—not to automate judgment away.
+
+---
+
+**TraceFX Lens — my private trading workspace.**
