@@ -159,7 +159,7 @@ export function NewsEventOverview({
           Select a Macroeconomic Release
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-slate-400">
-          Click any calendar row on the left to inspect its official indicator definition, Actual vs. Forecast surprise score, affected pairs, and AI execution playbook.
+          Click any calendar row on the left to inspect its official indicator definition, Actual vs. Forecast surprise score, affected pairs, and execution playbook.
         </p>
       </div>
     );
@@ -290,10 +290,10 @@ export function NewsEventOverview({
       )}
 
       {/* Single-instrument Market Outlook */}
-      <section className={`${fullBleed ? 'px-0' : 'px-5 sm:px-6'} py-5 space-y-4`} aria-label="AI news prediction">
+      <section className={`${fullBleed ? 'px-0' : 'px-5 sm:px-6'} py-5 space-y-4`} aria-label="News prediction">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-white">AI News Prediction</h3>
+            <h3 className="text-sm font-semibold text-white">News Prediction</h3>
             
           </div>
           
