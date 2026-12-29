@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
       if (!hasGeminiApiKey()) throw new Error('Gemini is not configured on the server.');
       stream = await createGeminiFallbackStream({ input: prompt, instructions, signal: request.signal });
     } else {
-      if (!hasCloudflareCredentials()) throw new Error('Cloudflare Workers AI is not configured on the server.');
+      if (!hasCloudflareCredentials()) throw new Error('Cloudflare model access is not configured on the server.');
       stream = await createCloudflareVisionStream({
         model: selectedModel === 'GM' ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/qwen/qwen3.8-27b',
         instructions,
