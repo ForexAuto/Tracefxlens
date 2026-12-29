@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
         item.eventFingerprint === fingerprint || item.eventFingerprint.startsWith(`${fingerprint}:`)
       );
       if (!records.length) {
-        return NextResponse.json({ error: 'No saved AI prediction exists for this event.' }, { status: 404 });
+        return NextResponse.json({ error: 'No saved prediction exists for this event.' }, { status: 404 });
       }
       await recordHistoricalNewsRelease(event);
       const evaluations = [];
@@ -246,7 +246,7 @@ export async function POST(req: NextRequest) {
     const confidence = Number(raw?.confidence);
     if (!raw || (signalValue !== 'BUY' && signalValue !== 'SELL' && signalValue !== 'NO_TRADE') ||
         !Number.isInteger(confidence) || confidence < 0 || confidence > 100) {
-      return NextResponse.json({ error: 'The AI returned an invalid signal. Please try again.' }, { status: 502 });
+      return NextResponse.json({ error: 'The selected model returned an invalid signal. Please try again.' }, { status: 502 });
     }
 
     const signal: 'BUY' | 'SELL' | 'NO_TRADE' = signalValue;
