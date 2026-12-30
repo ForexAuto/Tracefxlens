@@ -10,7 +10,7 @@ import {SignalResult} from '@/components/signal-result';
 import {recordSignalToHistory} from '@/lib/history-storage';
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
-import {loadLiveChartBars,saveLiveChartBars,loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
+import {loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
 const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
@@ -24,7 +24,6 @@ export function LiveKlineWorkspace(){
  const [tf,setTf]=useState('H1');
  const [preferencesLoaded,setPreferencesLoaded]=useState(false);
  const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);
- const [cachedBarsLoaded,setCachedBarsLoaded]=useState(false);
  const [signal,setSignal]=useState<TradingSignalResponse|null>(null);
  const [isGenerating,setIsGenerating]=useState(false);
  const [stopConfirmOpen,setStopConfirmOpen]=useState(false);
@@ -63,16 +62,6 @@ export function LiveKlineWorkspace(){
   if(!preferencesLoaded)return;
   try{localStorage.setItem(LIVE_CHART_PREFS_KEY,JSON.stringify({pair,timeframe:tf}));}catch{/* Storage may be unavailable. */}
  },[pair,tf,preferencesLoaded]);
- useEffect(()=>{
-  if(!preferencesLoaded)return;let active=true;setCachedBarsLoaded(false);
-  void loadLiveChartBars(pair,tf).then(record=>{if(active&&record)setMarketBars(record.bars);}).finally(()=>{if(active)setCachedBarsLoaded(true);});
-  return()=>{active=false;};
- },[pair,tf,preferencesLoaded]);
- useEffect(()=>{
-  if(!preferencesLoaded||!cachedBarsLoaded||marketBars.length<12)return;
-  const timer=window.setTimeout(()=>{void saveLiveChartBars(pair,tf,marketBars.map(c=>({...c,volume:c.volume??0})));},500);
-  return()=>window.clearTimeout(timer);
- },[pair,tf,marketBars,preferencesLoaded,cachedBarsLoaded]);
  useEffect(()=>{
   if(!preferencesLoaded)return;let active=true;
   setSignal(null);setGeneratedAt(null);setSignalError(null);
