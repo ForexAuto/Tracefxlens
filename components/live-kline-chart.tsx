@@ -113,12 +113,12 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      analysisBars=all;
      if(!dead)onBarsChange(all);
      const pageBars=isInitial?all:bars.filter(b=>type==='forward'?b.timestamp<(timestamp??Infinity):b.timestamp>(timestamp??-Infinity));
+     if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
      callback(pageBars.map(b=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
       forward:type==='backward'?false:Boolean(data.more?.forward),
       backward:type==='forward'?false:Boolean(data.more?.backward),
      });
      if(isInitial&&!dead)setCandlesLoading(false);
-     if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
     }catch(e){
      if(!dead&&isInitial){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}
      callback([],{forward:false,backward:false});
