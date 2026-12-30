@@ -110,7 +110,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      const merged=new Map<number,MarketCandle>();
      for(const b of existing)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
      for(const b of bars)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
-     if(isInitial&&pendingLatest){const live=pendingLatest;merged.set(live.timestamp,{timestamp:live.timestamp,open:live.open,high:live.high,low:live.low,close:live.close,volume:live.volume});}
+     if(isInitial&&pendingLatest){const live=pendingLatest;const newestTimestamp=Math.max(0,...merged.keys());if(live.timestamp>=newestTimestamp)merged.set(live.timestamp,{timestamp:live.timestamp,open:live.open,high:live.high,low:live.low,close:live.close,volume:live.volume});else pendingLatest=null;}
      const all=Array.from(merged.values()).sort((a,b)=>a.timestamp-b.timestamp);
      analysisBars=all;
      if(!dead)onBarsChange([...all]);
@@ -120,7 +120,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
       forward:type==='backward'?false:Boolean(data.more?.forward),
       backward:type==='forward'?false:Boolean(data.more?.backward),
      });
-     if(isInitial){historyReady=true;if(pendingLatest&&dataUpdateCallback){dataUpdateCallback(pendingLatest);pendingLatest=null;}}
+     if(isInitial){historyReady=true;if(pendingLatest){const latestTimestamp=analysisBars[analysisBars.length-1]?.timestamp??0;if(pendingLatest.timestamp>=latestTimestamp&&dataUpdateCallback)dataUpdateCallback(pendingLatest);pendingLatest=null;}}
      if(isInitial&&!dead)setCandlesLoading(false);
     }catch(e){
      if(!dead&&isInitial){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}
@@ -131,7 +131,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
     const key=s.ticker+':'+intervalFor(p),interval=intervalFor(p);
     let cancelled=false,connection:HubConnection|null=null,retryTimer:ReturnType<typeof setTimeout>|null=null;
     let retryDelay=1500,connecting=false,currentBar:KLineData|null=analysisBars.length?{...analysisBars[analysisBars.length-1]}:null,polling=false,quoteFailures=0,lastFreshSignalRAt=0,lastSignalRTickTimestamp=0;
-    dataUpdateCallback=callback;if(pendingLatest&&historyReady){callback(pendingLatest);pendingLatest=null;}
+    dataUpdateCallback=callback;if(pendingLatest&&historyReady){const latestTimestamp=analysisBars[analysisBars.length-1]?.timestamp??0;if(pendingLatest.timestamp>=latestTimestamp)callback(pendingLatest);pendingLatest=null;}
     const publish=(bar:KLineData)=>{
      const item={timestamp:bar.timestamp,open:bar.open,high:bar.high,low:bar.low,close:bar.close,volume:bar.volume};
      if(!historyReady){if(!pendingLatest||item.timestamp>=pendingLatest.timestamp)pendingLatest=bar;return;}
