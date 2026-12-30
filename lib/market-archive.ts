@@ -48,6 +48,8 @@ export async function readArchivedCandles(
   symbol: ArchivedMarketSymbol,
   interval: string,
   limit: number,
+  before: number | null = null,
+  after: number | null = null,
 ): Promise<ArchiveCandle[]> {
   const seconds = INTERVAL_SECONDS[interval];
   if (!seconds) throw new Error('Unsupported archive timeframe.');
@@ -64,6 +66,8 @@ export async function readArchivedCandles(
        SELECT candle_time, open, high, low, close, volume
        FROM public.market_candles
        WHERE symbol = $1 AND timeframe = '1m' AND is_complete = true
+         AND ($4::timestamptz IS NULL OR candle_time < $4)
+         AND ($5::timestamptz IS NULL OR candle_time > $5)
        ORDER BY candle_time DESC
        LIMIT $3
      ),
@@ -84,7 +88,7 @@ export async function readArchivedCandles(
      FROM grouped
      ORDER BY bucket DESC
      LIMIT $4`,
-    [symbol, seconds, scanLimit, limit],
+    [symbol, seconds, scanLimit, limit, before === null ? null : new Date(before), after === null ? null : new Date(after)],
   );
   return rows.map((row) => ({
     timestamp: Number(row.timestamp),
