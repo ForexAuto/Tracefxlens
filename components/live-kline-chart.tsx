@@ -88,10 +88,15 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
 
  useEffect(()=>{
   if(!host.current)return; let dead=false; const loaderAbort=new AbortController(); const seededBars=initialBarsRef.current; setError(null);setCandlesLoading(seededBars.length<12);setStatus('connecting');const el=host.current;
-  registerStructureOverlayTemplates(); const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},tooltip:{showRule:'follow_cross'}}}});
+  const monoFont='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  const yAxisWidth=/BTC|ETH|US30|NAS|SPX|XAU|XAG/.test(ticker)||precision<=2?88:Math.max(76,52+precision*7);
+  const requestedBeforeCursors=new Set<number>();
+  registerStructureOverlayTemplates(); const chart=init(el,{locale:'en-US',timezone:'Etc/UTC',styles:{grid:{horizontal:{color:'rgba(148,163,184,.10)',style:'dashed'},vertical:{color:'rgba(148,163,184,.08)',style:'dashed'}},yAxis:{size:yAxisWidth,tickText:{family:monoFont,size:11,color:'rgba(148,163,184,0.85)'}},crosshair:{horizontal:{text:{family:monoFont,size:11}}},candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#9CA3AF',upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#9CA3AF',upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#9CA3AF'},priceMark:{last:{text:{family:monoFont,size:11}}},tooltip:{showRule:'follow_cross'}}}});
   if(!chart) return; chartRef.current=chart;overlaySignaturesRef.current.clear();
   // Keep candles compact like the user's reference: show more historical bars at once.
   chart.setBarSpace(7);
+  chart.setLeftMinVisibleBarCount(12);
+  chart.setRightMinVisibleBarCount(5);
   chart.setSymbol({ticker,pricePrecision:precision,volumePrecision:0});chart.setPeriod(period);
   let analysisBars:MarketCandle[]=seededBars.slice();
   let dataUpdateCallback:((bar:KLineData)=>void)|null=null;
@@ -101,6 +106,10 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
    async getBars({type,timestamp,symbol:s,period:p,callback}){
     const isInitial=type==='init';
     if(dead)return;
+    if(type==='forward'&&timestamp!==null&&timestamp!==undefined){
+     if(requestedBeforeCursors.has(timestamp)){callback([],{forward:false,backward:false});return;}
+     requestedBeforeCursors.add(timestamp);
+    }
     if(isInitial)setCandlesLoading(true);
     try{
      const interval=intervalFor(p);
@@ -144,6 +153,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      if(isInitial&&!dead)setCandlesLoading(false);
     }catch(e){
      if(dead||loaderAbort.signal.aborted)return;
+     if(type==='forward'&&timestamp!==null&&timestamp!==undefined)requestedBeforeCursors.delete(timestamp);
      if(isInitial){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}
      callback([],{forward:false,backward:false});
     }
@@ -266,7 +276,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
  return <section ref={terminalRef} className={`${isFullscreen?'fixed inset-0 z-[100] flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0':'relative isolate -mx-3 w-[calc(100%+1.5rem)] min-w-0 overflow-hidden rounded-none border-y border-x-0 border-slate-800/80 sm:mx-0 sm:w-full sm:rounded-xl sm:border'} bg-[#0B111D]`}>
   <div className="relative flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2"><div className="min-w-0"><PairSelector compact value={symbol} onChange={onPairChange}/></div><div className="flex min-w-0 items-center gap-2"><div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">{['M1','M5','M15','M30','H1','H4','D1'].map(item=><button key={item} type="button" onClick={()=>onTimeframeChange(item)} aria-pressed={timeframe===item} className={`shrink-0 rounded-md px-1.5 py-2 font-[family-name:var(--font-mono)] text-[11px] font-semibold transition-colors ${timeframe===item?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800 hover:text-slate-200'}`}>{item}</button>)}</div><button type="button" onClick={()=>setStructureVisible(v=>!v)} aria-pressed={structureVisible} className={`shrink-0 rounded-md px-2 py-1.5 text-[10px] font-semibold transition-colors ${structureVisible?'bg-sky-500/15 text-sky-300':'text-slate-500 hover:bg-slate-800'}`}>Structure</button><div className="relative shrink-0"><button type="button" onClick={()=>setLayerMenuOpen(v=>!v)} aria-expanded={layerMenuOpen} aria-label="Structure overlay settings" className="rounded-md border border-slate-800 px-2 py-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"><span className="text-[10px]">Layers</span></button>{layerMenuOpen&&<div className="absolute right-0 top-full z-30 mt-2 w-44 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">{([{key:'swings',label:'Swing highs / lows'},{key:'breaks',label:'BOS / CHoCH'},{key:'sweeps',label:'Liquidity sweeps'},{key:'fvgs',label:'FVGs and IFVGs'},{key:'tinyFvgs',label:'Show tiny FVGs'},{key:'bprs',label:'Balanced price ranges'},{key:'orderBlocks',label:'Order Blocks'},{key:'liquidity',label:'Equal highs / lows'}] as const).map(item=><label key={item.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"><input type="checkbox" checked={layers[item.key]} onChange={e=>setLayers(current=>({...current,[item.key]:e.target.checked}))} className="accent-sky-400"/>{item.label}</label>)}</div>}</div><button type="button" onClick={()=>void toggleFullscreen()} aria-label={isFullscreen?'Exit full screen chart':'Open chart in full screen'} title={isFullscreen?'Exit full screen':'Full screen'} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{isFullscreen?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}</button></div></div>
   <div className={isFullscreen?'relative min-h-0 w-full flex-1 [contain:layout_paint_style]':'relative h-[min(66svh,620px)] min-h-[390px] w-full [contain:layout_paint_style] sm:h-[620px]'}>
-   <div ref={host} className="h-full min-h-0 w-full transform-gpu [backface-visibility:hidden] [contain:layout_paint_style]"/>
+   <div ref={host} className="h-full min-h-0 w-full transform-gpu [contain:layout_paint_style]"/>
    {candlesLoading&&<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#0B111D]/85" role="status" aria-live="polite">
     <div className="flex flex-col items-center gap-3">
      <span className="relative flex h-9 w-9 items-center justify-center">
