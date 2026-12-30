@@ -1,0 +1,32 @@
+name: Market Archive Collector
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: tracefx-market-archive-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Collect approved market candles
+        env:
+          COLLECTOR_URL: ${{ secrets.TRACEFX_ARCHIVE_COLLECTOR_URL }}
+          COLLECTOR_SECRET: ${{ secrets.MARKET_ARCHIVE_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$COLLECTOR_URL" ] || [ -z "$COLLECTOR_SECRET" ]; then
+            echo "Missing TRACEFX_ARCHIVE_COLLECTOR_URL or MARKET_ARCHIVE_CRON_SECRET repository secret."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --max-time 190 \
+            --request POST \
+            --header "Authorization: Bearer $COLLECTOR_SECRET" \
+            --header "Accept: application/json" \
+            "$COLLECTOR_URL"
