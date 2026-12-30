@@ -204,8 +204,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
       <span className="absolute inset-1 rounded-full border border-sky-400/35"/>
       <span className="h-2 w-2 animate-pulse rounded-full bg-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.9)]"/>
      </span>
-     <span className="font-[family-name:var(--font-display)] text-[11px] font-semibold tracking-[0.32em] text-slate-100">TRACEFX LENS</span>
-     <span className="h-px w-20 overflow-hidden bg-slate-700"><span className="block h-full w-1/2 animate-pulse bg-sky-400"/></span>
+     <span className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-slate-100 sm:text-xl">TRACEFX <span className="text-cyan-300">LENS</span></span>
     </div>
    </div>}
   </div>
