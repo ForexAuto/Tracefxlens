@@ -114,7 +114,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      if(!dead)onBarsChange(all);
      const pageBars=isInitial?all:bars.filter((b:KLineData)=>type==='forward'?b.timestamp<(timestamp??Infinity):b.timestamp>(timestamp??-Infinity));
      if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
-     callback(pageBars.map(b=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
+     callback(pageBars.map((b:KLineData)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
       forward:type==='backward'?false:Boolean(data.more?.forward),
       backward:type==='forward'?false:Boolean(data.more?.backward),
      });
