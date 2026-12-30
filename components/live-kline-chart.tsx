@@ -223,10 +223,6 @@ function LiveKlineChartInner({
     let dead = false;
     const loaderAbort = new AbortController();
     const seededBars = initialBarsRef.current;
-    const minPriceAxisWidth =
-      /BTC|ETH|US30|NAS|SPX|XAU|XAG/.test(ticker) || precision <= 2
-        ? 88
-        : Math.max(76, 52 + precision * 7);
     const bucket = INTERVAL_MS[interval] || 3_600_000;
     const limit = BIQUOTE_OHLC_LIMITS[interval] || 168;
 
@@ -254,7 +250,6 @@ function LiveKlineChartInner({
       },
       rightPriceScale: {
         borderColor: 'rgba(30, 41, 59, 0.85)',
-        minimumWidth: minPriceAxisWidth,
         scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       timeScale: {
@@ -263,7 +258,8 @@ function LiveKlineChartInner({
         secondsVisible: false,
         barSpacing: 7,
         minBarSpacing: 1.5,
-        rightOffset: 8,
+        rightOffset: 3,
+        rightOffsetPixels: 20,
         fixLeftEdge: true,
       },
       handleScroll: {
@@ -464,6 +460,7 @@ function LiveKlineChartInner({
         hasMoreForward = Boolean(data.more?.forward);
         series.setData(analysisBars.map(toSeriesBar));
         syncBarTimes();
+        chart.timeScale().scrollToRealTime();
         historyReady = true;
 
         if (!dead) {
