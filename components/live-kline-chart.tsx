@@ -90,26 +90,56 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
   // Keep candles compact like the user's reference: show more historical bars at once.
   chart.setBarSpace(7);
   chart.setSymbol({ticker,pricePrecision:precision,volumePrecision:0});chart.setPeriod(period);
-  let analysisBars:MarketCandle[]=initialBars.slice(-500);
+  let analysisBars:MarketCandle[]=initialBars.slice();
   let dataUpdateCallback:((bar:KLineData)=>void)|null=null;
   let pendingLatest:KLineData|null=null;
   chart.setDataLoader({
-   async getBars({symbol:s,period:p,callback}){
-    const hasCachedBars=initialBars.length>=12;if(hasCachedBars){const cached=initialBars.slice(-500).map((b)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));callback(cached,{forward:false,backward:false});if(!dead)setCandlesLoading(false);}
-    try{const qs=new URLSearchParams({symbol:s.ticker,interval:intervalFor(p),limit:'500'});const res=await fetch(`/api/live-chart/ohlc?${qs}`,{cache:'no-store'});const data=await res.json();if(!res.ok)throw new Error(data.error||'Unable to load candles.');
+   async getBars({type,timestamp,symbol:s,period:p,callback}){
+    const isInitial=type==='init';
+    if(isInitial)setCandlesLoading(true);
+    try{
+     const qs=new URLSearchParams({symbol:s.ticker,interval:intervalFor(p),limit:'500'});
+     if(type==='forward'&&timestamp!==null&&timestamp!==undefined)qs.set('before',String(timestamp));
+     if(type==='backward'&&timestamp!==null&&timestamp!==undefined)qs.set('after',String(timestamp));
+     const res=await fetch(`/api/live-chart/ohlc?${qs}`,{cache:'no-store'});
+     const data=await res.json();
+     if(!res.ok)throw new Error(data.error||'Unable to load candles.');
      const bars=(Array.isArray(data.bars)?data.bars:[]).map((b:Record<string,unknown>)=>normalize(b)).filter((b:KLineData|null):b is KLineData=>b!==null);
-     if(!bars.length)throw new Error('No valid candles returned for this market.');const merged=new Map<number,MarketCandle>();for(const b of bars)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});for(const b of analysisBars)merged.set(b.timestamp,{...b});analysisBars=Array.from(merged.values()).sort((a,b)=>a.timestamp-b.timestamp).slice(-500);if(!dead){setCandlesLoading(false);onBarsChange(analysisBars.slice(-500));}if(hasCachedBars){const latest=analysisBars[analysisBars.length-1];if(latest&&latest.timestamp>=initialBars[initialBars.length-1].timestamp){const update={timestamp:latest.timestamp,open:latest.open,high:latest.high,low:latest.low,close:latest.close,volume:latest.volume};if(dataUpdateCallback)dataUpdateCallback(update);else pendingLatest=update;}}else{callback(analysisBars.map(b=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{forward:false,backward:false});if(!dead)setCandlesLoading(false);}
-    }catch(e){if(!dead){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}if(!hasCachedBars)callback([],{forward:false,backward:false});}
+     const existing=isInitial?initialBars:analysisBars;
+     const merged=new Map<number,MarketCandle>();
+     for(const b of existing)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
+     for(const b of bars)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
+     const all=Array.from(merged.values()).sort((a,b)=>a.timestamp-b.timestamp);
+     analysisBars=all;
+     if(!dead)onBarsChange(all);
+     const pageBars=isInitial?all:bars.filter(b=>type==='forward'?b.timestamp<(timestamp??Infinity):b.timestamp>(timestamp??-Infinity));
+     callback(pageBars.map(b=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
+      forward:type==='backward'?false:Boolean(data.more?.forward),
+      backward:type==='forward'?false:Boolean(data.more?.backward),
+     });
+     if(isInitial&&!dead)setCandlesLoading(false);
+     if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
+    }catch(e){
+     if(!dead&&isInitial){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}
+     callback([],{forward:false,backward:false});
+    }
    },
    subscribeBar({symbol:s,period:p,callback}){
     const key=s.ticker+':'+intervalFor(p),interval=intervalFor(p);
     let cancelled=false,connection:HubConnection|null=null,retryTimer:ReturnType<typeof setTimeout>|null=null;
     let retryDelay=1500,connecting=false,currentBar:KLineData|null=analysisBars.length?{...analysisBars[analysisBars.length-1]}:null,polling=false,quoteFailures=0,lastFreshSignalRAt=0,lastSignalRTickTimestamp=0;
     dataUpdateCallback=callback;if(pendingLatest){callback(pendingLatest);pendingLatest=null;}
-    const publish=(bar:KLineData)=>{const item={timestamp:bar.timestamp,open:bar.open,high:bar.high,low:bar.low,close:bar.close,volume:bar.volume};const index=analysisBars.findIndex(x=>x.timestamp===item.timestamp);if(index>=0)analysisBars[index]=item;else analysisBars.push(item);analysisBars.sort((a,b)=>a.timestamp-b.timestamp);analysisBars=analysisBars.slice(-500);if(!dead)onBarsChange(analysisBars);callback(bar);};
+    const publish=(bar:KLineData)=>{
+     const item={timestamp:bar.timestamp,open:bar.open,high:bar.high,low:bar.low,close:bar.close,volume:bar.volume};
+     const previousLatest=analysisBars.length?analysisBars[analysisBars.length-1].timestamp:0;
+     const index=analysisBars.findIndex(x=>x.timestamp===item.timestamp);
+     if(index>=0)analysisBars[index]=item;else analysisBars.push(item);
+     analysisBars.sort((a,b)=>a.timestamp-b.timestamp);
+     if(!dead&&item.timestamp>previousLatest)onBarsChange(analysisBars);
+     callback(bar);
+    };
     const pollQuote=async()=>{if(cancelled||polling||Date.now()-lastFreshSignalRAt<10000)return;polling=true;const requestStartedAt=Date.now();try{const response=await fetch(`/api/live-chart/quote?symbol=${encodeURIComponent(s.ticker)}`,{cache:'no-store'});if(!response.ok)throw new Error('Quote request failed');const tick=await response.json();const mid=Number(tick.mid??(Number.isFinite(Number(tick.bid))&&Number.isFinite(Number(tick.ask))?(Number(tick.bid)+Number(tick.ask))/2:NaN));const timestamp=parseMarketTimestamp(tick.timestamp);const ageSeconds=Number(tick.quoteAgeSeconds);const stale=tick.stale===true||timestamp===null||!Number.isFinite(ageSeconds)||ageSeconds>15||(timestamp!==null&&(Date.now()-timestamp>15000||timestamp-Date.now()>60000))||lastFreshSignalRAt>requestStartedAt;if(!Number.isFinite(mid)||mid<=0||timestamp===null||stale)throw new Error('BiQuote fallback quote is stale or has no trustworthy timestamp');const barTime=Math.floor(timestamp/bucket)*bucket;if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};if(currentBar&&barTime>=currentBar.timestamp)publish({...currentBar});quoteFailures=0;if(!dead)setStatus('live');}catch{quoteFailures++;if(quoteFailures>=1&&!dead&&Date.now()-lastFreshSignalRAt>=10000)setStatus('delayed');}finally{polling=false;}};
-     // REST is a recovery path only. SignalR remains primary while fresh ticks arrive.
-     const pollTimer=setInterval(()=>{void pollQuote();},5000);void pollQuote();
+    const pollTimer=setInterval(()=>{void pollQuote();},5000);void pollQuote();
     const duration:Record<string,number>={'1m':60000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'4h':14400000,'1d':86400000};
     const bucket=duration[interval]||3600000;
     const clearRetry=()=>{if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}};
@@ -118,25 +148,25 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
     const scheduleRetry=()=>{if(cancelled)return;if(!dead)setStatus('delayed');clearRetry();retryTimer=setTimeout(()=>{retryTimer=null;void connect();},retryDelay);retryDelay=Math.min(30000,Math.round(retryDelay*1.7));};
     const subscribe=async(conn:HubConnection)=>{await conn.invoke('Subscribe',[s.ticker]);await conn.invoke('SubscribeCandles',[s.ticker],interval);retryDelay=1500;if(!dead)setStatus('connecting');};
     const connect=async()=>{
-      if(cancelled||connecting)return;connecting=true;
-      try{
-        const conn=new HubConnectionBuilder().withUrl('https://biquote.io/hubs/tick').withAutomaticReconnect([0,2000,5000,10000,20000,30000]).configureLogging(LogLevel.Error).build();
-        connection=conn;
-        conn.on('ReceiveTick',(tick:Record<string,unknown>)=>{
-          if(String(tick.symbol||'').toUpperCase()!==s.ticker.toUpperCase())return;
-          const bid=Number(tick.bid),ask=Number(tick.ask),mid=Number(tick.mid??(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN));
-          const receivedAt=Date.now(),providerTimestamp=parseMarketTimestamp(tick.timestamp??tick.time),timestamp=providerTimestamp??receivedAt;
-          if(!Number.isFinite(mid)||mid<=0)return;if(providerTimestamp!==null&&(receivedAt-providerTimestamp>30000||providerTimestamp-receivedAt>60000)){if(!dead)setStatus('delayed');return;}const barTime=Math.floor(timestamp/bucket)*bucket;if(currentBar&&barTime<currentBar.timestamp)return;if(providerTimestamp!==null&&providerTimestamp<lastSignalRTickTimestamp)return;if(providerTimestamp!==null)lastSignalRTickTimestamp=providerTimestamp;lastFreshSignalRAt=receivedAt;quoteFailures=0;
-          if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};
-          else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};else return;
-          publish({...currentBar});if(!dead)setStatus('live');
-        });
-        conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){currentBar=bar;lastFreshSignalRAt=Date.now();quoteFailures=0;publish(bar);if(!dead)setStatus('live');}});
-        conn.onreconnecting(()=>{if(!dead&&quoteFailures>=3)setStatus('delayed');});
-        conn.onreconnected(async()=>{if(cancelled)return;if(!dead)setStatus('connecting');try{await subscribe(conn);}catch{scheduleRetry();}});
-        conn.onclose(()=>{if(!cancelled){if(!dead&&quoteFailures>=3)setStatus('delayed');scheduleRetry();}});
-        await conn.start();if(cancelled){await conn.stop();return;}await subscribe(conn);
-      }catch{scheduleRetry();}finally{connecting=false;}
+     if(cancelled||connecting)return;connecting=true;
+     try{
+      const conn=new HubConnectionBuilder().withUrl('https://biquote.io/hubs/tick').withAutomaticReconnect([0,2000,5000,10000,20000,30000]).configureLogging(LogLevel.Error).build();
+      connection=conn;
+      conn.on('ReceiveTick',(tick:Record<string,unknown>)=>{
+       if(String(tick.symbol||'').toUpperCase()!==s.ticker.toUpperCase())return;
+       const bid=Number(tick.bid),ask=Number(tick.ask),mid=Number(tick.mid??(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN));
+       const receivedAt=Date.now(),providerTimestamp=parseMarketTimestamp(tick.timestamp??tick.time),timestamp=providerTimestamp??receivedAt;
+       if(!Number.isFinite(mid)||mid<=0)return;if(providerTimestamp!==null&&(receivedAt-providerTimestamp>30000||providerTimestamp-receivedAt>60000)){if(!dead)setStatus('delayed');return;}const barTime=Math.floor(timestamp/bucket)*bucket;if(currentBar&&barTime<currentBar.timestamp)return;if(providerTimestamp!==null&&providerTimestamp<lastSignalRTickTimestamp)return;if(providerTimestamp!==null)lastSignalRTickTimestamp=providerTimestamp;lastFreshSignalRAt=receivedAt;quoteFailures=0;
+       if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};
+       else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};else return;
+       publish({...currentBar});if(!dead)setStatus('live');
+      });
+      conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){currentBar=bar;lastFreshSignalRAt=Date.now();quoteFailures=0;publish(bar);if(!dead)setStatus('live');}});
+      conn.onreconnecting(()=>{if(!dead&&quoteFailures>=3)setStatus('delayed');});
+      conn.onreconnected(async()=>{if(cancelled)return;if(!dead)setStatus('connecting');try{await subscribe(conn);}catch{scheduleRetry();}});
+      conn.onclose(()=>{if(!cancelled){if(!dead&&quoteFailures>=3)setStatus('delayed');scheduleRetry();}});
+      await conn.start();if(cancelled){await conn.stop();return;}await subscribe(conn);
+     }catch{scheduleRetry();}finally{connecting=false;}
     };
     void connect();
    },
@@ -159,44 +189,45 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
   const currentStructure=structureRef.current;
   if(!structureVisible||!currentStructure){previous.forEach((_signature,id)=>chart.removeOverlay({id}));overlaySignaturesRef.current.clear();return;}
   const groupId='tracefx-market-structure';
+  const findingKey=(finding:typeof currentStructure.findings[number])=>`${finding.kind}-${finding.timestamp??0}-${finding.startTimestamp??0}-${finding.price??0}`.replace(/[^a-zA-Z0-9_-]/g,'_');
   const addTag=(id:string,timestamp:number,value:number,label:string,color:string)=>{
    upsertOverlay({name:'tracefxStructureTag',id,groupId,lock:true,points:[{timestamp,value}],extendData:{label,color}});
   };
   if(layers.swings){
-   currentStructure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+index,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
+   currentStructure.swingPoints.forEach((point,index)=>addTag('tracefx-swing-'+point.kind+'-'+point.timestamp,point.timestamp,point.price,point.kind==='high'?'SH':'SL',point.kind==='high'?'#F59E0B':'#38BDF8'));
   }
   currentStructure.findings.forEach((finding,index)=>{
    if((finding.kind==='BOS'||finding.kind==='CHoCH')&&layers.breaks&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
-    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-break-line-'+findingKey(finding),groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind}});
    }
    if(finding.kind==='Liquidity sweep'&&layers.sweeps&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined&&finding.wickPrice!==undefined){
     const color=finding.direction==='Bullish'?'#34D399':'#FB7185';
-    const id='tracefx-sweep-'+index;
+    const id='tracefx-sweep-'+findingKey(finding);
     upsertOverlay({name:'tracefxLiquiditySweepLine',id:id+'-pool',groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.direction==='Bullish'?'SSL':'BSL'}});
     upsertOverlay({name:'tracefxLiquiditySweepLine',id:id+'-wick',groupId,lock:true,points:[{timestamp:finding.timestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.wickPrice}],extendData:{color}});
    }
    if((finding.kind==='Equal highs'||finding.kind==='Equal lows')&&layers.liquidity&&finding.price!==undefined&&finding.timestamp&&finding.startTimestamp!==undefined){
     const color=finding.kind==='Equal highs'?'#FBBF24':'#60A5FA';
-    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
+    upsertOverlay({name:'tracefxLiquiditySweepLine',id:'tracefx-equal-line-'+findingKey(finding),groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.price},{timestamp:finding.timestamp,value:finding.price}],extendData:{color,label:finding.kind==='Equal highs'?'EQH':'EQL'}});
    }
    if((finding.kind==='FVG'||finding.kind==='IFVG')&&layers.fvgs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined&&!(finding.quality==='tiny'&&(finding.displacement??0)<0.72&&!finding.structuralContext&&!layers.tinyFvgs)){
     const inverse=finding.kind==='IFVG';
     const color=inverse?'rgba(250,204,21,.48)':finding.direction==='Bullish'?'rgba(52,211,153,.42)':'rgba(251,113,133,.42)';
     const fill=inverse?'rgba(250,204,21,.12)':finding.direction==='Bullish'?'rgba(52,211,153,.10)':'rgba(251,113,133,.10)';
-    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
-    addTag('tracefx-fvg-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,inverse?'IFVG':'FVG',inverse?'#FACC15':finding.direction==='Bullish'?'#34D399':'#FB7185');
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-fvg-'+findingKey(finding),groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    addTag('tracefx-fvg-tag-'+findingKey(finding),finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,inverse?'IFVG':'FVG',inverse?'#FACC15':finding.direction==='Bullish'?'#34D399':'#FB7185');
    }
    if(finding.kind==='Order Block'&&layers.orderBlocks&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
     const bullish=finding.direction==='Bullish';
     const color=bullish?'rgba(52,211,153,.58)':'rgba(251,113,133,.58)';
     const fill=bullish?'rgba(52,211,153,.14)':'rgba(251,113,133,.14)';
-    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
-    addTag('tracefx-order-block-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'OB',bullish?'#34D399':'#FB7185');
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-order-block-'+findingKey(finding),groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color,fill}});
+    addTag('tracefx-order-block-tag-'+findingKey(finding),finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'OB',bullish?'#34D399':'#FB7185');
    }
    if(finding.kind==='BPR'&&layers.bprs&&finding.zoneState==='fresh'&&!finding.mitigated&&finding.zoneHigh!==undefined&&finding.zoneLow!==undefined&&finding.startTimestamp!==undefined&&finding.timestamp!==undefined){
-    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+index,groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
-    addTag('tracefx-bpr-tag-'+index,finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
+    upsertOverlay({name:'tracefxFvgZone',id:'tracefx-bpr-'+findingKey(finding),groupId,lock:true,points:[{timestamp:finding.startTimestamp,value:finding.zoneHigh},{timestamp:currentStructure.lastTimestamp,value:finding.zoneLow}],extendData:{color:'rgba(167,139,250,.55)',fill:'rgba(167,139,250,.13)'}});
+    addTag('tracefx-bpr-tag-'+findingKey(finding),finding.timestamp,finding.price??(finding.zoneHigh+finding.zoneLow)/2,'BPR','#C4B5FD');
    }
   });
   previous.forEach((_signature,id)=>{if(!next.has(id))chart.removeOverlay({id});});
