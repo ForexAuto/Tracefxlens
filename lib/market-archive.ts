@@ -68,7 +68,7 @@ export async function readArchivedCandles(
        WHERE symbol = $1 AND timeframe = '1m' AND is_complete = true
          AND ($4::timestamptz IS NULL OR candle_time < $4)
          AND ($5::timestamptz IS NULL OR candle_time > $5)
-       ORDER BY candle_time DESC
+       ORDER BY candle_time ${after === null ? 'DESC' : 'ASC'}
        LIMIT $3
      ),
      grouped AS (
@@ -86,9 +86,9 @@ export async function readArchivedCandles(
        (extract(epoch FROM bucket) * 1000)::bigint AS timestamp,
        open, high, low, close, volume
      FROM grouped
-     ORDER BY bucket DESC
-     LIMIT $4`,
-    [symbol, seconds, scanLimit, limit, before === null ? null : new Date(before), after === null ? null : new Date(after)],
+     ORDER BY bucket ${after === null ? 'DESC' : 'ASC'}
+     LIMIT $6`,
+    [symbol, seconds, scanLimit, before === null ? null : new Date(before), after === null ? null : new Date(after), limit],
   );
   return rows.map((row) => ({
     timestamp: Number(row.timestamp),
