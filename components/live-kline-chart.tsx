@@ -56,6 +56,7 @@ function registerStructureOverlayTemplates(){
 }
 const INTERVALS:Record<string,string>={'1-minute':'1m','5-minute':'5m','15-minute':'15m','30-minute':'30m','1-hour':'1h','4-hour':'4h','1-day':'1d'};
 const intervalFor=(p:Period)=>INTERVALS[`${p.span}-${p.type}`]||'1h';
+const BIQUOTE_OHLC_LIMITS:Record<string,number>={'1m':300,'5m':288,'15m':192,'30m':192,'1h':168,'4h':180,'1d':500};
 function normalize(raw:Record<string,unknown>):KLineData|null{
  const timestamp=typeof raw.timestamp==='number'?raw.timestamp:Date.parse(String(raw.openTime||''));
  const open=Number(raw.open),high=Number(raw.high),low=Number(raw.low),close=Number(raw.close);
@@ -99,7 +100,8 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
     const isInitial=type==='init';
     if(isInitial)setCandlesLoading(true);
     try{
-     const qs=new URLSearchParams({symbol:s.ticker,interval:intervalFor(p),limit:'500'});
+     const interval=intervalFor(p);
+     const qs=new URLSearchParams({symbol:s.ticker,interval,limit:String(BIQUOTE_OHLC_LIMITS[interval]||168)});
      if(type==='forward'&&timestamp!==null&&timestamp!==undefined)qs.set('before',String(timestamp));
      if(type==='backward'&&timestamp!==null&&timestamp!==undefined)qs.set('after',String(timestamp));
      const res=await fetch(`/api/live-chart/ohlc?${qs}`,{cache:'no-store'});
