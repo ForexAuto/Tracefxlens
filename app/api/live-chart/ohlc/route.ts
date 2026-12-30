@@ -5,6 +5,15 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ALLOWED = new Set(['1m','5m','15m','30m','1h','4h','1d']);
+const BIQUOTE_OHLC_LIMITS: Record<string, number> = {
+  '1m': 300,
+  '5m': 288,
+  '15m': 192,
+  '30m': 192,
+  '1h': 168,
+  '4h': 180,
+  '1d': 500,
+};
 
 function parseProviderTimestamp(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value < 1e12 ? value * 1000 : value;
@@ -45,7 +54,8 @@ async function fetchBiQuote(symbol: string, interval: string, limit: number, bef
 export async function GET(request: NextRequest) {
   const symbol = (request.nextUrl.searchParams.get('symbol') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const interval = (request.nextUrl.searchParams.get('interval') || '1h').toLowerCase();
-  const limit = Math.min(1000, Math.max(50, Math.floor(Number(request.nextUrl.searchParams.get('limit') || 500))));
+  const requestedLimit = Math.max(50, Math.floor(Number(request.nextUrl.searchParams.get('limit') || BIQUOTE_OHLC_LIMITS[interval] || 168)));
+  const limit = Math.min(BIQUOTE_OHLC_LIMITS[interval] || 168, 1000, requestedLimit);
   const parseBoundary = (value: string | null) => { if (!value) return null; const number = Number(value); return Number.isFinite(number) && number > 0 ? number : null; };
   const before = parseBoundary(request.nextUrl.searchParams.get('before'));
   const after = parseBoundary(request.nextUrl.searchParams.get('after'));
