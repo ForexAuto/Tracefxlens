@@ -125,8 +125,8 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
         conn.on('ReceiveTick',(tick:Record<string,unknown>)=>{
           if(String(tick.symbol||'').toUpperCase()!==s.ticker.toUpperCase())return;
           const bid=Number(tick.bid),ask=Number(tick.ask),mid=Number(tick.mid??(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN));
-          const rawTime=Number(tick.timestamp),timestamp=Number.isFinite(rawTime)&&rawTime>0?(rawTime<1e12?rawTime*1000:rawTime):Date.now();
-          if(!Number.isFinite(mid)||mid<=0)return;const barTime=Math.floor(timestamp/bucket)*bucket;
+          const receivedAt=Date.now(),providerTimestamp=parseMarketTimestamp(tick.timestamp??tick.time),timestamp=providerTimestamp??receivedAt;
+          if(!Number.isFinite(mid)||mid<=0)return;if(providerTimestamp!==null&&(receivedAt-providerTimestamp>30000||providerTimestamp-receivedAt>60000)){if(!dead)setStatus('delayed');return;}lastFreshSignalRAt=receivedAt;quoteFailures=0;const barTime=Math.floor(timestamp/bucket)*bucket;
           if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};
           else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};else return;
           publish({...currentBar});if(!dead)setStatus('live');
