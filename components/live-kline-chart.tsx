@@ -171,11 +171,15 @@ function LiveKlineChartInner({
     }
   });
 
+  const fullscreenRef = useRef(fallbackFullscreen);
+
   useEffect(() => {
+    fullscreenRef.current = fallbackFullscreen;
     const rafId = window.requestAnimationFrame(() => {
       const el = host.current;
       const chart = chartRef.current;
       if (el && chart) {
+        chart.applyOptions({ handleScroll: { vertTouchDrag: fallbackFullscreen } });
         chart.resize(el.clientWidth, el.clientHeight);
       }
     });
@@ -266,7 +270,7 @@ function LiveKlineChartInner({
         mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
-        vertTouchDrag: true,
+        vertTouchDrag: fullscreenRef.current,
       },
       handleScale: {
         mouseWheel: true,
