@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
   // Neon is the durable record for the three approved pairs and takes precedence on overlap.
   for (const bar of archiveBars) merged.set(bar.timestamp, bar);
   const ordered = Array.from(merged.values()).filter((bar) => (before === null || bar.timestamp < before) && (after === null || bar.timestamp > after)).sort((a, b) => a.timestamp - b.timestamp);
-  const bars = before !== null ? ordered.slice(-limit) : ordered.slice(0, limit);
+  const bars = after !== null ? ordered.slice(0, limit) : ordered.slice(-limit);
   const moreBefore = before !== null ? bars.length >= limit : ordered.length >= limit;
   const moreAfter = after !== null ? ordered.length >= limit : false;
 

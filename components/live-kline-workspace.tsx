@@ -11,7 +11,7 @@ import {recordSignalToHistory} from '@/lib/history-storage';
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
 import {loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
-const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>});
+const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
 const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
@@ -115,7 +115,7 @@ export function LiveKlineWorkspace(){
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Tracefx Live Chart</h1></div>
    </div>
-   {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66vh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D]"/>}
+   {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
     <div className="flex items-center justify-start gap-2">
      <button type="button" onClick={()=>isGenerating?requestStopGeneration():signal?setRegenerateConfirmOpen(true):void generateSignal()} disabled={marketBars.length<30} className={`inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${isGenerating?'bg-rose-500/15 text-rose-200 hover:bg-rose-500/25':'bg-sky-500 text-slate-950 hover:bg-sky-400'}`}>
