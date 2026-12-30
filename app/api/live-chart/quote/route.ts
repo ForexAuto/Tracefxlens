@@ -26,11 +26,11 @@ export async function GET(request: NextRequest) {
     if (!Number.isFinite(mid) || mid <= 0) return NextResponse.json({ error: 'Provider returned an invalid quote.' }, { status: 502 });
 
     const timestamp = parseProviderTimestamp(payload?.timestamp ?? payload?.time ?? payload?.date);
-    const suppliedAge = Number(payload?.quoteAgeSeconds);
+    const suppliedAge = payload?.quoteAgeSeconds == null ? NaN : Number(payload.quoteAgeSeconds);
     const quoteAgeSeconds = Number.isFinite(suppliedAge) && suppliedAge >= 0
       ? suppliedAge
       : timestamp === null ? null : Math.max(0, (Date.now() - timestamp) / 1000);
-    const stale = payload?.stale === true || timestamp === null || quoteAgeSeconds === null || quoteAgeSeconds > 15;
+    const stale = payload?.stale === true || timestamp === null || quoteAgeSeconds === null || quoteAgeSeconds > 15 || (timestamp !== null && timestamp - Date.now() > 60000);
 
     return NextResponse.json({ symbol, bid, ask, mid, timestamp, stale, quoteAgeSeconds, receivedAt: Date.now() }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
