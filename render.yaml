@@ -1,0 +1,13 @@
+services:
+  - type: worker
+    name: tracefx-market-archive-worker
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    branch: main
+    buildCommand: npm install
+    startCommand: node scripts/market-archive-worker.mjs
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: NEON_DATABASE_URL
+        sync: false
