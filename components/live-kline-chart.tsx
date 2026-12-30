@@ -64,17 +64,9 @@ function normalize(raw:Record<string,unknown>):KLineData|null{
 }
 function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimeframeChange,onBarsChange,structure,structureOverlayKey,initialBars}:{symbol:string;timeframe:string;precision:number;initialBars:MarketCandle[];onPairChange:(symbol:string)=>void;onTimeframeChange:(timeframe:string)=>void;onBarsChange:(bars:MarketCandle[])=>void;structure:MarketStructureSnapshot|null;structureOverlayKey:string}){
  const host=useRef<HTMLDivElement>(null); const terminalRef=useRef<HTMLElement>(null); const stops=useRef(new Map<string,()=>void>()); const chartRef=useRef<ReturnType<typeof init>|null>(null);
- const [nativeFullscreen,setNativeFullscreen]=useState(false); const [fallbackFullscreen,setFallbackFullscreen]=useState(false); const isFullscreen=nativeFullscreen||fallbackFullscreen;
- const toggleFullscreen=async()=>{
-  if(fallbackFullscreen){setFallbackFullscreen(false);return;}
-  if(document.fullscreenElement){try{await document.exitFullscreen();}catch{/* Keep the terminal usable if the browser blocks exit. */}return;}
-  const terminal=terminalRef.current as (HTMLElement&{webkitRequestFullscreen?:()=>Promise<void>|void})|null;
-  if(!terminal)return;
-  try{if(terminal.requestFullscreen)await terminal.requestFullscreen();else if(terminal.webkitRequestFullscreen)await terminal.webkitRequestFullscreen();else setFallbackFullscreen(true);}
-  catch{setFallbackFullscreen(true);}
- };
+ const [fallbackFullscreen,setFallbackFullscreen]=useState(false); const isFullscreen=fallbackFullscreen;
+ const toggleFullscreen=()=>setFallbackFullscreen(value=>!value);
  const [error,setError]=useState<string|null>(null); const [status,setStatus]=useState<'connecting'|'live'|'delayed'>('connecting'); const [structureVisible,setStructureVisible]=useState(true); const [layerMenuOpen,setLayerMenuOpen]=useState(false); const [layers,setLayers]=useState({swings:false,breaks:true,sweeps:false,fvgs:true,tinyFvgs:false,bprs:false,orderBlocks:true,liquidity:false});
- useEffect(()=>{const syncFullscreen=()=>setNativeFullscreen(Boolean(document.fullscreenElement&&document.fullscreenElement===terminalRef.current));document.addEventListener('fullscreenchange',syncFullscreen);return()=>document.removeEventListener('fullscreenchange',syncFullscreen);},[]);
  useEffect(()=>{if(!fallbackFullscreen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape')setFallbackFullscreen(false);};window.addEventListener('keydown',onKeyDown);return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',onKeyDown);};},[fallbackFullscreen]);
  useEffect(()=>{try{const raw=window.localStorage.getItem('tracefx-live-chart-overlay-prefs-v4');if(!raw)return;const saved=JSON.parse(raw) as {structureVisible?:boolean;layers?:Partial<typeof layers>};if(typeof saved.structureVisible==='boolean')setStructureVisible(saved.structureVisible);if(saved.layers)setLayers(current=>({...current,...saved.layers,bprs:false}));}catch{/* Ignore invalid overlay preferences. */}},[]);
  useEffect(()=>{try{window.localStorage.setItem('tracefx-live-chart-overlay-prefs-v4',JSON.stringify({structureVisible,layers}));}catch{/* Chart remains usable when storage is unavailable. */}},[structureVisible,layers]);
