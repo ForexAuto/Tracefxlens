@@ -113,7 +113,11 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      if(isInitial&&pendingLatest){const live=pendingLatest;const newestTimestamp=Math.max(0,...merged.keys());if(live.timestamp>=newestTimestamp)merged.set(live.timestamp,{timestamp:live.timestamp,open:live.open,high:live.high,low:live.low,close:live.close,volume:live.volume});else pendingLatest=null;}
      const all=Array.from(merged.values()).sort((a,b)=>a.timestamp-b.timestamp);
      analysisBars=all;
-     if(!dead)onBarsChange([...all]);
+     // Historical pagination belongs to the chart's own data store. Do not
+     // push the full history into React on every scroll page: that would
+     // recalculate market structure and refresh overlays during navigation.
+     // React only needs the initial snapshot and subsequent live-candle advances.
+     if(isInitial&&!dead)onBarsChange([...all]);
      const pageBars=isInitial?all:bars.filter((b:KLineData)=>type==='forward'?b.timestamp<(timestamp??Infinity):b.timestamp>(timestamp??-Infinity));
      if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
      callback(pageBars.map((b:KLineData)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
