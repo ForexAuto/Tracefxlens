@@ -93,6 +93,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
   let analysisBars:MarketCandle[]=initialBars.slice();
   let dataUpdateCallback:((bar:KLineData)=>void)|null=null;
   let pendingLatest:KLineData|null=null;
+  let historyReady=false;
   chart.setDataLoader({
    async getBars({type,timestamp,symbol:s,period:p,callback}){
     const isInitial=type==='init';
@@ -109,15 +110,17 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
      const merged=new Map<number,MarketCandle>();
      for(const b of existing)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
      for(const b of bars)merged.set(b.timestamp,{timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
+     if(isInitial&&pendingLatest){const live=pendingLatest;merged.set(live.timestamp,{timestamp:live.timestamp,open:live.open,high:live.high,low:live.low,close:live.close,volume:live.volume});}
      const all=Array.from(merged.values()).sort((a,b)=>a.timestamp-b.timestamp);
      analysisBars=all;
-     if(!dead)onBarsChange(all);
+     if(!dead)onBarsChange([...all]);
      const pageBars=isInitial?all:bars.filter((b:KLineData)=>type==='forward'?b.timestamp<(timestamp??Infinity):b.timestamp>(timestamp??-Infinity));
      if(isInitial&&all.length===0)throw new Error('No valid candles returned for this market.');
      callback(pageBars.map((b:KLineData)=>({timestamp:b.timestamp,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume})),{
       forward:type==='backward'?false:Boolean(data.more?.forward),
       backward:type==='forward'?false:Boolean(data.more?.backward),
      });
+     if(isInitial){historyReady=true;if(pendingLatest&&dataUpdateCallback){dataUpdateCallback(pendingLatest);pendingLatest=null;}}
      if(isInitial&&!dead)setCandlesLoading(false);
     }catch(e){
      if(!dead&&isInitial){setError(e instanceof Error?e.message:'Unable to load chart history.');setStatus('delayed');setCandlesLoading(false);}
@@ -128,14 +131,16 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
     const key=s.ticker+':'+intervalFor(p),interval=intervalFor(p);
     let cancelled=false,connection:HubConnection|null=null,retryTimer:ReturnType<typeof setTimeout>|null=null;
     let retryDelay=1500,connecting=false,currentBar:KLineData|null=analysisBars.length?{...analysisBars[analysisBars.length-1]}:null,polling=false,quoteFailures=0,lastFreshSignalRAt=0,lastSignalRTickTimestamp=0;
-    dataUpdateCallback=callback;if(pendingLatest){callback(pendingLatest);pendingLatest=null;}
+    dataUpdateCallback=callback;if(pendingLatest&&historyReady){callback(pendingLatest);pendingLatest=null;}
     const publish=(bar:KLineData)=>{
      const item={timestamp:bar.timestamp,open:bar.open,high:bar.high,low:bar.low,close:bar.close,volume:bar.volume};
+     if(!historyReady){if(!pendingLatest||item.timestamp>=pendingLatest.timestamp)pendingLatest=bar;return;}
      const previousLatest=analysisBars.length?analysisBars[analysisBars.length-1].timestamp:0;
-     const index=analysisBars.findIndex(x=>x.timestamp===item.timestamp);
-     if(index>=0)analysisBars[index]=item;else analysisBars.push(item);
-     analysisBars.sort((a,b)=>a.timestamp-b.timestamp);
-     if(!dead&&item.timestamp>previousLatest)onBarsChange(analysisBars);
+     if(previousLatest&&item.timestamp<previousLatest)return;
+     const isNewCandle=item.timestamp>previousLatest;
+     if(!isNewCandle&&analysisBars.length){analysisBars[analysisBars.length-1]=item;}
+     else analysisBars.push(item);
+     if(!dead&&isNewCandle)onBarsChange([...analysisBars]);
      callback(bar);
     };
     const pollQuote=async()=>{if(cancelled||polling||Date.now()-lastFreshSignalRAt<10000)return;polling=true;const requestStartedAt=Date.now();try{const response=await fetch(`/api/live-chart/quote?symbol=${encodeURIComponent(s.ticker)}`,{cache:'no-store'});if(!response.ok)throw new Error('Quote request failed');const tick=await response.json();const mid=Number(tick.mid??(Number.isFinite(Number(tick.bid))&&Number.isFinite(Number(tick.ask))?(Number(tick.bid)+Number(tick.ask))/2:NaN));const timestamp=parseMarketTimestamp(tick.timestamp);const ageSeconds=Number(tick.quoteAgeSeconds);const stale=tick.stale===true||timestamp===null||!Number.isFinite(ageSeconds)||ageSeconds>15||(timestamp!==null&&(Date.now()-timestamp>15000||timestamp-Date.now()>60000))||lastFreshSignalRAt>requestStartedAt;if(!Number.isFinite(mid)||mid<=0||timestamp===null||stale)throw new Error('BiQuote fallback quote is stale or has no trustworthy timestamp');const barTime=Math.floor(timestamp/bucket)*bucket;if(!currentBar||barTime>currentBar.timestamp)currentBar={timestamp:barTime,open:mid,high:mid,low:mid,close:mid,volume:0};else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};if(currentBar&&barTime>=currentBar.timestamp)publish({...currentBar});quoteFailures=0;if(!dead)setStatus('live');}catch{quoteFailures++;if(quoteFailures>=1&&!dead&&Date.now()-lastFreshSignalRAt>=10000)setStatus('delayed');}finally{polling=false;}};
@@ -161,7 +166,7 @@ function LiveKlineChartInner({symbol,timeframe,precision,onPairChange,onTimefram
        else if(barTime===currentBar.timestamp)currentBar={...currentBar,high:Math.max(currentBar.high,mid),low:Math.min(currentBar.low,mid),close:mid};else return;
        publish({...currentBar});if(!dead)setStatus('live');
       });
-      conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(bar){currentBar=bar;lastFreshSignalRAt=Date.now();quoteFailures=0;publish(bar);if(!dead)setStatus('live');}});
+      conn.on('ReceiveCandle',(raw:Record<string,unknown>)=>{if(String(raw.symbol||'').toUpperCase()!==s.ticker.toUpperCase()||String(raw.interval||'').toLowerCase()!==interval)return;const bar=normalize(raw);if(!bar||(currentBar&&bar.timestamp<currentBar.timestamp))return;if(currentBar&&bar.timestamp===currentBar.timestamp){currentBar={timestamp:bar.timestamp,open:currentBar.open,high:Math.max(currentBar.high,bar.high),low:Math.min(currentBar.low,bar.low),close:bar.close,volume:Math.max(currentBar.volume,bar.volume)};}else currentBar=bar;lastFreshSignalRAt=Date.now();quoteFailures=0;publish({...currentBar});if(!dead)setStatus('live');});
       conn.onreconnecting(()=>{if(!dead&&quoteFailures>=3)setStatus('delayed');});
       conn.onreconnected(async()=>{if(cancelled)return;if(!dead)setStatus('connecting');try{await subscribe(conn);}catch{scheduleRetry();}});
       conn.onclose(()=>{if(!cancelled){if(!dead&&quoteFailures>=3)setStatus('delayed');scheduleRetry();}});
