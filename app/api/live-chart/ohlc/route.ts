@@ -37,8 +37,9 @@ async function fetchBiQuote(symbol: string, interval: string, limit: number, bef
       high < Math.max(open, close, low) || low > Math.min(open, close, high)) return null;
     return { timestamp, open, high, low, close, volume: Number(bar.tickVolume ?? bar.volume) || 0, isOpen: Boolean(bar.isOpen) };
   }).filter((bar: unknown) => bar !== null).sort((a: { timestamp: number }, b: { timestamp: number }) => a.timestamp - b.timestamp) : [];
-  if (bars.length < 2) throw new Error('The provider returned too few valid candles for this market.');
-  return bars.filter((bar: { timestamp: number }) => (before === null || bar.timestamp < before) && (after === null || bar.timestamp > after));
+  const filtered = bars.filter((bar: { timestamp: number }) => (before === null || bar.timestamp < before) && (after === null || bar.timestamp > after));
+  if (filtered.length < (before !== null || after !== null ? 1 : 2)) throw new Error('The provider returned too few valid candles for this market.');
+  return filtered;
 }
 
 export async function GET(request: NextRequest) {
