@@ -232,6 +232,65 @@ async function saveAllLocalHistory(records: SignalHistoryRecord[]): Promise<void
 }
 
 /**
+ * Finds the History row belonging to this exact generated workspace signal.
+ * The generation timestamp is the stable identity: re-running an analysis
+ * creates a new timestamp and remains independently loggable.
+ */
+export async function findSignalHistoryRecord(
+  signal: TradingSignalResponse,
+  generatedAtIso: string
+): Promise<SignalHistoryRecord | null> {
+  if (!signal || !generatedAtIso) return null;
+  const generatedAtMs = Date.parse(generatedAtIso);
+  if (!Number.isFinite(generatedAtMs)) return null;
+
+  const matchesGeneration = (record: SignalHistoryRecord) =>
+    Date.parse(record.createdAt) === generatedAtMs &&
+    record.pair.trim().toUpperCase() === signal.detectedPair.trim().toUpperCase() &&
+    record.timeframe.trim().toUpperCase() === signal.detectedTimeframe.trim().toUpperCase() &&
+    (record.analysisMode || '') === (signal.analysisMode || '') &&
+    record.signalType === signal.signalType;
+
+  const localMatch = (await loadLocalHistory()).find(matchesGeneration);
+  if (localMatch) return localMatch;
+
+  // IndexedDB can be empty on a refreshed device/session while Supabase still
+  // owns the record. Query the server before showing Save or inserting again.
+  try {
+    const response = await fetch('/api/history', { method: 'GET', cache: 'no-store' });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { records?: SignalHistoryRecord[] };
+    const remoteMatch = (Array.isArray(payload.records) ? payload.records : []).find(matchesGeneration);
+    return remoteMatch || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates a deterministic ID for one Live Chart generation. The same signal
+ * instance therefore conflicts on the same primary key even if two Save
+ * requests arrive concurrently or the browser's local store is unavailable.
+ */
+function buildLiveGenerationRecordId(signal: TradingSignalResponse, createdAt: string): string {
+  const identity = JSON.stringify([
+    signal.detectedPair.trim().toUpperCase(),
+    signal.detectedTimeframe.trim().toUpperCase(),
+    signal.analysisMode || '',
+    signal.signalType,
+    createdAt,
+  ]);
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (let index = 0; index < identity.length; index += 1) {
+    const code = identity.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193);
+    second = Math.imul(second ^ (code + index), 0x85ebca6b);
+  }
+  return `live_${(first >>> 0).toString(36)}${(second >>> 0).toString(36)}`;
+}
+
+/**
  * Archives a newly generated (or hydrated) valid signal into local IndexedDB
  * and syncs it to the Supabase backend via POST /api/history.
  */
@@ -245,13 +304,14 @@ export async function recordSignalToHistory(
   const fingerprint = buildSignalFingerprint(signal);
   const tombstones = readDeletedTombstones();
   const existing = await loadLocalHistory();
+  const createdAt = options?.createdAtIso || new Date().toISOString();
 
   if (options?.deduplicateByFingerprint) {
-    // Do not resurrect a workspace signal that the user explicitly deleted from History
+    // Do not resurrect a workspace signal that the user explicitly deleted from History.
     if (tombstones.fingerprints.includes(fingerprint)) {
       return null;
     }
-    const found = existing.find((item) => item.fingerprint === fingerprint || buildSignalFingerprint(item) === fingerprint);
+    const found = await findSignalHistoryRecord(signal, createdAt);
     if (found) return found;
   } else {
     // Fresh user-initiated scan: clear any prior fingerprint tombstone so the new scan saves
@@ -271,8 +331,9 @@ export async function recordSignalToHistory(
   }
 
   const compressedChart = await compressChartForHistory(imageDataUrl);
-  const createdAt = options?.createdAtIso || new Date().toISOString();
-  const id = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = options?.deduplicateByFingerprint
+    ? buildLiveGenerationRecordId(signal, createdAt)
+    : `sig_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const newRecord: SignalHistoryRecord = {
     id,
