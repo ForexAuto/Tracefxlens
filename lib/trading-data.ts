@@ -1,4 +1,4 @@
-export type AssetCategory = 'Forex' | 'Commodities' | 'Crypto';
+export type AssetCategory = 'Forex' | 'Commodities' | 'Crypto' | 'Indices';
 
 export interface MarketPair {
   symbol: string;
@@ -589,43 +589,48 @@ export function createInitialAnalysisStages(
 }
 
 export const MARKET_PAIRS: MarketPair[] = [
-  // Global Currencies (Forex Majors & Crosses)
+  // Forex
   { symbol: 'EUR/USD', name: 'Euro / US Dollar', category: 'Forex', decimals: 5 },
   { symbol: 'GBP/USD', name: 'British Pound / US Dollar', category: 'Forex', decimals: 5 },
   { symbol: 'USD/JPY', name: 'US Dollar / Japanese Yen', category: 'Forex', decimals: 3 },
-  { symbol: 'USD/CHF', name: 'US Dollar / Swiss Franc', category: 'Forex', decimals: 5 },
   { symbol: 'AUD/USD', name: 'Australian Dollar / US Dollar', category: 'Forex', decimals: 5 },
   { symbol: 'USD/CAD', name: 'US Dollar / Canadian Dollar', category: 'Forex', decimals: 5 },
-  { symbol: 'NZD/USD', name: 'New Zealand Dollar / US Dollar', category: 'Forex', decimals: 5 },
-  { symbol: 'EUR/GBP', name: 'Euro / British Pound', category: 'Forex', decimals: 5 },
-  { symbol: 'EUR/JPY', name: 'Euro / Japanese Yen', category: 'Forex', decimals: 3 },
-  { symbol: 'GBP/JPY', name: 'British Pound / Japanese Yen', category: 'Forex', decimals: 3 },
-  { symbol: 'AUD/JPY', name: 'Australian Dollar / Japanese Yen', category: 'Forex', decimals: 3 },
-  { symbol: 'CHF/JPY', name: 'Swiss Franc / Japanese Yen', category: 'Forex', decimals: 3 },
-  { symbol: 'EUR/AUD', name: 'Euro / Australian Dollar', category: 'Forex', decimals: 5 },
-  { symbol: 'GBP/AUD', name: 'British Pound / Australian Dollar', category: 'Forex', decimals: 5 },
-  { symbol: 'USD/ZAR', name: 'US Dollar / South African Rand', category: 'Forex', decimals: 4 },
-  { symbol: 'USD/MXN', name: 'US Dollar / Mexican Peso', category: 'Forex', decimals: 4 },
 
-  // Commodities (Precious Metals & Energy)
+  // Precious metals
   { symbol: 'XAU/USD', name: 'Gold Spot / US Dollar', category: 'Commodities', decimals: 2 },
   { symbol: 'XAG/USD', name: 'Silver Spot / US Dollar', category: 'Commodities', decimals: 3 },
-  { symbol: 'WTI/USD', name: 'WTI Crude Oil / US Dollar', category: 'Commodities', decimals: 2 },
-  { symbol: 'BRENT/USD', name: 'Brent Crude Oil / US Dollar', category: 'Commodities', decimals: 2 },
-  { symbol: 'XPT/USD', name: 'Platinum Spot / US Dollar', category: 'Commodities', decimals: 2 },
-  { symbol: 'NATGAS/USD', name: 'Henry Hub Natural Gas', category: 'Commodities', decimals: 3 },
-  { symbol: 'XCU/USD', name: 'High Grade Copper', category: 'Commodities', decimals: 4 },
 
-  // Cryptocurrencies
+  // Digital assets
   { symbol: 'BTC/USD', name: 'Bitcoin / US Dollar', category: 'Crypto', decimals: 2 },
   { symbol: 'ETH/USD', name: 'Ethereum / US Dollar', category: 'Crypto', decimals: 2 },
-  { symbol: 'SOL/USD', name: 'Solana / US Dollar', category: 'Crypto', decimals: 2 },
-  { symbol: 'XRP/USD', name: 'Ripple / US Dollar', category: 'Crypto', decimals: 4 },
   { symbol: 'BNB/USD', name: 'BNB / US Dollar', category: 'Crypto', decimals: 2 },
-  { symbol: 'ADA/USD', name: 'Cardano / US Dollar', category: 'Crypto', decimals: 4 },
-  { symbol: 'AVAX/USD', name: 'Avalanche / US Dollar', category: 'Crypto', decimals: 2 },
-  { symbol: 'LINK/USD', name: 'Chainlink / US Dollar', category: 'Crypto', decimals: 3 },
+  { symbol: 'SOL/USD', name: 'Solana / US Dollar', category: 'Crypto', decimals: 2 },
+  { symbol: 'BTC/XAU', name: 'Bitcoin / Gold', category: 'Crypto', decimals: 4 },
+
+  // Indices
+  { symbol: 'US30', name: 'US Wall Street 30', category: 'Indices', decimals: 2 },
+  { symbol: 'US100', name: 'US Tech 100', category: 'Indices', decimals: 2 },
+  { symbol: 'US500', name: 'US 500', category: 'Indices', decimals: 2 },
 ];
+
+export const SUPPORTED_MARKET_SYMBOLS = new Set(
+  MARKET_PAIRS.map((pair) => pair.symbol.replace(/[^A-Z0-9]/gi, '').toUpperCase())
+);
+
+export function normalizeMarketSymbol(value: string): string {
+  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function isSupportedMarketSymbol(value: string): boolean {
+  return SUPPORTED_MARKET_SYMBOLS.has(normalizeMarketSymbol(value));
+}
+
+export function isSupportedMarketPair(value: string): boolean {
+  return MARKET_PAIRS.some(
+    (pair) => normalizeMarketSymbol(pair.symbol) === normalizeMarketSymbol(value)
+  );
+}
+
 
 export const TIMEFRAMES: TimeframeOption[] = [
   { value: 'M1', label: '1 Minute', style: 'Scalping' },
