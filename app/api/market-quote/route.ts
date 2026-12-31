@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isSupportedMarketSymbol } from '@/lib/trading-data';
 
 export const dynamic = 'force-dynamic';
 
 function normalizeSymbol(raw: string): string | null {
   const symbol = raw.trim().toUpperCase().replace(/^(OANDA|FX|FOREXCOM):/, '').replace(/[^A-Z0-9]/g, '');
-  if (!/^[A-Z]{6}$/.test(symbol)) return null;
+  if (!isSupportedMarketSymbol(symbol)) return null;
   return symbol;
 }
 
