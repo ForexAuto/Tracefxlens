@@ -120,7 +120,7 @@ export function LiveKlineWorkspace(){
    setGeneratedAt(record.generatedAt);
    const historyRecord=await findSignalHistoryRecord(record.signal,record.generatedAt);
    if(active)setIsSavedToHistory(Boolean(historyRecord));
-  });;
+  });
   return()=>{active=false;};
  },[pair,tf,strategyMode,preferencesLoaded]);
  useEffect(()=>{return()=>{requestRef.current?.abort();monitorAbortRef.current?.abort();};},[]);
