@@ -18,11 +18,12 @@ import { PairSelector } from '@/components/pair-selector';
 import type { MarketCandle, MarketStructureSnapshot } from '@/lib/live-market-structure';
 import {
   MarketStructurePrimitive,
-  type StructureLineItem,
-  type StructureOverlayScene,
-  type StructureTagItem,
-  type StructureZoneItem,
 } from '@/lib/lightweight-structure-primitive';
+import {
+  DEFAULT_STRUCTURE_LAYERS,
+  OVERLAY_PREFS_STORAGE_KEY,
+  buildStructureOverlayScene,
+} from '@/lib/desktop-chart-snapshot';
 
 const INTERVALS: Record<string, string> = {
   M1: '1m',
@@ -151,17 +152,9 @@ function LiveKlineChartInner({
   });
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
   const [layers, setLayers] = useState(() => {
-    const defaults = {
-      swings: false,
-      breaks: true,
-      sweeps: false,
-      fvgs: true,
-      bprs: false,
-      orderBlocks: true,
-      liquidity: false,
-    };
+    const defaults = { ...DEFAULT_STRUCTURE_LAYERS };
     try {
-      const raw = window.localStorage.getItem('tracefx-live-chart-overlay-prefs-v4');
+      const raw = window.localStorage.getItem(OVERLAY_PREFS_STORAGE_KEY);
       if (!raw) return defaults;
       const saved = JSON.parse(raw) as { layers?: Partial<typeof defaults> };
       return saved.layers ? { ...defaults, ...saved.layers, bprs: false } : defaults;
@@ -719,208 +712,7 @@ function LiveKlineChartInner({
         return;
       }
 
-      const zones: StructureZoneItem[] = [];
-      const lines: StructureLineItem[] = [];
-      const tags: StructureTagItem[] = [];
-
-      const findingKey = (finding: (typeof currentStructure.findings)[number]) =>
-        `${finding.kind}-${finding.timestamp ?? 0}-${finding.startTimestamp ?? 0}-${finding.price ?? 0}`.replace(
-          /[^a-zA-Z0-9_-]/g,
-          '_',
-        );
-
-      const addTag = (id: string, timestamp: number, price: number, label: string, color: string) => {
-        tags.push({ id, time: toUtcSec(timestamp), price, label, color });
-      };
-
-      if (layers.swings) {
-        currentStructure.swingPoints.forEach((point) =>
-          addTag(
-            `tracefx-swing-${point.kind}-${point.timestamp}`,
-            point.timestamp,
-            point.price,
-            point.kind === 'high' ? 'SH' : 'SL',
-            point.kind === 'high' ? '#F59E0B' : '#38BDF8',
-          ),
-        );
-      }
-
-      currentStructure.findings.forEach((finding) => {
-        if (
-          (finding.kind === 'BOS' || finding.kind === 'CHoCH') &&
-          layers.breaks &&
-          finding.price !== undefined &&
-          finding.timestamp &&
-          finding.startTimestamp !== undefined
-        ) {
-          lines.push({
-            id: `tracefx-break-line-${findingKey(finding)}`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(finding.timestamp),
-            startPrice: finding.price,
-            endPrice: finding.price,
-            color: finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
-            label: finding.kind,
-          });
-        }
-
-        if (
-          finding.kind === 'Liquidity sweep' &&
-          layers.sweeps &&
-          finding.price !== undefined &&
-          finding.timestamp &&
-          finding.startTimestamp !== undefined &&
-          finding.wickPrice !== undefined
-        ) {
-          const color = finding.direction === 'Bullish' ? '#34D399' : '#FB7185';
-          const id = `tracefx-sweep-${findingKey(finding)}`;
-          lines.push({
-            id: `${id}-pool`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(finding.timestamp),
-            startPrice: finding.price,
-            endPrice: finding.price,
-            color,
-            label: finding.direction === 'Bullish' ? 'SSL' : 'BSL',
-          });
-          lines.push({
-            id: `${id}-wick`,
-            startTime: toUtcSec(finding.timestamp),
-            endTime: toUtcSec(finding.timestamp),
-            startPrice: finding.price,
-            endPrice: finding.wickPrice,
-            color,
-          });
-        }
-
-        if (
-          (finding.kind === 'Equal highs' || finding.kind === 'Equal lows') &&
-          layers.liquidity &&
-          finding.price !== undefined &&
-          finding.timestamp &&
-          finding.startTimestamp !== undefined
-        ) {
-          lines.push({
-            id: `tracefx-equal-line-${findingKey(finding)}`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(finding.timestamp),
-            startPrice: finding.price,
-            endPrice: finding.price,
-            color: finding.kind === 'Equal highs' ? '#FBBF24' : '#60A5FA',
-            label: finding.kind === 'Equal highs' ? 'EQH' : 'EQL',
-          });
-        }
-
-        if (
-          finding.kind === 'FVG' &&
-          finding.quality !== 'tiny' &&
-          finding.quality !== 'small' &&
-          layers.fvgs &&
-          !finding.mitigated &&
-          finding.zoneState !== 'filled' &&
-          finding.zoneState !== 'invalidated' &&
-          finding.zoneHigh !== undefined &&
-          finding.zoneLow !== undefined &&
-          finding.startTimestamp !== undefined &&
-          finding.timestamp !== undefined
-        ) {
-          const hasObConfluence = Boolean(finding.obOverlap);
-          const color =
-            finding.direction === 'Bullish'
-              ? hasObConfluence
-                ? 'rgba(52,211,153,.72)'
-                : 'rgba(52,211,153,.42)'
-              : hasObConfluence
-                ? 'rgba(251,113,133,.72)'
-                : 'rgba(251,113,133,.42)';
-          const fill =
-            finding.direction === 'Bullish'
-              ? hasObConfluence
-                ? 'rgba(52,211,153,.18)'
-                : 'rgba(52,211,153,.10)'
-              : hasObConfluence
-                ? 'rgba(251,113,133,.18)'
-                : 'rgba(251,113,133,.10)';
-          zones.push({
-            id: `tracefx-fvg-${findingKey(finding)}`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(currentStructure.lastTimestamp),
-            high: finding.zoneHigh,
-            low: finding.zoneLow,
-            color,
-            fill,
-          });
-          addTag(
-            `tracefx-fvg-tag-${findingKey(finding)}`,
-            finding.timestamp,
-            finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-            hasObConfluence ? 'OB+FVG' : 'FVG',
-            finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
-          );
-        }
-
-        if (
-          finding.kind === 'Order Block' &&
-          layers.orderBlocks &&
-          !finding.mitigated &&
-          finding.zoneState !== 'filled' &&
-          finding.zoneState !== 'invalidated' &&
-          finding.zoneHigh !== undefined &&
-          finding.zoneLow !== undefined &&
-          finding.startTimestamp !== undefined &&
-          finding.timestamp !== undefined
-        ) {
-          const bullish = finding.direction === 'Bullish';
-          zones.push({
-            id: `tracefx-order-block-${findingKey(finding)}`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(currentStructure.lastTimestamp),
-            high: finding.zoneHigh,
-            low: finding.zoneLow,
-            color: bullish ? 'rgba(52,211,153,.58)' : 'rgba(251,113,133,.58)',
-            fill: bullish ? 'rgba(52,211,153,.14)' : 'rgba(251,113,133,.14)',
-          });
-          addTag(
-            `tracefx-order-block-tag-${findingKey(finding)}`,
-            finding.timestamp,
-            finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-            'OB',
-            bullish ? '#34D399' : '#FB7185',
-          );
-        }
-
-        if (
-          finding.kind === 'BPR' &&
-          layers.bprs &&
-          !finding.mitigated &&
-          finding.zoneState !== 'filled' &&
-          finding.zoneState !== 'invalidated' &&
-          finding.zoneHigh !== undefined &&
-          finding.zoneLow !== undefined &&
-          finding.startTimestamp !== undefined &&
-          finding.timestamp !== undefined
-        ) {
-          zones.push({
-            id: `tracefx-bpr-${findingKey(finding)}`,
-            startTime: toUtcSec(finding.startTimestamp),
-            endTime: toUtcSec(currentStructure.lastTimestamp),
-            high: finding.zoneHigh,
-            low: finding.zoneLow,
-            color: 'rgba(167,139,250,.55)',
-            fill: 'rgba(167,139,250,.13)',
-          });
-          addTag(
-            `tracefx-bpr-tag-${findingKey(finding)}`,
-            finding.timestamp,
-            finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-            'BPR',
-            '#C4B5FD',
-          );
-        }
-      });
-
-      const scene: StructureOverlayScene = { zones, lines, tags };
-      primitive.setScene(scene);
+      primitive.setScene(buildStructureOverlayScene(currentStructure, layers));
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [ticker, precision, interval, structureOverlayKey, structureVisible, layers]);

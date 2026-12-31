@@ -1,10 +1,11 @@
 'use client';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {CandlestickChart,Activity,Sparkles,LoaderCircle,Square,RotateCcw,Trash2} from 'lucide-react';
+import {CandlestickChart,Activity,Sparkles,LoaderCircle,Square,RotateCcw,Trash2,Download} from 'lucide-react';
 import {StopConfirmDialog} from '@/components/stop-confirm-dialog';
 import {ConfirmDialog} from '@/components/confirm-dialog';
 import {analyzeMarketStructure,formatStructurePrice,type MarketCandle} from '@/lib/live-market-structure';
+import {downloadDesktopChartSnapshot} from '@/lib/desktop-chart-snapshot';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 import {SignalResult} from '@/components/signal-result';
 import {recordSignalToHistory} from '@/lib/history-storage';
@@ -30,6 +31,8 @@ export function LiveKlineWorkspace(){
  const [regenerateConfirmOpen,setRegenerateConfirmOpen]=useState(false);
  const [clearSignalConfirmOpen,setClearSignalConfirmOpen]=useState(false);
  const [signalError,setSignalError]=useState<string|null>(null);
+ const [isSnapshotting,setIsSnapshotting]=useState(false);
+ const [snapshotError,setSnapshotError]=useState<string|null>(null);
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
  const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
  const requestRef=useRef<AbortController|null>(null);
@@ -109,6 +112,18 @@ export function LiveKlineWorkspace(){
    if(requestRef.current===controller){requestRef.current=null;setIsGenerating(false);}
   }
  };
+ const handleDownloadSnapshot=async()=>{
+  if(marketBars.length<2||isSnapshotting)return;
+  setIsSnapshotting(true);
+  setSnapshotError(null);
+  try{
+   await downloadDesktopChartSnapshot({symbol:pair,timeframe:tf,precision,bars:marketBars,structure});
+  }catch(error){
+   setSnapshotError(error instanceof Error?error.message:'Snapshot download failed.');
+  }finally{
+   setIsSnapshotting(false);
+  }
+ };
  return <div className="min-h-screen bg-[#090D16]">
   <AppHeaderWithSidebar activeRoute="live-chart"/>
   <main className="mx-auto w-full max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 sm:py-6 [&_*]:!border-0">
@@ -117,16 +132,20 @@ export function LiveKlineWorkspace(){
    </div>
    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} structure={structure} structureOverlayKey={structureOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>}
    <section className="rounded-xl border border-slate-800/70 bg-[#0D1320]/70 p-3 sm:p-4">
-    <div className="flex items-center justify-start gap-2">
+    <div className="flex flex-wrap items-center justify-start gap-2">
      <button type="button" onClick={()=>isGenerating?requestStopGeneration():signal?setRegenerateConfirmOpen(true):void generateSignal()} disabled={marketBars.length<30} className={`inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${isGenerating?'bg-rose-500/15 text-rose-200 hover:bg-rose-500/25':'bg-sky-500 text-slate-950 hover:bg-sky-400'}`}>
       {isGenerating?<><Square className="h-3.5 w-3.5 fill-current"/>Stop</>:signal?<><RotateCcw className="h-3.5 w-3.5"/>Regenerate</>:<><Sparkles className="h-3.5 w-3.5"/>Generate Signal</>}
      </button>
      <button type="button" onClick={()=>setClearSignalConfirmOpen(true)} disabled={!signal||isGenerating} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40">
       <Trash2 className="h-3.5 w-3.5"/>Clear
      </button>
+     <button type="button" onClick={()=>void handleDownloadSnapshot()} disabled={marketBars.length<2||isSnapshotting} className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-800/80 px-4 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40">
+      {isSnapshotting?<><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Capturing…</>:<><Download className="h-3.5 w-3.5"/>Download Snapshot</>}
+     </button>
     </div>
     {marketBars.length<30&&<p className="mt-3 text-[11px] text-amber-300/80">Waiting for at least 30 valid candles before signal generation is enabled.</p>}
     {signalError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{signalError}</p>}
+    {snapshotError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{snapshotError}</p>}
     {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, active structure, volatility, session and news…</div>}
     {signal&&<div className="mt-4 border-t border-slate-800/80 pt-4">
      <SignalResult signal={signal} analysisMode="single" stages={[]} progressPct={100} isRejected={false} isStopped={false} isLoading={false} isCompleting={false} error={null} selectedPair={pair} selectedTimeframe={tf} hasChart={marketBars.length>=30} onStopAnalysis={()=>{}} onTriggerUpload={()=>{}} onRetry={()=>void generateSignal()}/>
