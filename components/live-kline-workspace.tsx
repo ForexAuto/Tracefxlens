@@ -56,6 +56,8 @@ export function LiveKlineWorkspace(){
  const [preferencesLoaded,setPreferencesLoaded]=useState(false);
  const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);
  const [signal,setSignal]=useState<TradingSignalResponse|null>(null);
+ const [isSavingHistory,setIsSavingHistory]=useState(false);
+ const [isSavedToHistory,setIsSavedToHistory]=useState(false);
  const [isGenerating,setIsGenerating]=useState(false);
  const [stopConfirmOpen,setStopConfirmOpen]=useState(false);
  const [regenerateConfirmOpen,setRegenerateConfirmOpen]=useState(false);
@@ -107,7 +109,7 @@ export function LiveKlineWorkspace(){
  },[pair,tf,strategyMode,preferencesLoaded]);
  useEffect(()=>{
   if(!preferencesLoaded)return;let active=true;
-  setSignal(null);setGeneratedAt(null);setSignalError(null);
+  setSignal(null);setGeneratedAt(null);setIsSavedToHistory(false);setSignalError(null);
   void loadLiveChartSignal(pair,tf,strategyMode).then(record=>{
    if(!active)return;
    const savedMem=loadMonitorMemory(pair,tf,strategyMode);
@@ -116,6 +118,7 @@ export function LiveKlineWorkspace(){
    if(!record)return;
    setSignal(record.signal);
    setGeneratedAt(record.generatedAt);
+   setIsSavedToHistory(false);
   });
   return()=>{active=false;};
  },[pair,tf,strategyMode,preferencesLoaded]);
@@ -149,8 +152,8 @@ export function LiveKlineWorkspace(){
   pauseMonitorForSwitch('strategy mode');
   setStrategyMode(next);
  },[strategyMode,pauseMonitorForSwitch]);
- const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('pair');setPair(next);},[pauseMonitorForSwitch]);
- const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('timeframe');setTf(next);},[pauseMonitorForSwitch]);
+ const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('pair');setPair(next);},[pauseMonitorForSwitch]);
+ const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('timeframe');setTf(next);},[pauseMonitorForSwitch]);
  const appendMonitorLog=useCallback((entry:MonitorLogEntry)=>{
   setMonitorLog(prev=>[entry,...prev].slice(0,MAX_MONITOR_LOG_ENTRIES));
  },[]);
@@ -232,7 +235,8 @@ export function LiveKlineWorkspace(){
     await saveLiveChartSignal(ctx.pair,ctx.tf,nextSignal,createdAt,ctx.strategyMode);
     setSignal(nextSignal);
     setGeneratedAt(createdAt);
-    void recordSignalToHistory(nextSignal,null);
+    setIsSavedToHistory(false);
+
     pruneExpiredFingerprints(alertFingerprintsRef.current,nowMs);
     if(ctx.monitorMinConfidence>0&&(confidence===null||confidence<ctx.monitorMinConfidence)){
      outcome='below_gate';
@@ -451,8 +455,8 @@ export function LiveKlineWorkspace(){
    if(!nextSignal||!nextSignal.isValidChart)throw new Error('The signal service returned an invalid result.');
    const createdAt=new Date().toISOString();
    await saveLiveChartSignal(pair,tf,nextSignal,createdAt,strategyMode);
-   setSignal(nextSignal);setGeneratedAt(createdAt);
-   void recordSignalToHistory(nextSignal,null);
+   setSignal(nextSignal);setGeneratedAt(createdAt);setIsSavedToHistory(false);
+
   }catch(error){
    if(controller.signal.aborted)return;
    setSignalError(error instanceof Error?error.message:'Signal generation failed. Please try again.');
@@ -460,6 +464,16 @@ export function LiveKlineWorkspace(){
    if(requestRef.current===controller){requestRef.current=null;setIsGenerating(false);}
   }
  };
+ const handleSaveToHistory=useCallback(async()=>{
+  if(!signal||isSavingHistory||isSavedToHistory)return;
+  setIsSavingHistory(true);
+  try{
+   const saved=await recordSignalToHistory(signal,null,{deduplicateByFingerprint:true,createdAtIso:generatedAt??undefined});
+   if(saved)setIsSavedToHistory(true);
+  }finally{
+   setIsSavingHistory(false);
+  }
+ },[signal,isSavingHistory,isSavedToHistory,generatedAt]);
  const handleDownloadSnapshot=async()=>{
   if(marketBars.length<2||isSnapshotting)return;
   setIsSnapshotting(true);
@@ -495,6 +509,9 @@ export function LiveKlineWorkspace(){
     sndSnapshot={sndSnapshot}
     signal={signal}
     generatedAt={generatedAt}
+    onSaveHistory={()=>void handleSaveToHistory()}
+    isSavingHistory={isSavingHistory}
+    isSavedToHistory={isSavedToHistory}
     isGenerating={isGenerating}
     signalError={signalError}
     isSnapshotting={isSnapshotting}
@@ -521,6 +538,6 @@ export function LiveKlineWorkspace(){
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>
   <ConfirmDialog open={regenerateConfirmOpen} title={`Re-Analyze ${strategyMode==='snd'?'S&D':'Structure'} Chart?`} description={`This will run a fresh ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} analysis using the latest available candles and replace the current signal for this mode. Your other strategy signal and History remain unchanged.`} confirmLabel="Re-Analyze Chart" cancelLabel="Keep Current Signal" variant="primary" icon={<RotateCcw className="h-4 w-4 text-sky-400"/>} onConfirm={()=>{setRegenerateConfirmOpen(false);void generateSignal();}} onCancel={()=>setRegenerateConfirmOpen(false)}/>
-  <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} signal from this Live Chart workspace and its saved local copy. Your other strategy signal and History remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setSignalError(null);void clearLiveChartSignal(pair,tf,strategyMode);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
+  <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} signal from this Live Chart workspace and its saved local copy. Your other strategy signal and History remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setIsSavedToHistory(false);setSignalError(null);void clearLiveChartSignal(pair,tf,strategyMode);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
  </div>;
 }
