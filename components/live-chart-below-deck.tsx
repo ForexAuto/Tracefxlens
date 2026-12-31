@@ -437,19 +437,9 @@ export function LiveChartBelowDeck({
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Generate Signal</span>
+                  <span>Analyze Chart</span>
                 </>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onRequestClearSignal}
-              disabled={!signal || isGenerating}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition-colors duration-150 hover:bg-rose-500/20 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear</span>
             </button>
 
             <button
@@ -471,28 +461,7 @@ export function LiveChartBelowDeck({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => monitorEnabled ? setStopMonitorConfirmOpen(true) : onToggleMonitor()}
-              disabled={!monitorEnabled && !hasEnoughBars}
-              className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-40 ${
-                monitorEnabled
-                  ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                  : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              {monitorEnabled ? (
-                <>
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  <span>Stop Monitor</span>
-                </>
-              ) : (
-                <>
-                  <Radar className="h-3.5 w-3.5" />
-                  <span>Start Monitor</span>
-                </>
-              )}
-            </button>
+
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
@@ -509,12 +478,6 @@ export function LiveChartBelowDeck({
             </span>
           </div>
         </div>
-
-        {!hasEnoughBars && (
-          <p className="mt-3 text-xs text-amber-300/90">
-            Waiting for at least 30 valid candles before signal generation is enabled.
-          </p>
-        )}
 
         {isGenerating && (
           <div className="mt-3 flex items-center gap-2.5 text-xs text-sky-300">
@@ -835,6 +798,7 @@ export function LiveChartBelowDeck({
             onStopAnalysis={() => {}}
             onTriggerUpload={() => {}}
             onRetry={onRetrySignal}
+            onClearSignal={onRequestClearSignal}
           />
           {generatedAt && (
             <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
