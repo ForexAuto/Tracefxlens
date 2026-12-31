@@ -359,7 +359,7 @@ export function LiveKlineWorkspace(){
    monitorMemoryRef.current=savedMem;
    setMonitorThesis(savedMem.thesis);
    setMonitorStatus('watching');
-   setMonitorNotice(`Resumed saved thesis (Check #${savedMem.thesis.checkCount}). Click Reset Thesis for a fresh opening analysis.`);
+
    lastMonitorEvalAtRef.current=0;
    return;
   }
