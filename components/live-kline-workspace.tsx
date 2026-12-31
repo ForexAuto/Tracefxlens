@@ -510,7 +510,6 @@ export function LiveKlineWorkspace(){
     isSavedToHistory={isSavedToHistory}
     isGenerating={isGenerating}
     signalError={signalError}
-    isSnapshotting={isSnapshotting}
     snapshotError={snapshotError}
     onPrimaryAction={()=>isGenerating?requestStopGeneration():signal?setRegenerateConfirmOpen(true):void generateSignal()}
     onRequestClearSignal={()=>setClearSignalConfirmOpen(true)}
