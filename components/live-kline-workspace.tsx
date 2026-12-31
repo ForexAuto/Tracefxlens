@@ -491,7 +491,7 @@ export function LiveKlineWorkspace(){
   <AppHeaderWithSidebar activeRoute="live-chart"/>
   <main className="w-full space-y-5 py-4 sm:py-6 [&_*]:!border-0">
    <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
-    <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Tracefx Live Chart</h1></div>
+    <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Live Chart Terminal</h1></div>
    </div>
    <div className="w-full px-3 sm:px-0">
     {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
