@@ -6,6 +6,22 @@ import {StopConfirmDialog} from '@/components/stop-confirm-dialog';
 import {ConfirmDialog} from '@/components/confirm-dialog';
 import {analyzeMarketStructure,type MarketCandle} from '@/lib/live-market-structure';
 import {analyzeSupplyDemand,type StrategyMode} from '@/lib/live-supply-demand';
+import {
+ buildAlertFingerprint,
+ buildMonitorBaseline,
+ CANDLE_CLOSE_MIN_GAP_MS,
+ detectMonitorTrigger,
+ EVENT_COOLDOWN_MS,
+ formatNextCandleClose,
+ MAX_MONITOR_LOG_ENTRIES,
+ pruneExpiredFingerprints,
+ type MonitorBaseline,
+ type MonitorLogEntry,
+ type MonitorMinConfidence,
+ type MonitorStatus,
+ type MonitorTelegramOutcome,
+ type MonitorTrigger,
+} from '@/lib/live-market-monitor';
 import {downloadDesktopChartSnapshot} from '@/lib/desktop-chart-snapshot';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 import {LiveChartBelowDeck} from '@/components/live-chart-below-deck';
@@ -16,10 +32,14 @@ import {loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/li
 const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
+const MONITOR_PREFS_KEY='tracefx-live-chart-monitor-prefs-v1';
 const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
 type ModelCode='FB'|'GS'|'GA'|'GM'|'QW'|'QM';
 function readSelectedModel():ModelCode{
  try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';return ['GS','GA','GM','QW','QM'].includes(value||'')?value as ModelCode:'FB';}catch{return 'FB';}
+}
+function readMonitorMinConfidence():MonitorMinConfidence{
+ try{const raw=localStorage.getItem(MONITOR_PREFS_KEY);if(!raw)return 65;const parsed=JSON.parse(raw) as {minConfidence?:unknown};return parsed.minConfidence===0||parsed.minConfidence===65||parsed.minConfidence===75?parsed.minConfidence:65;}catch{return 65;}
 }
 export function LiveKlineWorkspace(){
  const [pair,setPair]=useState('XAU/USD');
@@ -37,7 +57,21 @@ export function LiveKlineWorkspace(){
  const [snapshotError,setSnapshotError]=useState<string|null>(null);
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
  const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
+ const [monitorEnabled,setMonitorEnabled]=useState(false);
+ const [monitorStatus,setMonitorStatus]=useState<MonitorStatus>('idle');
+ const [monitorLastTrigger,setMonitorLastTrigger]=useState<string|null>(null);
+ const [monitorCountdown,setMonitorCountdown]=useState('—');
+ const [monitorEvalCount,setMonitorEvalCount]=useState(0);
+ const [monitorAlertsSent,setMonitorAlertsSent]=useState(0);
+ const [monitorMinConfidence,setMonitorMinConfidence]=useState<MonitorMinConfidence>(65);
+ const [monitorNotice,setMonitorNotice]=useState<string|null>(null);
+ const [monitorLog,setMonitorLog]=useState<MonitorLogEntry[]>([]);
  const requestRef=useRef<AbortController|null>(null);
+ const monitorAbortRef=useRef<AbortController|null>(null);
+ const monitorBaselineRef=useRef<MonitorBaseline|null>(null);
+ const monitorInFlightRef=useRef(false);
+ const lastMonitorEvalAtRef=useRef(0);
+ const alertFingerprintsRef=useRef<Map<string,number>>(new Map());
  useEffect(()=>{
   try{
    const raw=localStorage.getItem(LIVE_CHART_PREFS_KEY);
@@ -48,6 +82,7 @@ export function LiveKlineWorkspace(){
    }
   }catch{/* Ignore invalid local preferences. */}
   setSelectedModel(readSelectedModel());
+  setMonitorMinConfidence(readMonitorMinConfidence());
   setPreferencesLoaded(true);
  },[]);
  useEffect(()=>{
@@ -69,23 +104,186 @@ export function LiveKlineWorkspace(){
   });
   return()=>{active=false;};
  },[pair,tf,strategyMode,preferencesLoaded]);
- useEffect(()=>()=>{requestRef.current?.abort();},[]);
+ useEffect(()=>{return()=>{requestRef.current?.abort();monitorAbortRef.current?.abort();};},[]);
  const info=useMemo(()=>MARKET_PAIRS.find(x=>x.symbol===pair),[pair]);
  const precision=info?.decimals??(pair.includes('JPY')?3:5);
  const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
  const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
  const sndSnapshot=useMemo(()=>analyzeSupplyDemand(marketBars),[marketBars]);
  const sndOverlayKey=useMemo(()=>sndSnapshot?JSON.stringify({lastTimestamp:sndSnapshot.lastTimestamp,zones:sndSnapshot.zones.map(z=>[z.id,z.state,z.touchCount])}):'', [sndSnapshot]);
+ const monitorContextRef=useRef({pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence});
+ useEffect(()=>{
+  monitorContextRef.current={pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence};
+ },[pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence]);
+ const pauseMonitorForSwitch=useCallback((label:string)=>{
+  if(!monitorEnabled)return;
+  monitorAbortRef.current?.abort();
+  monitorAbortRef.current=null;
+  monitorInFlightRef.current=false;
+  monitorBaselineRef.current=null;
+  setMonitorEnabled(false);
+  setMonitorStatus('paused');
+  setMonitorNotice(`Monitoring paused after switching ${label}. Click Start Monitor to watch the new chart.`);
+ },[monitorEnabled]);
  const handleStrategyModeChange=useCallback((next:StrategyMode)=>{
   if(next===strategyMode)return;
   requestRef.current?.abort();
   requestRef.current=null;
   setIsGenerating(false);
   setSignalError(null);
+  pauseMonitorForSwitch('strategy mode');
   setStrategyMode(next);
- },[strategyMode]);
- const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setPair(next);},[]);
- const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);setTf(next);},[]);
+ },[strategyMode,pauseMonitorForSwitch]);
+ const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('pair');setPair(next);},[pauseMonitorForSwitch]);
+ const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('timeframe');setTf(next);},[pauseMonitorForSwitch]);
+ const appendMonitorLog=useCallback((entry:MonitorLogEntry)=>{
+  setMonitorLog(prev=>[entry,...prev].slice(0,MAX_MONITOR_LOG_ENTRIES));
+ },[]);
+ const handleChangeMinConfidence=useCallback((next:MonitorMinConfidence)=>{
+  setMonitorMinConfidence(next);
+  try{localStorage.setItem(MONITOR_PREFS_KEY,JSON.stringify({minConfidence:next}));}catch{/* Storage may be unavailable. */}
+ },[]);
+ const handleToggleMonitor=useCallback(()=>{
+  if(monitorEnabled){
+   monitorAbortRef.current?.abort();
+   monitorAbortRef.current=null;
+   monitorInFlightRef.current=false;
+   monitorBaselineRef.current=null;
+   setMonitorEnabled(false);
+   setMonitorStatus('paused');
+   setMonitorNotice(null);
+   return;
+  }
+  const ctx=monitorContextRef.current;
+  if(ctx.marketBars.length<30)return;
+  monitorBaselineRef.current=buildMonitorBaseline(ctx.strategyMode,ctx.marketBars,ctx.structure,ctx.sndSnapshot);
+  lastMonitorEvalAtRef.current=0;
+  setMonitorNotice(null);
+  setMonitorStatus('watching');
+  setMonitorCountdown(formatNextCandleClose(ctx.marketBars[ctx.marketBars.length-1]?.timestamp,ctx.tf,Date.now()));
+  setMonitorEnabled(true);
+ },[monitorEnabled]);
+ const runMonitorEvaluation=useCallback(async(trigger:MonitorTrigger)=>{
+  const ctx=monitorContextRef.current;
+  if(ctx.marketBars.length<30||monitorInFlightRef.current)return;
+  monitorInFlightRef.current=true;
+  lastMonitorEvalAtRef.current=Date.now();
+  monitorAbortRef.current?.abort();
+  const controller=new AbortController();
+  monitorAbortRef.current=controller;
+  setMonitorStatus('evaluating');
+  setMonitorLastTrigger(trigger.reason);
+  setMonitorEvalCount(c=>c+1);
+  try{
+   const response=await fetch('/api/live-chart/signal',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pair:ctx.pair,timeframe:ctx.tf,strategyMode:ctx.strategyMode,selectedModel:ctx.selectedModel,candles:ctx.marketBars.slice(-400)}),
+    signal:controller.signal,
+    cache:'no-store',
+   });
+   const payload=await response.json();
+   if(!response.ok)throw new Error(payload.error||'Monitor evaluation failed.');
+   const nextSignal=payload.signal as TradingSignalResponse;
+   if(!nextSignal||!nextSignal.isValidChart)throw new Error('Invalid signal response.');
+   const confidence=typeof nextSignal.signalConfidence==='number'?Math.round(nextSignal.signalConfidence):null;
+   if(nextSignal.signalType==='HOLD'){
+    appendMonitorLog({id:`${Date.now()}-${Math.random().toString(36).slice(2,7)}`,timestamp:Date.now(),source:trigger.source,reason:trigger.reason,verdict:'HOLD',confidence,telegram:'quiet'});
+    return;
+   }
+   const createdAt=new Date().toISOString();
+   await saveLiveChartSignal(ctx.pair,ctx.tf,nextSignal,createdAt,ctx.strategyMode);
+   setSignal(nextSignal);
+   setGeneratedAt(createdAt);
+   void recordSignalToHistory(nextSignal,null);
+   let outcome:MonitorTelegramOutcome='sent';
+   let note:string|undefined;
+   const nowMs=Date.now();
+   pruneExpiredFingerprints(alertFingerprintsRef.current,nowMs);
+   if(ctx.monitorMinConfidence>0&&(confidence===null||confidence<ctx.monitorMinConfidence)){
+    outcome='below_gate';
+    note=`Need ${ctx.monitorMinConfidence}%+`;
+   }else{
+    const fingerprint=buildAlertFingerprint(ctx.pair,ctx.tf,ctx.strategyMode,ctx.precision,nextSignal);
+    if(alertFingerprintsRef.current.has(fingerprint)){
+     outcome='duplicate';
+     note='Same setup within 30m';
+    }else{
+     const alertRes=await fetch('/api/live-chart/monitor-alert',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+       pair:ctx.pair,
+       timeframe:ctx.tf,
+       strategyMode:ctx.strategyMode,
+       triggerSource:trigger.source,
+       triggerReason:trigger.reason,
+       signalType:nextSignal.signalType,
+       orderType:nextSignal.orderType,
+       signalConfidence:nextSignal.signalConfidence,
+       entryPrice:nextSignal.entryPrice,
+       stopLoss:nextSignal.stopLoss,
+       takeProfit1:nextSignal.takeProfit1,
+       takeProfit2:nextSignal.takeProfit2,
+       takeProfit3:nextSignal.takeProfit3,
+       preferredTakeProfit:nextSignal.preferredTakeProfit,
+       riskRewardRatio:nextSignal.riskRewardRatio,
+       invalidationCondition:nextSignal.invalidationCondition,
+      }),
+      signal:controller.signal,
+     });
+     const alertData=await alertRes.json().catch(()=>null) as {ok?:boolean;error?:string}|null;
+     if(!alertRes.ok||!alertData?.ok){
+      outcome='failed';
+      note=alertData?.error||'Telegram delivery failed.';
+     }else{
+      alertFingerprintsRef.current.set(fingerprint,nowMs);
+      setMonitorAlertsSent(c=>c+1);
+     }
+    }
+   }
+   appendMonitorLog({id:`${Date.now()}-${Math.random().toString(36).slice(2,7)}`,timestamp:Date.now(),source:trigger.source,reason:trigger.reason,verdict:nextSignal.signalType,orderType:nextSignal.orderType,confidence,telegram:outcome,note});
+  }catch(error){
+   if(controller.signal.aborted)return;
+   appendMonitorLog({id:`${Date.now()}-${Math.random().toString(36).slice(2,7)}`,timestamp:Date.now(),source:trigger.source,reason:trigger.reason,verdict:'ERROR',confidence:null,telegram:'error',note:error instanceof Error?error.message:'Evaluation failed.'});
+  }finally{
+   if(monitorAbortRef.current===controller){
+    monitorAbortRef.current=null;
+    monitorInFlightRef.current=false;
+    setMonitorStatus(prev=>prev==='evaluating'?'cooldown':prev);
+   }
+  }
+ },[appendMonitorLog]);
+ useEffect(()=>{
+  if(!monitorEnabled)return;
+  const tick=()=>{
+   const ctx=monitorContextRef.current;
+   const nowMs=Date.now();
+   const lastBar=ctx.marketBars[ctx.marketBars.length-1];
+   setMonitorCountdown(formatNextCandleClose(lastBar?.timestamp,ctx.tf,nowMs));
+   if(monitorInFlightRef.current)return;
+   const baseline=monitorBaselineRef.current??buildMonitorBaseline(ctx.strategyMode,ctx.marketBars,ctx.structure,ctx.sndSnapshot);
+   const {stale,trigger,nextBaseline}=detectMonitorTrigger(baseline,ctx.strategyMode,ctx.tf,ctx.marketBars,ctx.structure,ctx.sndSnapshot,nowMs);
+   monitorBaselineRef.current=nextBaseline;
+   if(stale){
+    setMonitorStatus('stale');
+    return;
+   }
+   const elapsed=nowMs-lastMonitorEvalAtRef.current;
+   const requiredGap=trigger?.source==='candle_close'?CANDLE_CLOSE_MIN_GAP_MS:EVENT_COOLDOWN_MS;
+   if(trigger&&elapsed>=requiredGap){
+    void runMonitorEvaluation(trigger);
+    return;
+   }
+   if(lastMonitorEvalAtRef.current>0&&elapsed<EVENT_COOLDOWN_MS){
+    setMonitorStatus('cooldown');
+   }else{
+    setMonitorStatus('watching');
+   }
+  };
+  const timer=window.setInterval(tick,1000);
+  return()=>window.clearInterval(timer);
+ },[monitorEnabled,runMonitorEvaluation]);
  const requestStopGeneration=()=>{if(isGenerating)setStopConfirmOpen(true);};
  const confirmStopGeneration=()=>{
   setStopConfirmOpen(false);
@@ -159,6 +357,18 @@ export function LiveKlineWorkspace(){
     onRequestClearSignal={()=>setClearSignalConfirmOpen(true)}
     onDownloadSnapshot={()=>void handleDownloadSnapshot()}
     onRetrySignal={()=>void generateSignal()}
+    monitorEnabled={monitorEnabled}
+    monitorStatus={monitorStatus}
+    monitorLastTrigger={monitorLastTrigger}
+    monitorCountdown={monitorCountdown}
+    monitorEvalCount={monitorEvalCount}
+    monitorAlertsSent={monitorAlertsSent}
+    monitorMinConfidence={monitorMinConfidence}
+    monitorNotice={monitorNotice}
+    monitorLog={monitorLog}
+    onToggleMonitor={handleToggleMonitor}
+    onChangeMinConfidence={handleChangeMinConfidence}
+    onClearMonitorLog={()=>setMonitorLog([])}
    />
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>

@@ -7,6 +7,7 @@ import {
   Download,
   Layers,
   LoaderCircle,
+  Radar,
   RotateCcw,
   Sparkles,
   Square,
@@ -17,6 +18,12 @@ import {
   type MarketStructureSnapshot,
   type StructureFinding,
 } from '@/lib/live-market-structure';
+import type {
+  MonitorLogEntry,
+  MonitorMinConfidence,
+  MonitorStatus,
+  MonitorTelegramOutcome,
+} from '@/lib/live-market-monitor';
 import type {
   StrategyMode,
   SupplyDemandSnapshot,
@@ -46,6 +53,18 @@ interface LiveChartBelowDeckProps {
   onRequestClearSignal: () => void;
   onDownloadSnapshot: () => void;
   onRetrySignal: () => void;
+  monitorEnabled: boolean;
+  monitorStatus: MonitorStatus;
+  monitorLastTrigger: string | null;
+  monitorCountdown: string;
+  monitorEvalCount: number;
+  monitorAlertsSent: number;
+  monitorMinConfidence: MonitorMinConfidence;
+  monitorNotice: string | null;
+  monitorLog: MonitorLogEntry[];
+  onToggleMonitor: () => void;
+  onChangeMinConfidence: (next: MonitorMinConfidence) => void;
+  onClearMonitorLog: () => void;
 }
 
 function formatDistanceLabel(
@@ -192,6 +211,49 @@ function RangeBar({
   );
 }
 
+function formatLogTime(ts: number): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '—';
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const ss = String(d.getUTCSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss} UTC`;
+}
+
+function getMonitorStatusDisplay(status: MonitorStatus): { label: string; className: string } {
+  switch (status) {
+    case 'watching':
+      return { label: 'Watching', className: 'text-emerald-400' };
+    case 'evaluating':
+      return { label: 'Evaluating…', className: 'text-sky-300' };
+    case 'cooldown':
+      return { label: 'Cooldown', className: 'text-amber-300' };
+    case 'stale':
+      return { label: 'Market stale', className: 'text-amber-300' };
+    case 'paused':
+      return { label: 'Paused', className: 'text-slate-300' };
+    default:
+      return { label: 'Off', className: 'text-slate-400' };
+  }
+}
+
+function getTelegramOutcomeDisplay(outcome: MonitorTelegramOutcome): { label: string; className: string } {
+  switch (outcome) {
+    case 'sent':
+      return { label: 'Sent', className: 'text-emerald-400' };
+    case 'quiet':
+      return { label: 'Quiet (HOLD)', className: 'text-slate-500' };
+    case 'duplicate':
+      return { label: 'Duplicate skipped', className: 'text-amber-300' };
+    case 'below_gate':
+      return { label: 'Below gate', className: 'text-amber-300' };
+    case 'failed':
+      return { label: 'Failed', className: 'text-rose-400' };
+    default:
+      return { label: 'Error', className: 'text-rose-400' };
+  }
+}
+
 export function LiveChartBelowDeck({
   pair,
   timeframe,
@@ -210,8 +272,21 @@ export function LiveChartBelowDeck({
   onRequestClearSignal,
   onDownloadSnapshot,
   onRetrySignal,
+  monitorEnabled,
+  monitorStatus,
+  monitorLastTrigger,
+  monitorCountdown,
+  monitorEvalCount,
+  monitorAlertsSent,
+  monitorMinConfidence,
+  monitorNotice,
+  monitorLog,
+  onToggleMonitor,
+  onChangeMinConfidence,
+  onClearMonitorLog,
 }: LiveChartBelowDeckProps) {
   const [deckOpen, setDeckOpen] = useState(true);
+  const [logOpen, setLogOpen] = useState(false);
   const [sndFilter, setSndFilter] = useState<SndFilter>('all');
   const [msFilter, setMsFilter] = useState<MsFilter>('all');
 
@@ -325,6 +400,29 @@ export function LiveChartBelowDeck({
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={onToggleMonitor}
+              disabled={!monitorEnabled && !hasEnoughBars}
+              className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-40 ${
+                monitorEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              {monitorEnabled ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span>Stop Monitor</span>
+                </>
+              ) : (
+                <>
+                  <Radar className="h-3.5 w-3.5" />
+                  <span>Start Monitor</span>
+                </>
+              )}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
@@ -377,6 +475,200 @@ export function LiveChartBelowDeck({
           </p>
         )}
       </section>
+
+      {/* 1b. Full-Width Borderless Live Monitor Strip */}
+      {(monitorEnabled || monitorLog.length > 0 || monitorNotice) && (() => {
+        const statusMeta = getMonitorStatusDisplay(monitorStatus);
+        return (
+          <section
+            aria-label="Continuous market monitor"
+            className="w-full bg-[#0D1320]/45"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className={`font-semibold whitespace-nowrap ${statusMeta.className}`}>
+                  {statusMeta.label}
+                </span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="font-[family-name:var(--font-mono)] text-slate-200 tabular-nums whitespace-nowrap">
+                  {pair} {timeframe}
+                </span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="text-slate-400 whitespace-nowrap">
+                  {isSnd ? 'S&D' : 'MS'}
+                </span>
+                {monitorEnabled && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="font-[family-name:var(--font-mono)] text-slate-300 tabular-nums whitespace-nowrap">
+                      Close {monitorCountdown}
+                    </span>
+                  </>
+                )}
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="font-[family-name:var(--font-mono)] text-slate-400 tabular-nums whitespace-nowrap">
+                  {monitorEvalCount} checks
+                </span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="font-[family-name:var(--font-mono)] text-slate-400 tabular-nums whitespace-nowrap">
+                  {monitorAlertsSent} sent
+                </span>
+                {monitorLastTrigger && (
+                  <>
+                    <span aria-hidden="true" className="hidden text-slate-600 lg:inline">·</span>
+                    <span className="hidden truncate text-slate-400 lg:inline">
+                      Last: {monitorLastTrigger}
+                    </span>
+                  </>
+                )}
+                {monitorEnabled && (
+                  <>
+                    <span aria-hidden="true" className="hidden text-slate-600 xl:inline">·</span>
+                    <span className="hidden text-slate-500 xl:inline">
+                      Keep tab open · Telegram BUY/SELL
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div
+                  role="tablist"
+                  aria-label="Minimum confidence for Telegram alerts"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#090D16] p-1"
+                >
+                  {([
+                    { id: 0 as const, label: 'Any' },
+                    { id: 65 as const, label: '65%+' },
+                    { id: 75 as const, label: '75%+' },
+                  ]).map((opt) => {
+                    const active = monitorMinConfidence === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => onChangeMinConfidence(opt.id)}
+                        className={`min-h-[30px] whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors duration-150 ${
+                          active
+                            ? 'bg-slate-800 text-slate-100'
+                            : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setLogOpen((prev) => !prev)}
+                  aria-expanded={logOpen}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
+                >
+                  <span className="tabular-nums">Log ({monitorLog.length})</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                      logOpen ? 'rotate-180 text-sky-400' : 'text-slate-400'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {monitorNotice && (
+              <p className="px-4 pb-3 text-xs text-amber-300/90 sm:px-6">
+                {monitorNotice}
+              </p>
+            )}
+
+            {logOpen && (
+              <div className="w-full pb-3">
+                {monitorLog.length > 0 ? (
+                  <>
+                    <div className="flex items-center justify-between px-4 pb-2 sm:px-6">
+                      <span className="text-[11px] text-slate-500">
+                        Latest {monitorLog.length} monitoring evaluations this session
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onClearMonitorLog}
+                        className="text-[11px] font-medium text-slate-400 transition-colors hover:text-slate-200"
+                      >
+                        Clear log
+                      </button>
+                    </div>
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-[640px] text-left text-xs">
+                        <thead>
+                          <tr className="bg-[#0D1320]/80 text-slate-400">
+                            <th className="py-2 pl-4 pr-3 font-medium sm:pl-6">Time</th>
+                            <th className="py-2 pr-3 font-medium">Trigger</th>
+                            <th className="py-2 pr-3 font-medium">Verdict</th>
+                            <th className="py-2 pr-3 text-right font-medium">Confidence</th>
+                            <th className="py-2 pr-4 font-medium sm:pr-6">Telegram</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {monitorLog.map((entry) => {
+                            const tg = getTelegramOutcomeDisplay(entry.telegram);
+                            return (
+                              <tr
+                                key={entry.id}
+                                className="h-[40px] transition-colors even:bg-white/[0.015] hover:bg-slate-800/35"
+                              >
+                                <td className="py-1.5 pl-4 pr-3 font-[family-name:var(--font-mono)] text-slate-400 tabular-nums whitespace-nowrap sm:pl-6">
+                                  {formatLogTime(entry.timestamp)}
+                                </td>
+                                <td className="py-1.5 pr-3 text-slate-200">
+                                  <span className="text-slate-400">
+                                    {entry.source === 'candle_close' ? 'Close' : 'Event'} ·{' '}
+                                  </span>
+                                  <span>{entry.reason}</span>
+                                </td>
+                                <td
+                                  className={`py-1.5 pr-3 font-semibold whitespace-nowrap ${
+                                    entry.verdict === 'BUY'
+                                      ? 'text-emerald-400'
+                                      : entry.verdict === 'SELL'
+                                        ? 'text-rose-400'
+                                        : entry.verdict === 'ERROR'
+                                          ? 'text-rose-300'
+                                          : 'text-amber-300'
+                                  }`}
+                                >
+                                  {entry.orderType && (entry.verdict === 'BUY' || entry.verdict === 'SELL')
+                                    ? entry.orderType
+                                    : entry.verdict}
+                                </td>
+                                <td className="py-1.5 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-300 tabular-nums whitespace-nowrap">
+                                  {entry.confidence !== null ? `${entry.confidence}%` : '—'}
+                                </td>
+                                <td className="py-1.5 pr-4 whitespace-nowrap sm:pr-6">
+                                  <span className={tg.className}>{tg.label}</span>
+                                  {entry.note && (
+                                    <span className="ml-2 text-slate-500">· {entry.note}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <p className="px-4 py-4 text-xs text-slate-500 sm:px-6">
+                    No monitoring evaluations yet. Triggers fire on new strategy events or candle closes.
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* 2. Full-Width Borderless Signal Execution Ticket */}
       {signal && (
