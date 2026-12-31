@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Maximize2, Minimize2, Settings, X } from 'lucide-react';
+import { Check, ChevronDown, Download, LoaderCircle, Maximize2, Minimize2, Settings, X } from 'lucide-react';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import {
   CandlestickSeries,
@@ -135,6 +135,9 @@ function LiveKlineChartInner({
   sndSnapshot,
   sndOverlayKey,
   initialBars,
+  onDownloadSnapshot,
+  isSnapshotting,
+  barCount,
 }: {
   symbol: string;
   timeframe: string;
@@ -149,6 +152,9 @@ function LiveKlineChartInner({
   structureOverlayKey: string;
   sndSnapshot: SupplyDemandSnapshot | null;
   sndOverlayKey: string;
+  onDownloadSnapshot: () => void;
+  isSnapshotting: boolean;
+  barCount: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<HTMLElement>(null);
@@ -878,10 +884,8 @@ function LiveKlineChartInner({
       } bg-[#0B111D]`}
     >
       <div className="relative flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2">
-        <div className="shrink-0 sm:min-w-0">
+        <div className="flex min-w-0 shrink-0 items-center gap-3 sm:gap-4">
           <PairSelector compact value={symbol} onChange={onPairChange} />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:gap-2">
           <div ref={tfMenuRef} className="relative sm:hidden">
             <button
               ref={tfTriggerRef}
@@ -972,6 +976,8 @@ function LiveKlineChartInner({
               </button>
             ))}
           </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:gap-2">
           <button
             ref={settingsTriggerRef}
             type="button"
@@ -983,6 +989,16 @@ function LiveKlineChartInner({
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <Settings className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onDownloadSnapshot}
+            disabled={barCount < 2 || isSnapshotting}
+            aria-label="Download chart snapshot"
+            title={isSnapshotting ? "Capturing snapshot…" : "Download Snapshot"}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isSnapshotting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           </button>
           <button
             type="button"
@@ -1260,5 +1276,8 @@ export const LiveKlineChart = React.memo(
     previous.sndOverlayKey === next.sndOverlayKey &&
     previous.onPairChange === next.onPairChange &&
     previous.onTimeframeChange === next.onTimeframeChange &&
-    previous.onBarsChange === next.onBarsChange,
+    previous.onBarsChange === next.onBarsChange &&
+    previous.onDownloadSnapshot === next.onDownloadSnapshot &&
+    previous.isSnapshotting === next.isSnapshotting &&
+    previous.barCount === next.barCount,
 );
