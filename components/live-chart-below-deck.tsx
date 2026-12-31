@@ -432,12 +432,35 @@ export function LiveChartBelowDeck({
               ) : signal ? (
                 <>
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Regenerate</span>
+                  <span>Re-Analyze</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Analyze Chart</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => monitorEnabled ? setStopMonitorConfirmOpen(true) : onToggleMonitor()}
+              disabled={!monitorEnabled && !hasEnoughBars}
+              className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-40 ${
+                monitorEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-slate-800/70 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              {monitorEnabled ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  <span>Stop Monitor</span>
+                </>
+              ) : (
+                <>
+                  <Radar className="h-3.5 w-3.5" />
+                  <span>Start Monitor</span>
                 </>
               )}
             </button>
