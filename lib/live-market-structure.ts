@@ -35,6 +35,8 @@ export interface StructureFinding {
   gapAtr?: number;
   displacement?: number;
   structuralContext?: boolean;
+  obOverlap?: boolean;
+  confluenceTier?: 'high' | 'medium' | 'standard';
   wickPrice?: number;
   detail: string;
   timestamp?: number;
@@ -548,7 +550,7 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
             : gapAtr >= 0.55 && displacement >= 0.65
               ? 'strong'
               : 'standard';
-      if (quality === 'tiny') continue;
+      if (quality === 'tiny' || quality === 'small') continue;
       fvgRecords.push({
         ...candidate,
         startTimestamp: first.timestamp,
@@ -577,6 +579,21 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
     const baseDetail = `${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr * 100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement * 100)}%.`;
 
     if (state !== 'filled' && state !== 'invalidated') {
+      const obOverlap = orderBlockFindings.some(
+        (ob) =>
+          ob.direction === record.direction &&
+          ob.zoneLow !== undefined &&
+          ob.zoneHigh !== undefined &&
+          ob.zoneLow <= record.zoneHigh &&
+          ob.zoneHigh >= record.zoneLow,
+      );
+      const confluenceTier: StructureFinding['confluenceTier'] =
+        obOverlap || (record.quality === 'strong' && record.structuralContext)
+          ? 'high'
+          : record.quality === 'strong' || record.structuralContext
+            ? 'medium'
+            : 'standard';
+      const confluenceNote = obOverlap ? ' OB+FVG overlap.' : '';
       lifecycleFindings.push({
         kind: 'FVG',
         direction: record.direction,
@@ -591,7 +608,9 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
         gapAtr: record.gapAtr,
         displacement: record.displacement,
         structuralContext: record.structuralContext,
-        detail: `${baseDetail} ${stateLabel(state)}`,
+        obOverlap,
+        confluenceTier,
+        detail: `${baseDetail}${confluenceNote} ${stateLabel(state)}`,
       });
     }
   }

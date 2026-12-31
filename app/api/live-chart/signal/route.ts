@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       'Weigh newsContext: if imminentHighImpactRisk is true (High-impact USD release within -15m to +60m), strongly prefer HOLD or demand post-release confirmation. Mention unavailability if calendar status is unavailable.',
       'Weigh referenceLevels (Current Day Open/High/Low, PDH/PDL, Weekly Open, PWH/PWL) when present as institutional liquidity magnets and rejection areas. Do not invent any reference level marked null.',
       'Use volatilityContext (Wilder ATR(14), regime, slBuffer035xAtr) to size stop-loss placement beyond genuine invalidation—avoid unrealistically tight stops during Expanding regimes.',
-      'A BOS or CHoCH alone is not an entry. An FVG/Order Block/BPR alone is not an entry. Require coherent directional context, liquidity/structure confirmation, a plausible entry trigger, and clear invalidation.',
+      'A BOS or CHoCH alone is not an entry. An FVG/Order Block/BPR alone is not an entry. Require coherent directional context, liquidity/structure confirmation, a plausible entry trigger, and clear invalidation. Prioritize zones tagged obOverlap or confluenceTier "high" over isolated zones.',
       'Only BUY or SELL when there is a sufficiently clear, actionable setup. Otherwise return HOLD. Prefer HOLD over forcing a trade.',
       'For BUY: stopLoss < entryPrice < TP1 < TP2 < TP3. For SELL: stopLoss > entryPrice > TP1 > TP2 > TP3.',
       'Choose orderType explicitly: MARKET, BUY_LIMIT, SELL_LIMIT, BUY_STOP, or SELL_STOP. MARKET entryPrice must equal currentMarketPrice exactly. Pending entries must be on the correct side of current price.',

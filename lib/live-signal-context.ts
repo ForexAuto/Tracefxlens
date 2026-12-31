@@ -87,6 +87,9 @@ export interface TrimmedStructureSummary {
     zoneHigh?: number;
     zoneState?: string;
     quality?: string;
+    obOverlap?: boolean;
+    structuralContext?: boolean;
+    confluenceTier?: string;
     distanceFromPrice?: number;
     timestamp?: number;
   }>;
@@ -516,16 +519,25 @@ export function trimStructureFindings(
     .slice(0, 5)
     .reverse();
 
+  const confluenceRank = (tier: StructureFinding['confluenceTier']): number => {
+    if (tier === 'high') return 0;
+    if (tier === 'medium') return 1;
+    return 2;
+  };
+
   const activeZones = structure.findings
     .filter(
       (f) =>
         isActiveZone(f) &&
         f.quality !== 'tiny' &&
+        f.quality !== 'small' &&
         (f.kind === 'FVG' || f.kind === 'Order Block' || f.kind === 'BPR')
     )
     .sort((a, b) => {
       const distDiff = distanceToZone(a, currentPrice) - distanceToZone(b, currentPrice);
       if (Math.abs(distDiff) > 1e-9) return distDiff;
+      const confDiff = confluenceRank(a.confluenceTier) - confluenceRank(b.confluenceTier);
+      if (confDiff !== 0) return confDiff;
       return zoneStateRank(a.zoneState) - zoneStateRank(b.zoneState);
     })
     .slice(0, 12);
@@ -562,6 +574,9 @@ export function trimStructureFindings(
         zoneHigh: f.zoneHigh !== undefined ? roundPrice(f.zoneHigh, decimals) : undefined,
         zoneState: f.zoneState,
         quality: f.quality,
+        ...(f.obOverlap ? { obOverlap: true } : {}),
+        ...(f.structuralContext ? { structuralContext: true } : {}),
+        ...(f.confluenceTier ? { confluenceTier: f.confluenceTier } : {}),
         distanceFromPrice: Number.isFinite(dist) ? roundPrice(dist, decimals) : undefined,
         timestamp: f.timestamp,
       };

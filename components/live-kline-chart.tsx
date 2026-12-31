@@ -814,6 +814,7 @@ function LiveKlineChartInner({
         if (
           finding.kind === 'FVG' &&
           finding.quality !== 'tiny' &&
+          finding.quality !== 'small' &&
           layers.fvgs &&
           !finding.mitigated &&
           finding.zoneState !== 'filled' &&
@@ -823,14 +824,23 @@ function LiveKlineChartInner({
           finding.startTimestamp !== undefined &&
           finding.timestamp !== undefined
         ) {
+          const hasObConfluence = Boolean(finding.obOverlap);
           const color =
             finding.direction === 'Bullish'
-              ? 'rgba(52,211,153,.42)'
-              : 'rgba(251,113,133,.42)';
+              ? hasObConfluence
+                ? 'rgba(52,211,153,.72)'
+                : 'rgba(52,211,153,.42)'
+              : hasObConfluence
+                ? 'rgba(251,113,133,.72)'
+                : 'rgba(251,113,133,.42)';
           const fill =
             finding.direction === 'Bullish'
-              ? 'rgba(52,211,153,.10)'
-              : 'rgba(251,113,133,.10)';
+              ? hasObConfluence
+                ? 'rgba(52,211,153,.18)'
+                : 'rgba(52,211,153,.10)'
+              : hasObConfluence
+                ? 'rgba(251,113,133,.18)'
+                : 'rgba(251,113,133,.10)';
           zones.push({
             id: `tracefx-fvg-${findingKey(finding)}`,
             startTime: toUtcSec(finding.startTimestamp),
@@ -844,7 +854,7 @@ function LiveKlineChartInner({
             `tracefx-fvg-tag-${findingKey(finding)}`,
             finding.timestamp,
             finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-            'FVG',
+            hasObConfluence ? 'OB+FVG' : 'FVG',
             finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
           );
         }
