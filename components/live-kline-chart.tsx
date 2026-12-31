@@ -815,8 +815,9 @@ function LiveKlineChartInner({
         if (
           (finding.kind === 'FVG' || finding.kind === 'IFVG') &&
           layers.fvgs &&
-          finding.zoneState === 'fresh' &&
           !finding.mitigated &&
+          finding.zoneState !== 'filled' &&
+          finding.zoneState !== 'invalidated' &&
           finding.zoneHigh !== undefined &&
           finding.zoneLow !== undefined &&
           finding.startTimestamp !== undefined &&
@@ -860,8 +861,9 @@ function LiveKlineChartInner({
         if (
           finding.kind === 'Order Block' &&
           layers.orderBlocks &&
-          finding.zoneState === 'fresh' &&
           !finding.mitigated &&
+          finding.zoneState !== 'filled' &&
+          finding.zoneState !== 'invalidated' &&
           finding.zoneHigh !== undefined &&
           finding.zoneLow !== undefined &&
           finding.startTimestamp !== undefined &&
@@ -889,8 +891,9 @@ function LiveKlineChartInner({
         if (
           finding.kind === 'BPR' &&
           layers.bprs &&
-          finding.zoneState === 'fresh' &&
           !finding.mitigated &&
+          finding.zoneState !== 'filled' &&
+          finding.zoneState !== 'invalidated' &&
           finding.zoneHigh !== undefined &&
           finding.zoneLow !== undefined &&
           finding.startTimestamp !== undefined &&
