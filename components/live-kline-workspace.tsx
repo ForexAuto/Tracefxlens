@@ -60,6 +60,8 @@ export function LiveKlineWorkspace(){
  const [stopConfirmOpen,setStopConfirmOpen]=useState(false);
  const [regenerateConfirmOpen,setRegenerateConfirmOpen]=useState(false);
  const [clearSignalConfirmOpen,setClearSignalConfirmOpen]=useState(false);
+ const [stopMonitorConfirmOpen,setStopMonitorConfirmOpen]=useState(false);
+ const [resetThesisConfirmOpen,setResetThesisConfirmOpen]=useState(false);
  const [signalError,setSignalError]=useState<string|null>(null);
  const [isSnapshotting,setIsSnapshotting]=useState(false);
  const [snapshotError,setSnapshotError]=useState<string|null>(null);
@@ -513,13 +515,15 @@ export function LiveKlineWorkspace(){
     monitorNotice={monitorNotice}
     monitorLog={monitorLog}
     monitorThesis={monitorThesis}
-    onToggleMonitor={handleToggleMonitor}
+    onToggleMonitor={()=>monitorEnabled?setStopMonitorConfirmOpen(true):handleToggleMonitor()}
     onChangeMinConfidence={handleChangeMinConfidence}
     onClearMonitorLog={()=>setMonitorLog([])}
-    onResetMonitorThesis={handleResetMonitorThesis}
+    onResetMonitorThesis={()=>setResetThesisConfirmOpen(true)}
    />
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>
+  <ConfirmDialog open={stopMonitorConfirmOpen} title="Stop Market Monitor?" description={`Monitoring for ${pair} · ${tf} will stop. Your saved thesis and monitoring history will remain available when you start the monitor again.`} confirmLabel="Stop Monitor" cancelLabel="Keep Monitoring" variant="warning" icon={<Radar className="h-4 w-4 text-amber-400"/>} onConfirm={()=>{setStopMonitorConfirmOpen(false);handleToggleMonitor();}} onCancel={()=>setStopMonitorConfirmOpen(false)}/>
+  <ConfirmDialog open={resetThesisConfirmOpen} title="Reset Monitor Thesis?" description={`This will erase the saved ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} thesis and start a fresh opening analysis. Monitoring will remain active if it is currently running.`} confirmLabel="Reset Thesis" cancelLabel="Keep Thesis" variant="danger" icon={<RotateCcw className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setResetThesisConfirmOpen(false);handleResetMonitorThesis();}} onCancel={()=>setResetThesisConfirmOpen(false)}/>
   <ConfirmDialog open={regenerateConfirmOpen} title={`Regenerate ${strategyMode==='snd'?'S&D':'Structure'} Signal?`} description={`This will run a fresh ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} analysis using the latest available candles and replace the current signal for this mode. Your other strategy signal and History remain unchanged.`} confirmLabel="Regenerate Signal" cancelLabel="Keep Current Signal" variant="primary" icon={<RotateCcw className="h-4 w-4 text-sky-400"/>} onConfirm={()=>{setRegenerateConfirmOpen(false);void generateSignal();}} onCancel={()=>setRegenerateConfirmOpen(false)}/>
   <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} signal from this Live Chart workspace and its saved local copy. Your other strategy signal and History remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setSignalError(null);void clearLiveChartSignal(pair,tf,strategyMode);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
  </div>;
