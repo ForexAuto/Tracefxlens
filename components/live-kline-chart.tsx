@@ -213,6 +213,7 @@ function LiveKlineChartInner({
     }
   });
   const [tfMenuOpen, setTfMenuOpen] = useState(false);
+  const [tfMenuPosition, setTfMenuPosition] = useState<{ top: number; left: number; width: number } | null>(null);
   const tfMenuOpenRef = useRef(tfMenuOpen);
   const tfMenuRef = useRef<HTMLDivElement>(null);
   const tfTriggerRef = useRef<HTMLButtonElement>(null);
@@ -890,7 +891,22 @@ function LiveKlineChartInner({
             <button
               ref={tfTriggerRef}
               type="button"
-              onClick={() => setTfMenuOpen((open) => !open)}
+              onClick={() => {
+                if (tfMenuOpen) {
+                  setTfMenuOpen(false);
+                  return;
+                }
+                const rect = tfTriggerRef.current?.getBoundingClientRect();
+                if (rect) {
+                  const left = Math.max(12, rect.left);
+                  setTfMenuPosition({
+                    top: rect.bottom + 8,
+                    left,
+                    width: Math.max(0, Math.min(288, window.innerWidth - left - 12)),
+                  });
+                }
+                setTfMenuOpen(true);
+              }}
               aria-haspopup="listbox"
               aria-expanded={tfMenuOpen}
               aria-label={`Timeframe ${timeframe}, tap to change`}
@@ -903,17 +919,24 @@ function LiveKlineChartInner({
                 }`}
               />
             </button>
-            {tfMenuOpen && (
+            {tfMenuOpen && tfMenuPosition && typeof document !== 'undefined' && createPortal(
               <>
                 <div
                   aria-hidden="true"
                   onClick={() => setTfMenuOpen(false)}
-                  className="fixed inset-0 z-30 bg-black/25 sm:hidden"
+                  className="fixed inset-0 z-[130] bg-black/25 sm:hidden"
                 />
                 <div
+                  ref={tfMenuRef}
                   role="listbox"
                   aria-label="Select chart timeframe"
-                  className="absolute right-0 top-full z-40 mt-2 max-h-[360px] w-48 overflow-y-auto rounded-xl bg-[#0D1320] p-1.5 shadow-2xl ring-1 ring-slate-700/80"
+                  style={{
+                    position: 'fixed',
+                    top: tfMenuPosition.top,
+                    left: tfMenuPosition.left,
+                    width: tfMenuPosition.width,
+                  }}
+                  className="z-[140] max-h-[min(360px,calc(100dvh-6rem))] overflow-y-auto rounded-xl bg-[#0D1320] p-1.5 shadow-2xl ring-1 ring-slate-700/80"
                 >
                   <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
                     Timeframe
@@ -942,11 +965,9 @@ function LiveKlineChartInner({
                             <span className="w-8 font-[family-name:var(--font-mono)] text-xs font-semibold">
                               {option.value}
                             </span>
-                            <span
-                              className={`text-xs ${
-                                active ? 'text-sky-200/80' : 'text-slate-400'
-                              }`}
-                            >
+                            <span className={`text-xs ${
+                              active ? 'text-sky-200/80' : 'text-slate-400'
+                            }`}>
                               {option.label}
                             </span>
                           </div>
@@ -956,8 +977,9 @@ function LiveKlineChartInner({
                     })}
                   </div>
                 </div>
-              </>
-            )}
+              </>,
+              document.body,
+            )}}
           </div>
           <div className="hidden min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none sm:flex">
             {TIMEFRAME_OPTIONS.map(({ value: item }) => (
