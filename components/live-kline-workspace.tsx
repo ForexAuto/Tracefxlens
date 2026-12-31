@@ -33,7 +33,7 @@ import {
 import {downloadDesktopChartSnapshot} from '@/lib/desktop-chart-snapshot';
 import {AppHeaderWithSidebar} from '@/components/navigation-sidebar';
 import {LiveChartBelowDeck} from '@/components/live-chart-below-deck';
-import {recordSignalToHistory} from '@/lib/history-storage';
+import {findSignalHistoryRecord,recordSignalToHistory} from '@/lib/history-storage';
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
 import {loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
@@ -110,7 +110,7 @@ export function LiveKlineWorkspace(){
  useEffect(()=>{
   if(!preferencesLoaded)return;let active=true;
   setSignal(null);setGeneratedAt(null);setIsSavedToHistory(false);setSignalError(null);
-  void loadLiveChartSignal(pair,tf,strategyMode).then(record=>{
+  void loadLiveChartSignal(pair,tf,strategyMode).then(async record=>{
    if(!active)return;
    const savedMem=loadMonitorMemory(pair,tf,strategyMode);
    monitorMemoryRef.current=savedMem;
@@ -118,8 +118,9 @@ export function LiveKlineWorkspace(){
    if(!record)return;
    setSignal(record.signal);
    setGeneratedAt(record.generatedAt);
-   setIsSavedToHistory(false);
-  });
+   const historyRecord=await findSignalHistoryRecord(record.signal,record.generatedAt);
+   if(active)setIsSavedToHistory(Boolean(historyRecord));
+  });;
   return()=>{active=false;};
  },[pair,tf,strategyMode,preferencesLoaded]);
  useEffect(()=>{return()=>{requestRef.current?.abort();monitorAbortRef.current?.abort();};},[]);
