@@ -590,34 +590,18 @@ export function LiveChartBelowDeck({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div
-                  role="tablist"
-                  aria-label="Minimum confidence for Telegram alerts"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#090D16] p-1"
-                >
-                  {([
-                    { id: 0 as const, label: 'Any' },
-                    { id: 65 as const, label: '65%+' },
-                    { id: 75 as const, label: '75%+' },
-                  ]).map((opt) => {
-                    const active = monitorMinConfidence === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => onChangeMinConfidence(opt.id)}
-                        className={`min-h-[30px] whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors duration-150 ${
-                          active
-                            ? 'bg-slate-800 text-slate-100'
-                            : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                <div className="relative inline-flex min-h-[34px] items-center rounded-lg bg-[#090D16] pl-3 pr-8">
+                  <select
+                    aria-label="Minimum confidence for Telegram alerts"
+                    value={monitorMinConfidence}
+                    onChange={(event) => onChangeMinConfidence(Number(event.target.value) as MonitorMinConfidence)}
+                    className="min-h-[34px] appearance-none bg-transparent text-xs font-semibold tabular-nums text-slate-200 outline-none"
+                  >
+                    <option value={0}>Any</option>
+                    <option value={65}>65%</option>
+                    <option value={75}>75%</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" />
                 </div>
 
                 {monitorThesis && (
@@ -786,9 +770,8 @@ export function LiveChartBelowDeck({
                       <p className="px-5 py-12 text-center text-sm text-slate-400">No monitoring evaluations yet. Triggers fire on new strategy events or candle closes.</p>
                     )}
                   </div>
-                  <footer className="flex items-center justify-between gap-3 bg-[#0D1320] px-4 py-3 text-[11px] text-slate-500 sm:px-6">
-                    <span>Times shown in UTC</span>
-                    <button type="button" onClick={() => setLogOpen(false)} className="min-h-[36px] rounded-lg bg-slate-700/70 px-4 text-xs font-semibold text-slate-200 hover:bg-slate-700">Close</button>
+                  <footer className="bg-[#0D1320] px-4 py-3 text-[11px] text-slate-500 sm:px-6">
+                    Times shown in UTC
                   </footer>
                 </section>
               </div>
