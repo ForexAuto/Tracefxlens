@@ -13,6 +13,7 @@ import {
 } from '@/lib/gemini';
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  isSupportedMarketPair,
   type AnalysisMode,
   type AnalyzeStreamEvent,
   DEFAULT_TOP_DOWN_PAIR_ID,
@@ -371,7 +372,10 @@ export async function POST(req: NextRequest) {
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
     analysisMode =
       body.analysisMode === 'top_down_crt' ? 'top_down_crt' : 'single';
-    selectedPair = body.pair || 'EUR/USD';
+    selectedPair = typeof body.pair === 'string' ? body.pair : 'EUR/USD';
+    if (!isSupportedMarketPair(selectedPair)) {
+      return NextResponse.json({ error: 'Choose one of the supported TraceFX market pairs.' }, { status: 400 });
+    }
     rawTopDownPairId =
       typeof body.topDownPairId === 'string'
         ? body.topDownPairId
