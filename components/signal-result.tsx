@@ -53,6 +53,7 @@ interface SignalResultProps {
   onSaveHistory?: () => void;
   isSavingHistory?: boolean;
   isSavedToHistory?: boolean;
+  saveHistoryLabel?: string;
 }
 
 function getSignalMeta(
@@ -190,6 +191,7 @@ export function SignalResult({
   onSaveHistory,
   isSavingHistory = false,
   isSavedToHistory = false,
+  saveHistoryLabel = 'Save to History',
 }: SignalResultProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [auditOpen, setAuditOpen] = useState<boolean>(false);
@@ -513,8 +515,8 @@ export function SignalResult({
                 type="button"
                 onClick={onSaveHistory}
                 disabled={isSavingHistory || isSavedToHistory}
-                aria-label={isSavedToHistory ? 'Saved to History' : 'Save to History'}
-                title={isSavedToHistory ? 'Saved to History' : 'Save to History'}
+                aria-label={isSavedToHistory ? 'Saved' : saveHistoryLabel}
+                title={isSavedToHistory ? 'Saved' : saveHistoryLabel}
                 className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all disabled:cursor-default disabled:opacity-75 ${
                   isSavedToHistory
                     ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
@@ -522,7 +524,7 @@ export function SignalResult({
                 }`}
               >
                 {isSavedToHistory ? <CheckCircle2 className="h-3.5 w-3.5" /> : <BookmarkPlus className={`h-3.5 w-3.5 ${isSavingHistory ? 'animate-pulse' : ''}`} />}
-                <span>{isSavingHistory ? 'Saving…' : isSavedToHistory ? 'Saved' : 'Save to History'}</span>
+                <span>{isSavingHistory ? 'Saving…' : isSavedToHistory ? 'Saved' : saveHistoryLabel}</span>
               </button>
             ) : (
               <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
