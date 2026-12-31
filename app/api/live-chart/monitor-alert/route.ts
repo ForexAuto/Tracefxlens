@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isSupportedMarketPair } from '@/lib/trading-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
   const strategyMode = cleanField(body.strategyMode, 8).toLowerCase();
   const alertKindRaw = cleanField(body.alertKind, 20).toLowerCase() || 'signal';
 
-  if (!/^[A-Z0-9/]{3,16}$/.test(pair) || !VALID_TIMEFRAMES.has(timeframe)) {
+  if (!isSupportedMarketPair(pair) || !VALID_TIMEFRAMES.has(timeframe)) {
     return NextResponse.json({ ok: false, error: 'Unsupported pair or timeframe.' }, { status: 400 });
   }
   if (!VALID_MODES.has(strategyMode)) {
