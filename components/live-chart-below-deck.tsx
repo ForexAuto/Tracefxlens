@@ -23,6 +23,10 @@ import type {
   MonitorMinConfidence,
   MonitorStatus,
   MonitorTelegramOutcome,
+  MonitorThesis,
+  MonitorThesisStatus,
+  MonitorTriggerSource,
+  MonitorWatchCondition,
 } from '@/lib/live-market-monitor';
 import type {
   StrategyMode,
@@ -62,9 +66,11 @@ interface LiveChartBelowDeckProps {
   monitorMinConfidence: MonitorMinConfidence;
   monitorNotice: string | null;
   monitorLog: MonitorLogEntry[];
+  monitorThesis: MonitorThesis | null;
   onToggleMonitor: () => void;
   onChangeMinConfidence: (next: MonitorMinConfidence) => void;
   onClearMonitorLog: () => void;
+  onResetMonitorThesis: () => void;
 }
 
 function formatDistanceLabel(
@@ -241,6 +247,10 @@ function getTelegramOutcomeDisplay(outcome: MonitorTelegramOutcome): { label: st
   switch (outcome) {
     case 'sent':
       return { label: 'Sent', className: 'text-emerald-400' };
+    case 'sent_invalidated':
+      return { label: 'Sent (Invalidated)', className: 'text-rose-400' };
+    case 'sent_flipped':
+      return { label: 'Sent (Flipped)', className: 'text-amber-300' };
     case 'quiet':
       return { label: 'Quiet (HOLD)', className: 'text-slate-500' };
     case 'duplicate':
@@ -251,6 +261,47 @@ function getTelegramOutcomeDisplay(outcome: MonitorTelegramOutcome): { label: st
       return { label: 'Failed', className: 'text-rose-400' };
     default:
       return { label: 'Error', className: 'text-rose-400' };
+  }
+}
+
+function getTriggerSourceLabel(source: MonitorTriggerSource): string {
+  switch (source) {
+    case 'initial':
+      return 'Opening';
+    case 'watch_level':
+      return 'Watch';
+    case 'event':
+      return 'Event';
+    default:
+      return 'Close';
+  }
+}
+
+function getThesisStatusDisplay(status: MonitorThesisStatus): { label: string; className: string } {
+  switch (status) {
+    case 'progressing':
+      return { label: 'Progressing', className: 'text-emerald-400' };
+    case 'fulfilled':
+      return { label: 'Triggered', className: 'text-emerald-300' };
+    case 'invalidated':
+      return { label: 'Invalidated', className: 'text-rose-400' };
+    case 'bias_flipped':
+      return { label: 'Bias flipped', className: 'text-amber-300' };
+    case 'holding':
+      return { label: 'Holding', className: 'text-sky-300' };
+    default:
+      return { label: 'Waiting', className: 'text-slate-300' };
+  }
+}
+
+function formatWatchCondition(condition: MonitorWatchCondition): string {
+  switch (condition) {
+    case 'cross_above':
+      return 'Above';
+    case 'cross_below':
+      return 'Below';
+    default:
+      return 'Touch';
   }
 }
 
@@ -281,9 +332,11 @@ export function LiveChartBelowDeck({
   monitorMinConfidence,
   monitorNotice,
   monitorLog,
+  monitorThesis,
   onToggleMonitor,
   onChangeMinConfidence,
   onClearMonitorLog,
+  onResetMonitorThesis,
 }: LiveChartBelowDeckProps) {
   const [deckOpen, setDeckOpen] = useState(true);
   const [logOpen, setLogOpen] = useState(false);
@@ -476,9 +529,10 @@ export function LiveChartBelowDeck({
         )}
       </section>
 
-      {/* 1b. Full-Width Borderless Live Monitor Strip */}
-      {(monitorEnabled || monitorLog.length > 0 || monitorNotice) && (() => {
+      {/* 1b. Full-Width Borderless Live Monitor Strip + Living Thesis */}
+      {(monitorEnabled || monitorThesis || monitorLog.length > 0 || monitorNotice) && (() => {
         const statusMeta = getMonitorStatusDisplay(monitorStatus);
+        const thesisMeta = monitorThesis ? getThesisStatusDisplay(monitorThesis.status) : null;
         return (
           <section
             aria-label="Continuous market monitor"
@@ -525,7 +579,7 @@ export function LiveChartBelowDeck({
                   <>
                     <span aria-hidden="true" className="hidden text-slate-600 xl:inline">·</span>
                     <span className="hidden text-slate-500 xl:inline">
-                      Keep tab open · Telegram BUY/SELL
+                      Keep tab open · Telegram alerts
                     </span>
                   </>
                 )}
@@ -562,6 +616,18 @@ export function LiveChartBelowDeck({
                   })}
                 </div>
 
+                {monitorThesis && (
+                  <button
+                    type="button"
+                    onClick={onResetMonitorThesis}
+                    disabled={monitorStatus === 'evaluating'}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reset Thesis</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setLogOpen((prev) => !prev)}
@@ -584,8 +650,87 @@ export function LiveChartBelowDeck({
               </p>
             )}
 
+            {/* Borderless Living Thesis Band */}
+            {monitorThesis && thesisMeta && (
+              <div className="w-full bg-[#090D16]/45 px-4 py-3.5 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium text-slate-400">Thesis</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span
+                      className={`font-semibold ${
+                        monitorThesis.bias === 'Bullish'
+                          ? 'text-emerald-400'
+                          : monitorThesis.bias === 'Bearish'
+                            ? 'text-rose-400'
+                            : 'text-slate-200'
+                      }`}
+                    >
+                      {monitorThesis.bias}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className={`font-medium ${thesisMeta.className}`}>
+                      {thesisMeta.label}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="font-[family-name:var(--font-mono)] text-slate-400 tabular-nums">
+                      Check #{monitorThesis.checkCount}
+                    </span>
+                  </div>
+                  <span className="font-[family-name:var(--font-mono)] text-[11px] text-slate-500 tabular-nums">
+                    Updated {formatLogTime(monitorThesis.updatedAt)}
+                  </span>
+                </div>
+
+                <p className="mt-2 max-w-[92ch] text-xs leading-relaxed text-slate-200">
+                  {monitorThesis.summary}
+                </p>
+
+                <div className="mt-2.5 grid grid-cols-1 gap-x-8 gap-y-2 text-xs md:grid-cols-3">
+                  <div>
+                    <span className="text-slate-500">What changed: </span>
+                    <span className="text-slate-300">{monitorThesis.deltaNote}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Waiting for: </span>
+                    <span className="text-sky-200">{monitorThesis.waitingFor}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Invalidation: </span>
+                    <span className="text-amber-300/90 font-[family-name:var(--font-mono)] tabular-nums">
+                      {monitorThesis.invalidationPrice !== null
+                        ? `${formatStructurePrice(monitorThesis.invalidationPrice, precision)} · `
+                        : ''}
+                    </span>
+                    <span className="text-slate-300">{monitorThesis.invalidationNote}</span>
+                  </div>
+                </div>
+
+                {monitorThesis.watchLevels.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span className="text-slate-500">Watch levels:</span>
+                    {monitorThesis.watchLevels.map((wl, idx) => (
+                      <React.Fragment key={wl.id}>
+                        {idx > 0 && <span aria-hidden="true" className="text-slate-700">·</span>}
+                        <span
+                          className={`font-[family-name:var(--font-mono)] tabular-nums ${
+                            wl.triggered ? 'text-slate-500 line-through' : 'text-slate-200'
+                          }`}
+                        >
+                          {formatWatchCondition(wl.condition)} {formatStructurePrice(wl.price, precision)}
+                          <span className="ml-1 font-sans text-slate-400">
+                            ({wl.label}{wl.triggered ? ' · hit' : ''})
+                          </span>
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {logOpen && (
-              <div className="w-full pb-3">
+              <div className="w-full py-3">
                 {monitorLog.length > 0 ? (
                   <>
                     <div className="flex items-center justify-between px-4 pb-2 sm:px-6">
@@ -624,7 +769,7 @@ export function LiveChartBelowDeck({
                                 </td>
                                 <td className="py-1.5 pr-3 text-slate-200">
                                   <span className="text-slate-400">
-                                    {entry.source === 'candle_close' ? 'Close' : 'Event'} ·{' '}
+                                    {getTriggerSourceLabel(entry.source)} ·{' '}
                                   </span>
                                   <span>{entry.reason}</span>
                                 </td>

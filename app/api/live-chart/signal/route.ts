@@ -6,6 +6,18 @@ import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/l
 import { analyzeMarketStructure, type MarketCandle } from '@/lib/live-market-structure';
 import { analyzeSupplyDemand, type StrategyMode } from '@/lib/live-supply-demand';
 import {
+  computeThesisTransition,
+  MAX_RECENT_CHECKS,
+  MAX_WATCH_LEVELS,
+  type MonitorCheckSummary,
+  type MonitorThesis,
+  type MonitorThesisBias,
+  type MonitorThesisStatus,
+  type MonitorThesisTransition,
+  type MonitorWatchCondition,
+  type MonitorWatchLevel,
+} from '@/lib/live-market-monitor';
+import {
   buildMacroNewsContext,
   buildReferenceLevelsContext,
   buildSessionContext,
@@ -45,6 +57,136 @@ async function collect(stream: AsyncIterable<string>): Promise<string> {
   return output;
 }
 
+const VALID_BIASES = new Set<MonitorThesisBias>(['Bullish', 'Bearish', 'Neutral']);
+const VALID_THESIS_STATUSES = new Set<MonitorThesisStatus>([
+  'waiting',
+  'holding',
+  'progressing',
+  'invalidated',
+  'bias_flipped',
+  'fulfilled',
+]);
+const VALID_WATCH_CONDITIONS = new Set<MonitorWatchCondition>([
+  'cross_above',
+  'cross_below',
+  'touch',
+]);
+
+function normalizeBias(value: unknown, fallback: MonitorThesisBias = 'Neutral'): MonitorThesisBias {
+  if (typeof value === 'string') {
+    const lower = value.trim().toLowerCase();
+    if (lower.includes('bull') || lower.includes('demand')) return 'Bullish';
+    if (lower.includes('bear') || lower.includes('supply')) return 'Bearish';
+    if (lower.includes('neut') || lower.includes('rang') || lower.includes('balanc')) return 'Neutral';
+  }
+  return VALID_BIASES.has(fallback) ? fallback : 'Neutral';
+}
+
+function normalizeThesisStatus(value: unknown, fallback: MonitorThesisStatus = 'waiting'): MonitorThesisStatus {
+  if (typeof value === 'string') {
+    const norm = value.trim().toLowerCase().replace(/[\s-]+/g, '_') as MonitorThesisStatus;
+    if (VALID_THESIS_STATUSES.has(norm)) return norm;
+  }
+  return fallback;
+}
+
+function parseWatchLevels(raw: unknown, currentPrice: number): MonitorWatchLevel[] {
+  if (!Array.isArray(raw)) return [];
+  const levels: MonitorWatchLevel[] = [];
+  for (let i = 0; i < raw.length && levels.length < MAX_WATCH_LEVELS; i++) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const priceNum = Number(String(item.price ?? '').replace(/[^0-9.-]/g, ''));
+    if (!Number.isFinite(priceNum) || priceNum <= 0) continue;
+    // Reject absurdly distant hallucinated levels (> 25% away)
+    if (currentPrice > 0 && Math.abs(priceNum - currentPrice) / currentPrice > 0.25) continue;
+    const rawCond = typeof item.condition === 'string'
+      ? item.condition.trim().toLowerCase().replace(/[\s-]+/g, '_')
+      : 'touch';
+    const condition: MonitorWatchCondition = VALID_WATCH_CONDITIONS.has(rawCond as MonitorWatchCondition)
+      ? rawCond as MonitorWatchCondition
+      : 'touch';
+    const label = cleanText(item.label, `${condition} level`).slice(0, 64);
+    levels.push({
+      id: `wl-${priceNum.toFixed(5)}-${condition}`,
+      price: priceNum,
+      condition,
+      label,
+      triggered: false,
+    });
+  }
+  return levels;
+}
+
+interface IncomingMonitorContext {
+  phase: 'initial' | 'follow_up';
+  triggerReason: string;
+  previousThesis: MonitorThesis | null;
+  recentChecks: MonitorCheckSummary[];
+}
+
+function parseMonitorContext(raw: unknown): IncomingMonitorContext | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const phase: 'initial' | 'follow_up' = obj.phase === 'follow_up' ? 'follow_up' : 'initial';
+  const triggerReason = cleanText(obj.triggerReason, phase === 'initial' ? 'Opening monitor baseline' : 'Scheduled review').slice(0, 140);
+  let previousThesis: MonitorThesis | null = null;
+  if (phase === 'follow_up' && obj.previousThesis && typeof obj.previousThesis === 'object') {
+    const pt = obj.previousThesis as Record<string, unknown>;
+    previousThesis = {
+      revision: Number.isFinite(Number(pt.revision)) ? Math.max(1, Math.round(Number(pt.revision))) : 1,
+      openedAt: Number.isFinite(Number(pt.openedAt)) ? Number(pt.openedAt) : Date.now(),
+      updatedAt: Number.isFinite(Number(pt.updatedAt)) ? Number(pt.updatedAt) : Date.now(),
+      checkCount: Number.isFinite(Number(pt.checkCount)) ? Math.max(1, Math.round(Number(pt.checkCount))) : 1,
+      bias: normalizeBias(pt.bias, 'Neutral'),
+      status: normalizeThesisStatus(pt.status, 'waiting'),
+      summary: cleanText(pt.summary, '').slice(0, 320),
+      waitingFor: cleanText(pt.waitingFor, '').slice(0, 220),
+      deltaNote: cleanText(pt.deltaNote, '').slice(0, 220),
+      invalidationPrice: Number.isFinite(Number(pt.invalidationPrice)) && Number(pt.invalidationPrice) > 0
+        ? Number(pt.invalidationPrice)
+        : null,
+      invalidationNote: cleanText(pt.invalidationNote, '').slice(0, 220),
+      watchLevels: Array.isArray(pt.watchLevels) ? pt.watchLevels.slice(0, MAX_WATCH_LEVELS) as MonitorWatchLevel[] : [],
+    };
+  }
+  const recentChecks: MonitorCheckSummary[] = Array.isArray(obj.recentChecks)
+    ? (obj.recentChecks as Record<string, unknown>[]).slice(-MAX_RECENT_CHECKS).map((item) => ({
+        timestamp: Number.isFinite(Number(item.timestamp)) ? Number(item.timestamp) : Date.now(),
+        source: (item.source === 'initial' || item.source === 'watch_level' || item.source === 'event' || item.source === 'candle_close')
+          ? item.source
+          : 'candle_close',
+        triggerReason: cleanText(item.triggerReason, '').slice(0, 120),
+        price: Number.isFinite(Number(item.price)) ? Number(item.price) : 0,
+        verdict: item.verdict === 'BUY' || item.verdict === 'SELL' ? item.verdict : 'HOLD',
+        bias: normalizeBias(item.bias, 'Neutral'),
+        thesisStatus: normalizeThesisStatus(item.thesisStatus, 'waiting'),
+        note: cleanText(item.note, '').slice(0, 180),
+      }))
+    : [];
+  return { phase, triggerReason, previousThesis, recentChecks };
+}
+
+function buildMonitorPromptAppendix(monitorContext: IncomingMonitorContext): string[] {
+  const lines = [
+    '',
+    'STATEFUL CONTINUOUS MONITORING MODE:',
+    monitorContext.phase === 'initial'
+      ? 'This is the OPENING BASELINE analysis when the trader activated continuous monitoring. Establish a clear, disciplined thesis, define your invalidation price, state exactly what confirmation you are waiting for, and provide up to 4 actionable numeric watchLevels that should wake you up next.'
+      : `This is a FOLLOW-UP thesis review (wake trigger: "${monitorContext.triggerReason}"). Carry forward your previousThesis and recentChecks below. Compare current price/evidence directly against your prior plan. Do NOT flip bias arbitrarily without clear invalidation or structural confirmation. Explain exactly what changed since the last check in deltaNote, update status ("waiting", "holding", "progressing", "invalidated", "bias_flipped", or "fulfilled"), and refresh watchLevels for the next wake-up.`,
+    'Include one extra key in your JSON output named "monitorThesis" with shape:',
+    '{ "bias": "Bullish" | "Bearish" | "Neutral", "status": "waiting" | "holding" | "progressing" | "invalidated" | "bias_flipped" | "fulfilled", "summary": "1-2 concise sentences", "waitingFor": "exact confirmation or level you are waiting for", "deltaNote": "what changed since the previous check (or opening baseline note)", "invalidationPrice": number | null, "invalidationNote": "short invalidation condition", "watchLevels": [{ "price": number, "condition": "cross_above" | "cross_below" | "touch", "label": "short label (max 45 chars)" }] }',
+    'Rules for watchLevels: maximum 4 levels, numeric prices only near current market structure/zones (e.g. proximal zone edge, swing high/low, invalidation level). Never invent distant prices.',
+  ];
+  if (monitorContext.phase === 'follow_up' && monitorContext.previousThesis) {
+    lines.push(
+      `previousThesis: ${JSON.stringify(monitorContext.previousThesis)}`,
+      `recentChecks: ${JSON.stringify(monitorContext.recentChecks)}`,
+    );
+  }
+  return lines;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -52,6 +194,7 @@ export async function POST(request: NextRequest) {
     const timeframe = typeof body.timeframe === 'string' ? body.timeframe.trim().toUpperCase() : '';
     const selectedModel: ModelCode = MODEL_CODES.includes(body.selectedModel) ? body.selectedModel : 'FB';
     const strategyMode: StrategyMode = body.strategyMode === 'snd' ? 'snd' : 'ms';
+    const monitorContext = parseMonitorContext(body.monitorContext);
     if (!/^[A-Z0-9/]{3,16}$/.test(pair) || !TIMEFRAME_MS[timeframe]) {
       return NextResponse.json({ error: 'Choose a supported market pair and timeframe.' }, { status: 400 });
     }
@@ -160,6 +303,7 @@ export async function POST(request: NextRequest) {
           supplyDemandContext,
           recentCandles,
         }),
+        ...(monitorContext ? buildMonitorPromptAppendix(monitorContext) : []),
       ].join('\n');
 
       instructions = 'You are TraceFX Lens Supply & Demand analyst. Evaluate strictly via base-and-departure Supply & Demand rules (RBR, DBD, RBD, DBR), freshness, curve location, and opposing-zone room. Do not mix ICT/BOS/FVG logic or invent higher-timeframe bias. If data is stale, liquidity is closed/thin, High-impact news is imminent, or profit margin is squeezed, return HOLD. Output strict JSON only.';
@@ -203,6 +347,7 @@ export async function POST(request: NextRequest) {
           deterministicStructure,
           recentCandles,
         }),
+        ...(monitorContext ? buildMonitorPromptAppendix(monitorContext) : []),
       ].join('\n');
 
       instructions = 'You are TraceFX Lens signal analyst. Be conservative, price-precise and internally consistent. Do not fabricate evidence or higher-timeframe bias. If data is stale, liquidity is closed/thin, High-impact news is imminent, or the setup is unclear, return HOLD. Output strict JSON only.';
@@ -307,6 +452,53 @@ export async function POST(request: NextRequest) {
           : 'A close through the structural invalidation level.',
       ),
     };
+    let monitorThesis: MonitorThesis | undefined;
+    let thesisTransition: MonitorThesisTransition | undefined;
+    if (monitorContext) {
+      const rawThesis = (raw.monitorThesis && typeof raw.monitorThesis === 'object' && !Array.isArray(raw.monitorThesis))
+        ? raw.monitorThesis as Record<string, unknown>
+        : {};
+      const defaultBias: MonitorThesisBias = signalType === 'BUY'
+        ? 'Bullish'
+        : signalType === 'SELL'
+          ? 'Bearish'
+          : normalizeBias(defaultBiasLabel, 'Neutral');
+      const nextBias = normalizeBias(rawThesis.bias, defaultBias);
+      const defaultStatus: MonitorThesisStatus = signalType !== 'HOLD'
+        ? 'fulfilled'
+        : monitorContext.phase === 'initial'
+          ? 'waiting'
+          : 'holding';
+      const nextStatus = normalizeThesisStatus(rawThesis.status, defaultStatus);
+      const invPriceRaw = Number(String(rawThesis.invalidationPrice ?? '').replace(/[^0-9.-]/g, ''));
+      const invalidationPrice =
+        Number.isFinite(invPriceRaw) && invPriceRaw > 0 && Math.abs(invPriceRaw - last.close) / last.close <= 0.25
+          ? invPriceRaw
+          : null;
+      const prev = monitorContext.previousThesis;
+      const parsedWatches = parseWatchLevels(rawThesis.watchLevels, last.close);
+      thesisTransition = computeThesisTransition(prev, nextBias, nextStatus);
+      monitorThesis = {
+        revision: prev ? prev.revision + 1 : 1,
+        openedAt: prev ? prev.openedAt : nowMs,
+        updatedAt: nowMs,
+        checkCount: prev ? prev.checkCount + 1 : 1,
+        bias: nextBias,
+        status: thesisTransition === 'bias_flipped' ? 'bias_flipped' : thesisTransition === 'invalidated' ? 'invalidated' : nextStatus,
+        summary: cleanText(rawThesis.summary, response.marketStructure).slice(0, 320),
+        waitingFor: cleanText(rawThesis.waitingFor, response.entryTriggerNote).slice(0, 220),
+        deltaNote: cleanText(
+          rawThesis.deltaNote,
+          monitorContext.phase === 'initial'
+            ? 'Opening baseline thesis established.'
+            : 'Reviewed against live price action and active zones.',
+        ).slice(0, 220),
+        invalidationPrice,
+        invalidationNote: cleanText(rawThesis.invalidationNote, response.invalidationCondition).slice(0, 220),
+        watchLevels: parsedWatches.length > 0 ? parsedWatches : (prev?.watchLevels.filter((w) => !w.triggered) ?? []),
+      };
+    }
+
     return NextResponse.json({
       signal: response,
       strategyMode,
@@ -317,6 +509,7 @@ export async function POST(request: NextRequest) {
       candleCount: candles.length,
       latestCandleTimestamp: last.timestamp,
       dataAgeSeconds: Math.round(ageMs / 1000),
+      ...(monitorThesis ? { monitorThesis, thesisTransition } : {}),
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Signal generation failed.';

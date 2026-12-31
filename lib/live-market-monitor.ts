@@ -19,19 +19,77 @@ export type MonitorStatus =
   | 'paused';
 
 export type MonitorMinConfidence = 0 | 65 | 75;
-export type MonitorTriggerSource = 'event' | 'candle_close';
+export type MonitorTriggerSource = 'initial' | 'watch_level' | 'event' | 'candle_close';
 export type MonitorTelegramOutcome =
   | 'sent'
+  | 'sent_invalidated'
+  | 'sent_flipped'
   | 'quiet'
   | 'duplicate'
   | 'below_gate'
   | 'failed'
   | 'error';
 
+export type MonitorThesisBias = 'Bullish' | 'Bearish' | 'Neutral';
+export type MonitorThesisStatus =
+  | 'waiting'
+  | 'holding'
+  | 'progressing'
+  | 'invalidated'
+  | 'bias_flipped'
+  | 'fulfilled';
+export type MonitorThesisTransition =
+  | 'initial'
+  | 'holding'
+  | 'invalidated'
+  | 'bias_flipped'
+  | 'fulfilled';
+export type MonitorWatchCondition = 'cross_above' | 'cross_below' | 'touch';
+
+export interface MonitorWatchLevel {
+  id: string;
+  price: number;
+  condition: MonitorWatchCondition;
+  label: string;
+  triggered?: boolean;
+}
+
+export interface MonitorThesis {
+  revision: number;
+  openedAt: number;
+  updatedAt: number;
+  checkCount: number;
+  bias: MonitorThesisBias;
+  status: MonitorThesisStatus;
+  summary: string;
+  waitingFor: string;
+  deltaNote: string;
+  invalidationPrice: number | null;
+  invalidationNote: string;
+  watchLevels: MonitorWatchLevel[];
+}
+
+export interface MonitorCheckSummary {
+  timestamp: number;
+  source: MonitorTriggerSource;
+  triggerReason: string;
+  price: number;
+  verdict: 'BUY' | 'SELL' | 'HOLD';
+  bias: MonitorThesisBias;
+  thesisStatus: MonitorThesisStatus;
+  note: string;
+}
+
+export interface MonitorMemoryRecord {
+  thesis: MonitorThesis;
+  recentChecks: MonitorCheckSummary[];
+}
+
 export interface MonitorTrigger {
   source: MonitorTriggerSource;
   reason: string;
   timestamp: number;
+  watchLevelId?: string;
 }
 
 export interface MonitorLogEntry {
@@ -42,6 +100,7 @@ export interface MonitorLogEntry {
   verdict: 'BUY' | 'SELL' | 'HOLD' | 'ERROR';
   orderType?: string;
   confidence: number | null;
+  transition?: MonitorThesisTransition;
   telegram: MonitorTelegramOutcome;
   note?: string;
 }
@@ -49,6 +108,7 @@ export interface MonitorLogEntry {
 export interface MonitorBaseline {
   strategyMode: StrategyMode;
   lastTimestamp: number;
+  lastPrice: number;
   seenMsEvents: Set<string>;
   insideMsZones: Set<string>;
   seenSndZoneIds: Set<string>;
@@ -71,6 +131,113 @@ export const EVENT_COOLDOWN_MS = 120_000;
 export const CANDLE_CLOSE_MIN_GAP_MS = 30_000;
 export const ALERT_DEDUP_WINDOW_MS = 30 * 60_000;
 export const MAX_MONITOR_LOG_ENTRIES = 30;
+export const MAX_RECENT_CHECKS = 5;
+export const MAX_WATCH_LEVELS = 4;
+
+const MONITOR_MEMORY_PREFIX = 'tracefx_monitor_memory_v1:';
+
+export function monitorMemoryKey(
+  pair: string,
+  timeframe: string,
+  strategyMode: StrategyMode,
+): string {
+  return `${MONITOR_MEMORY_PREFIX}${pair.toUpperCase()}:${timeframe.toUpperCase()}:${strategyMode}`;
+}
+
+export function loadMonitorMemory(
+  pair: string,
+  timeframe: string,
+  strategyMode: StrategyMode,
+): MonitorMemoryRecord | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(monitorMemoryKey(pair, timeframe, strategyMode));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<MonitorMemoryRecord>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.thesis) return null;
+    const t = parsed.thesis;
+    if (
+      typeof t.revision !== 'number' ||
+      typeof t.summary !== 'string' ||
+      !['Bullish', 'Bearish', 'Neutral'].includes(t.bias)
+    ) {
+      return null;
+    }
+    const recentChecks = Array.isArray(parsed.recentChecks)
+      ? parsed.recentChecks.slice(-MAX_RECENT_CHECKS)
+      : [];
+    return {
+      thesis: {
+        ...t,
+        watchLevels: Array.isArray(t.watchLevels) ? t.watchLevels.slice(0, MAX_WATCH_LEVELS) : [],
+      },
+      recentChecks,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveMonitorMemory(
+  pair: string,
+  timeframe: string,
+  strategyMode: StrategyMode,
+  record: MonitorMemoryRecord,
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const normalized: MonitorMemoryRecord = {
+      thesis: {
+        ...record.thesis,
+        watchLevels: record.thesis.watchLevels.slice(0, MAX_WATCH_LEVELS),
+      },
+      recentChecks: record.recentChecks.slice(-MAX_RECENT_CHECKS),
+    };
+    window.localStorage.setItem(
+      monitorMemoryKey(pair, timeframe, strategyMode),
+      JSON.stringify(normalized),
+    );
+  } catch {
+    // Storage may be unavailable or full.
+  }
+}
+
+export function clearMonitorMemory(
+  pair: string,
+  timeframe: string,
+  strategyMode: StrategyMode,
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(monitorMemoryKey(pair, timeframe, strategyMode));
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+export function computeThesisTransition(
+  previous: Pick<MonitorThesis, 'bias' | 'status'> | null | undefined,
+  nextBias: MonitorThesisBias,
+  nextStatus: MonitorThesisStatus,
+): MonitorThesisTransition {
+  if (!previous) return 'initial';
+  if (nextStatus === 'fulfilled') return 'fulfilled';
+  if (nextStatus === 'invalidated' && previous.status !== 'invalidated') {
+    return 'invalidated';
+  }
+  if (
+    previous.bias !== nextBias &&
+    ((previous.bias === 'Bullish' && nextBias === 'Bearish') ||
+      (previous.bias === 'Bearish' && nextBias === 'Bullish') ||
+      nextStatus === 'bias_flipped')
+  ) {
+    return 'bias_flipped';
+  }
+  if (nextStatus === 'bias_flipped' && previous.status !== 'bias_flipped') {
+    return 'bias_flipped';
+  }
+  return 'holding';
+}
 
 function isPriceInsideZone(price: number, low: number | undefined, high: number | undefined): boolean {
   if (!Number.isFinite(price) || typeof low !== 'number' || typeof high !== 'number') return false;
@@ -173,6 +340,7 @@ export function buildMonitorBaseline(
   return {
     strategyMode,
     lastTimestamp,
+    lastPrice,
     seenMsEvents: ms.seenEvents,
     insideMsZones: ms.insideZones,
     seenSndZoneIds: snd.seenIds,
@@ -180,6 +348,39 @@ export function buildMonitorBaseline(
     nearestDemandId: snd.nearestDemandId,
     nearestSupplyId: snd.nearestSupplyId,
   };
+}
+
+function checkWatchLevelHit(
+  watchLevels: MonitorWatchLevel[] | undefined,
+  prevPrice: number,
+  currentPrice: number,
+  atrHint: number,
+  precision: number,
+): MonitorWatchLevel | null {
+  if (!watchLevels || watchLevels.length === 0) return null;
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+  const tolerance = Math.max(
+    Number.isFinite(atrHint) && atrHint > 0 ? atrHint * 0.15 : 0,
+    currentPrice * 0.0005,
+  );
+  const hadPrev = Number.isFinite(prevPrice) && prevPrice > 0;
+
+  for (const level of watchLevels) {
+    if (level.triggered || !Number.isFinite(level.price) || level.price <= 0) continue;
+    const hit =
+      level.condition === 'cross_above'
+        ? hadPrev && prevPrice < level.price && currentPrice >= level.price
+        : level.condition === 'cross_below'
+          ? hadPrev && prevPrice > level.price && currentPrice <= level.price
+          : Math.abs(currentPrice - level.price) <= tolerance;
+    if (hit) {
+      return {
+        ...level,
+        label: level.label || level.price.toFixed(precision),
+      };
+    }
+  }
+  return null;
 }
 
 export function detectMonitorTrigger(
@@ -190,6 +391,10 @@ export function detectMonitorTrigger(
   structure: MarketStructureSnapshot | null,
   sndSnapshot: SupplyDemandSnapshot | null,
   nowMs: number,
+  options?: {
+    watchLevels?: MonitorWatchLevel[];
+    precision?: number;
+  },
 ): {
   stale: boolean;
   trigger: MonitorTrigger | null;
@@ -210,9 +415,34 @@ export function detectMonitorTrigger(
   }
 
   const candleClosed = last.timestamp > baseline.lastTimestamp && baseline.lastTimestamp > 0;
+  const precision = options?.precision ?? 2;
+  const atrHint = sndSnapshot?.atr14 ?? 0;
   let trigger: MonitorTrigger | null = null;
 
-  if (strategyMode === 'ms') {
+  // 0. Model-defined watch levels have highest priority
+  const hitWatch = checkWatchLevelHit(
+    options?.watchLevels,
+    baseline.lastPrice,
+    last.close,
+    atrHint,
+    precision,
+  );
+  if (hitWatch) {
+    const condLabel =
+      hitWatch.condition === 'cross_above'
+        ? 'Above'
+        : hitWatch.condition === 'cross_below'
+          ? 'Below'
+          : 'Touch';
+    trigger = {
+      source: 'watch_level',
+      reason: `${condLabel} ${hitWatch.price.toFixed(precision)} · ${hitWatch.label}`,
+      timestamp: nowMs,
+      watchLevelId: hitWatch.id,
+    };
+  }
+
+  if (!trigger && strategyMode === 'ms') {
     const ms = collectMsState(structure, last.close);
 
     // 1. New confirmed BOS / CHoCH / Liquidity sweep
@@ -239,7 +469,7 @@ export function detectMonitorTrigger(
         };
       }
     }
-  } else {
+  } else if (!trigger) {
     const snd = collectSndState(sndSnapshot, last.close);
 
     // 1. Price tapped/entered an active Demand or Supply zone (fresh preferred)
