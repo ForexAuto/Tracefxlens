@@ -804,6 +804,7 @@ export function LiveChartBelowDeck({
             onSaveHistory={onSaveHistory}
             isSavingHistory={isSavingHistory}
             isSavedToHistory={isSavedToHistory}
+            saveHistoryLabel="Save"
           />
           {generatedAt && (
             <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
