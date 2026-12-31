@@ -53,7 +53,6 @@ interface LiveChartBelowDeckProps {
   isSavedToHistory: boolean;
   isGenerating: boolean;
   signalError: string | null;
-  isSnapshotting: boolean;
   snapshotError: string | null;
   onPrimaryAction: () => void;
   onRequestClearSignal: () => void;
@@ -321,11 +320,9 @@ export function LiveChartBelowDeck({
   isSavedToHistory,
   isGenerating,
   signalError,
-  isSnapshotting,
   snapshotError,
   onPrimaryAction,
   onRequestClearSignal,
-  onDownloadSnapshot,
   onRetrySignal,
   monitorEnabled,
   monitorStatus,
