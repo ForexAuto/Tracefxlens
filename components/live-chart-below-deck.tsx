@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   Activity,
@@ -305,6 +306,147 @@ function formatWatchCondition(condition: MonitorWatchCondition): string {
   }
 }
 
+const ANALYZING_STEPS_SND = [
+  'Reading recent candle structure and volatility',
+  'Mapping fresh and tested demand & supply bases',
+  'Checking curve location and room to opposing zones',
+  'Reviewing active trading session and upcoming news',
+  'Finalizing entry, stop loss, and target levels',
+] as const;
+
+const ANALYZING_STEPS_MS = [
+  'Reading recent candle structure and volatility',
+  'Tracing swing highs, lows, BOS, and CHoCH breaks',
+  'Checking liquidity sweeps, FVGs, and order blocks',
+  'Reviewing active trading session and upcoming news',
+  'Finalizing entry, stop loss, and target levels',
+] as const;
+
+const ANALYZING_STAGE_WIDTHS = [24, 44, 62, 78, 92] as const;
+const ANALYZING_STEP_INTERVAL_MS = 2800;
+
+function formatElapsedTime(elapsedMs: number): string {
+  const totalSeconds = Math.floor(elapsedMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function LiveAnalyzingPanel({
+  pair,
+  timeframe,
+  modeLabel,
+  isSnd,
+}: {
+  pair: string;
+  timeframe: string;
+  modeLabel: string;
+  isSnd: boolean;
+}) {
+  const prefersReducedMotion = useReducedMotion();
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const steps = isSnd ? ANALYZING_STEPS_SND : ANALYZING_STEPS_MS;
+
+  useEffect(() => {
+    const startTime = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedMs(Date.now() - startTime);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const stepIndex = Math.min(
+    steps.length - 1,
+    Math.floor(elapsedMs / ANALYZING_STEP_INTERVAL_MS),
+  );
+  const progressPct = ANALYZING_STAGE_WIDTHS[stepIndex] ?? 92;
+
+  return (
+    <motion.section
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+      aria-label={`Analyzing ${pair} ${timeframe} ${modeLabel}`}
+      aria-busy="true"
+      aria-live="polite"
+      className="w-full bg-[#0D1320]/70 px-4 py-4 sm:px-6 sm:py-5"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
+          <span className="font-[family-name:var(--font-display)] font-semibold tracking-tight text-slate-100">
+            Analyzing
+          </span>
+          <span className="font-[family-name:var(--font-mono)] font-semibold text-sky-300 tabular-nums">
+            {pair}
+          </span>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span className="font-[family-name:var(--font-mono)] text-xs text-slate-300 tabular-nums">
+            {timeframe}
+          </span>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span className="text-xs text-slate-400">{modeLabel}</span>
+        </div>
+
+        <span
+          aria-label={`Elapsed time ${formatElapsedTime(elapsedMs)}`}
+          className="shrink-0 font-[family-name:var(--font-mono)] text-sm font-semibold tabular-nums text-sky-300"
+        >
+          {formatElapsedTime(elapsedMs)}
+        </span>
+      </div>
+
+      <div
+        role="progressbar"
+        aria-label="Chart analysis progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progressPct}
+        className="relative mt-3.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90"
+      >
+        <motion.div
+          className="relative h-full overflow-hidden rounded-full bg-sky-400"
+          initial={{ width: prefersReducedMotion ? `${progressPct}%` : '12%' }}
+          animate={{ width: `${progressPct}%` }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : { duration: 0.75, ease: [0.22, 1, 0.36, 1] }
+          }
+        >
+          {!prefersReducedMotion && (
+            <motion.span
+              aria-hidden="true"
+              className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-sky-100/70 to-transparent"
+              initial={{ x: '-120%' }}
+              animate={{ x: '420%' }}
+              transition={{
+                duration: 1.6,
+                repeat: Infinity,
+                ease: 'easeInOut',
+              }}
+            />
+          )}
+        </motion.div>
+      </div>
+
+      <div className="mt-3 min-h-[20px] overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p
+            key={`${isSnd ? 'snd' : 'ms'}-${stepIndex}`}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="text-xs leading-relaxed text-slate-300"
+          >
+            {steps[stepIndex]}
+          </motion.p>
+        </AnimatePresence>
+      </div>
+    </motion.section>
+  );
+}
+
 export function LiveChartBelowDeck({
   pair,
   timeframe,
@@ -480,17 +622,6 @@ export function LiveChartBelowDeck({
             </span>
           </div>
         </div>
-
-        {isGenerating && (
-          <div className="mt-3 flex items-center gap-2.5 text-xs text-sky-300">
-            <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            <span>
-              {isSnd
-                ? 'Evaluating demand and supply bases, freshness, curve location, session and news…'
-                : 'Evaluating price action, active structure, volatility, session and news…'}
-            </span>
-          </div>
-        )}
 
         {signalError && (
           <p
@@ -778,8 +909,16 @@ export function LiveChartBelowDeck({
         );
       })()}
 
-      {/* 2. Full-Width Borderless Signal Execution Ticket */}
-      {signal && (
+      {/* 2. Full-Width Borderless Signal Area (Analyzing Panel or Execution Ticket) */}
+      {isGenerating ? (
+        <LiveAnalyzingPanel
+          key={`${pair}-${timeframe}-${strategyMode}`}
+          pair={pair}
+          timeframe={timeframe}
+          modeLabel={modeLabel}
+          isSnd={isSnd}
+        />
+      ) : signal ? (
         <section
           aria-label={`${modeLabel} signal execution ticket`}
           className="w-full px-4 py-2 sm:px-6"
@@ -816,7 +955,7 @@ export function LiveChartBelowDeck({
             </div>
           )}
         </section>
-      )}
+      ) : null}
 
       {/* 3. Full-Width Borderless Strategy Audit Deck */}
       <section ref={strategyDeckRef} aria-label={`${modeLabel} overview`} className="w-full">
