@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isSupportedMarketSymbol } from '@/lib/trading-data';
 export const dynamic = 'force-dynamic';
 
 function parseProviderTimestamp(value: unknown): number | null {
@@ -14,7 +15,7 @@ function parseProviderTimestamp(value: unknown): number | null {
 
 export async function GET(request: NextRequest) {
   const symbol = (request.nextUrl.searchParams.get('symbol') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!/^[A-Z0-9]{3,20}$/.test(symbol)) return NextResponse.json({ error: 'Choose a valid market symbol.' }, { status: 400 });
+  if (!isSupportedMarketSymbol(symbol)) return NextResponse.json({ error: 'Choose a supported TraceFX market pair.' }, { status: 400 });
   try {
     const response = await fetch(`https://biquote.io/api/${encodeURIComponent(symbol)}`, {
       headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(8000),
