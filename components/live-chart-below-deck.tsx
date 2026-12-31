@@ -5,7 +5,6 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   Activity,
   ChevronDown,
-  Download,
   Layers,
   LoaderCircle,
   Radar,
@@ -58,7 +57,6 @@ interface LiveChartBelowDeckProps {
   snapshotError: string | null;
   onPrimaryAction: () => void;
   onRequestClearSignal: () => void;
-  onDownloadSnapshot: () => void;
   onRetrySignal: () => void;
   monitorEnabled: boolean;
   monitorStatus: MonitorStatus;
@@ -469,28 +467,7 @@ export function LiveChartBelowDeck({
                 </>
               )}
             </button>
-
-            <button
-              type="button"
-              onClick={onDownloadSnapshot}
-              disabled={barCount < 2 || isSnapshotting}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-slate-800/90 px-4 py-2 text-xs font-semibold text-slate-100 transition-colors duration-150 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {isSnapshotting ? (
-                <>
-                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                  <span>Capturing…</span>
-                </>
-              ) : (
-                <>
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Download Snapshot</span>
-                </>
-              )}
-            </button>
-
-
-          </div>
+</div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
             <span className="font-[family-name:var(--font-mono)] font-medium text-slate-200 tabular-nums">
