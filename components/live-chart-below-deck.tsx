@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   Activity,
   ChevronDown,
@@ -340,6 +341,8 @@ export function LiveChartBelowDeck({
 }: LiveChartBelowDeckProps) {
   const [deckOpen, setDeckOpen] = useState(true);
   const [logOpen, setLogOpen] = useState(false);
+  const [stopMonitorConfirmOpen, setStopMonitorConfirmOpen] = useState(false);
+  const [resetThesisConfirmOpen, setResetThesisConfirmOpen] = useState(false);
   const [sndFilter, setSndFilter] = useState<SndFilter>('all');
   const [msFilter, setMsFilter] = useState<MsFilter>('all');
 
@@ -400,7 +403,8 @@ export function LiveChartBelowDeck({
             <button
               type="button"
               onClick={onPrimaryAction}
-              disabled={!hasEnoughBars}
+              disabled={!hasEnoughBars || monitorEnabled}
+              title={monitorEnabled ? 'Stop the monitor before generating a manual signal.' : undefined}
               className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 disabled:cursor-not-allowed disabled:opacity-45 ${
                 isGenerating
                   ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
@@ -456,7 +460,7 @@ export function LiveChartBelowDeck({
 
             <button
               type="button"
-              onClick={onToggleMonitor}
+              onClick={() => monitorEnabled ? setStopMonitorConfirmOpen(true) : onToggleMonitor()}
               disabled={!monitorEnabled && !hasEnoughBars}
               className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:cursor-not-allowed disabled:opacity-40 ${
                 monitorEnabled
@@ -619,7 +623,7 @@ export function LiveChartBelowDeck({
                 {monitorThesis && (
                   <button
                     type="button"
-                    onClick={onResetMonitorThesis}
+                    onClick={() => setResetThesisConfirmOpen(true)}
                     disabled={monitorStatus === 'evaluating'}
                     className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -730,88 +734,86 @@ export function LiveChartBelowDeck({
             )}
 
             {logOpen && (
-              <div className="w-full py-3">
-                {monitorLog.length > 0 ? (
-                  <>
-                    <div className="flex items-center justify-between px-4 pb-2 sm:px-6">
-                      <span className="text-[11px] text-slate-500">
-                        Latest {monitorLog.length} monitoring evaluations this session
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onClearMonitorLog}
-                        className="text-[11px] font-medium text-slate-400 transition-colors hover:text-slate-200"
-                      >
-                        Clear log
-                      </button>
+              <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setLogOpen(false); }}>
+                <section role="dialog" aria-modal="true" aria-labelledby="monitor-log-title" className="flex max-h-[88svh] w-full flex-col overflow-hidden rounded-t-2xl bg-[#111726] shadow-2xl sm:max-w-5xl sm:rounded-2xl">
+                  <header className="flex items-center justify-between gap-3 bg-[#0D1320] px-4 py-4 sm:px-6">
+                    <div className="min-w-0">
+                      <h2 id="monitor-log-title" className="text-base font-semibold text-white">Monitor Activity Log</h2>
+                      <p className="mt-1 text-xs text-slate-400">{pair} · {timeframe} · Latest {monitorLog.length} evaluations this session</p>
                     </div>
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[640px] text-left text-xs">
-                        <thead>
-                          <tr className="bg-[#0D1320]/80 text-slate-400">
-                            <th className="py-2 pl-4 pr-3 font-medium sm:pl-6">Time</th>
-                            <th className="py-2 pr-3 font-medium">Trigger</th>
-                            <th className="py-2 pr-3 font-medium">Verdict</th>
-                            <th className="py-2 pr-3 text-right font-medium">Confidence</th>
-                            <th className="py-2 pr-4 font-medium sm:pr-6">Telegram</th>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {monitorLog.length > 0 && (
+                        <button type="button" onClick={onClearMonitorLog} className="min-h-[36px] rounded-lg bg-rose-500/10 px-3 text-xs font-medium text-rose-300 hover:bg-rose-500/20">Clear log</button>
+                      )}
+                      <button type="button" onClick={() => setLogOpen(false)} aria-label="Close monitor log" className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-lg text-slate-300 hover:bg-slate-700">×</button>
+                    </div>
+                  </header>
+                  <div className="min-h-0 flex-1 overflow-auto">
+                    {monitorLog.length > 0 ? (
+                      <table className="w-full min-w-[680px] text-left text-xs">
+                        <thead className="sticky top-0 z-10 bg-[#0D1320] text-slate-400">
+                          <tr>
+                            <th className="px-4 py-3 font-medium sm:px-6">Time</th>
+                            <th className="px-3 py-3 font-medium">Trigger</th>
+                            <th className="px-3 py-3 font-medium">Verdict</th>
+                            <th className="px-3 py-3 text-right font-medium">Confidence</th>
+                            <th className="px-4 py-3 font-medium sm:px-6">Telegram / Notes</th>
                           </tr>
                         </thead>
                         <tbody>
                           {monitorLog.map((entry) => {
                             const tg = getTelegramOutcomeDisplay(entry.telegram);
                             return (
-                              <tr
-                                key={entry.id}
-                                className="h-[40px] transition-colors even:bg-white/[0.015] hover:bg-slate-800/35"
-                              >
-                                <td className="py-1.5 pl-4 pr-3 font-[family-name:var(--font-mono)] text-slate-400 tabular-nums whitespace-nowrap sm:pl-6">
-                                  {formatLogTime(entry.timestamp)}
+                              <tr key={entry.id} className="border-b border-slate-800/60 even:bg-white/[0.02]">
+                                <td className="whitespace-nowrap px-4 py-3 font-[family-name:var(--font-mono)] text-slate-400 tabular-nums sm:px-6">{formatLogTime(entry.timestamp)}</td>
+                                <td className="max-w-[260px] px-3 py-3 text-slate-200">
+                                  <span className="text-slate-400">{getTriggerSourceLabel(entry.source)} · </span>{entry.reason}
                                 </td>
-                                <td className="py-1.5 pr-3 text-slate-200">
-                                  <span className="text-slate-400">
-                                    {getTriggerSourceLabel(entry.source)} ·{' '}
-                                  </span>
-                                  <span>{entry.reason}</span>
+                                <td className={`whitespace-nowrap px-3 py-3 font-semibold ${entry.verdict === 'BUY' ? 'text-emerald-400' : entry.verdict === 'SELL' || entry.verdict === 'ERROR' ? 'text-rose-400' : 'text-amber-300'}`}>
+                                  {entry.orderType && (entry.verdict === 'BUY' || entry.verdict === 'SELL') ? entry.orderType : entry.verdict}
                                 </td>
-                                <td
-                                  className={`py-1.5 pr-3 font-semibold whitespace-nowrap ${
-                                    entry.verdict === 'BUY'
-                                      ? 'text-emerald-400'
-                                      : entry.verdict === 'SELL'
-                                        ? 'text-rose-400'
-                                        : entry.verdict === 'ERROR'
-                                          ? 'text-rose-300'
-                                          : 'text-amber-300'
-                                  }`}
-                                >
-                                  {entry.orderType && (entry.verdict === 'BUY' || entry.verdict === 'SELL')
-                                    ? entry.orderType
-                                    : entry.verdict}
-                                </td>
-                                <td className="py-1.5 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-300 tabular-nums whitespace-nowrap">
-                                  {entry.confidence !== null ? `${entry.confidence}%` : '—'}
-                                </td>
-                                <td className="py-1.5 pr-4 whitespace-nowrap sm:pr-6">
+                                <td className="whitespace-nowrap px-3 py-3 text-right font-[family-name:var(--font-mono)] text-slate-300 tabular-nums">{entry.confidence !== null ? `${entry.confidence}%` : '—'}</td>
+                                <td className="min-w-[190px] px-4 py-3 sm:px-6">
                                   <span className={tg.className}>{tg.label}</span>
-                                  {entry.note && (
-                                    <span className="ml-2 text-slate-500">· {entry.note}</span>
-                                  )}
+                                  {entry.note && <p className="mt-1 whitespace-normal leading-relaxed text-slate-400">{entry.note}</p>}
                                 </td>
                               </tr>
                             );
                           })}
                         </tbody>
                       </table>
-                    </div>
-                  </>
-                ) : (
-                  <p className="px-4 py-4 text-xs text-slate-500 sm:px-6">
-                    No monitoring evaluations yet. Triggers fire on new strategy events or candle closes.
-                  </p>
-                )}
+                    ) : (
+                      <p className="px-5 py-12 text-center text-sm text-slate-400">No monitoring evaluations yet. Triggers fire on new strategy events or candle closes.</p>
+                    )}
+                  </div>
+                  <footer className="flex items-center justify-between gap-3 bg-[#0D1320] px-4 py-3 text-[11px] text-slate-500 sm:px-6">
+                    <span>Times shown in UTC</span>
+                    <button type="button" onClick={() => setLogOpen(false)} className="min-h-[36px] rounded-lg bg-slate-700/70 px-4 text-xs font-semibold text-slate-200 hover:bg-slate-700">Close</button>
+                  </footer>
+                </section>
               </div>
             )}
-          </section>
+            <ConfirmDialog
+              open={stopMonitorConfirmOpen}
+              title="Stop Market Monitor?"
+              description={`Monitoring for ${pair} · ${timeframe} will stop. Your saved thesis and monitoring history will remain available when you start the monitor again.`}
+              confirmLabel="Stop Monitor"
+              cancelLabel="Keep Monitoring"
+              variant="warning"
+              onConfirm={() => { setStopMonitorConfirmOpen(false); onToggleMonitor(); }}
+              onCancel={() => setStopMonitorConfirmOpen(false)}
+            />
+            <ConfirmDialog
+              open={resetThesisConfirmOpen}
+              title="Reset Monitor Thesis?"
+              description={`This will erase the saved ${pair} · ${timeframe} thesis and start a fresh opening analysis. Monitoring will remain active if it is currently running.`}
+              confirmLabel="Reset Thesis"
+              cancelLabel="Keep Thesis"
+              variant="danger"
+              onConfirm={() => { setResetThesisConfirmOpen(false); onResetMonitorThesis(); }}
+              onCancel={() => setResetThesisConfirmOpen(false)}
+            />
+     </section>
         );
       })()}
 
