@@ -4,6 +4,14 @@ import { createGeminiFallbackStream, hasGeminiApiKey } from '@/lib/gemini';
 import { createCloudflareVisionStream, hasCloudflareCredentials } from '@/lib/cloudflare-ai';
 import { createXkiroChatStream, hasXkiroApiKey, XKIRO_QWEN_MAX_MODEL } from '@/lib/xkiro';
 import { analyzeMarketStructure, type MarketCandle } from '@/lib/live-market-structure';
+import {
+  buildMacroNewsContext,
+  buildReferenceLevelsContext,
+  buildSessionContext,
+  buildVolatilityContext,
+  getPairPrecision,
+  trimStructureFindings,
+} from '@/lib/live-signal-context';
 import type { TradingSignalResponse } from '@/lib/trading-data';
 import { normalizeAndValidateOrderType, normalizeSignalType } from '@/lib/signal-sanitizer';
 
@@ -49,7 +57,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'At least 30 valid candles are required before generating a signal.' }, { status: 400 });
     }
 
-    const candles: MarketCandle[] = body.candles.slice(-200).map((raw: Record<string, unknown>) => ({
+    const candles: MarketCandle[] = body.candles.slice(-400).map((raw: Record<string, unknown>) => ({
       timestamp: Number(raw.timestamp),
       open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close),
       volume: Number(raw.volume ?? 0),
@@ -65,25 +73,33 @@ export async function POST(request: NextRequest) {
     if (!structure || structure.candleCount < 30) {
       return NextResponse.json({ error: 'There is not enough market history to evaluate structure.' }, { status: 400 });
     }
+    const nowMs = Date.now();
+    const decimals = getPairPrecision(pair);
     const last = candles[candles.length - 1];
-    const ageMs = Math.max(0, Date.now() - last.timestamp);
+    const ageMs = Math.max(0, nowMs - last.timestamp);
     const stale = ageMs > TIMEFRAME_MS[timeframe] * 3;
-    const findings = structure.findings.slice(0, 100).map(f => ({
-      kind: f.kind, direction: f.direction, price: f.price,
-      zoneHigh: f.zoneHigh, zoneLow: f.zoneLow, zoneState: f.zoneState,
-      quality: f.quality, detail: f.detail, timestamp: f.timestamp,
-    }));
+    const recentCandles = candles.slice(-80);
+
+    const sessionContext = buildSessionContext(nowMs, pair);
+    const volatilityContext = buildVolatilityContext(candles, decimals);
+    const referenceLevels = buildReferenceLevelsContext(candles, decimals);
+    const deterministicStructure = trimStructureFindings(structure, last.close, decimals);
+    const newsContext = await buildMacroNewsContext(pair, nowMs);
 
     const prompt = [
-      'Generate exactly one discretionary trading signal from the supplied live OHLC dataset and deterministic market-structure audit.',
-      'The candles are chronological, newest last, and limited to the latest 200 available candles. They are broker-aggregated mid-price candles.',
-      'Treat deterministic findings as evidence, not as automatic entries. Independently inspect price sequence, swing context, displacement, liquidity, fresh zones and current location.',
-      'Do not invent data, news, volume, spreads, sessions or higher-timeframe information. Only the supplied timeframe is available; do not claim multi-timeframe confirmation.',
-      'A BOS or CHoCH alone is not an entry. An FVG/IFVG/Order Block alone is not an entry. Require coherent directional context, liquidity/structure confirmation, a plausible entry trigger, and clear invalidation.',
+      'Generate exactly one discretionary trading signal from the supplied live OHLC dataset, curated active structure audit, volatility regime, daily/weekly UTC reference levels, session context, and High-impact USD news context.',
+      'The recentCandles array is chronological, newest last, trimmed to the latest 80 broker-aggregated mid-price candles for focus. Structure, volatility, and daily/weekly levels were computed across the full loaded candle window.',
+      'Treat deterministic findings as evidence, not as automatic entries. Independently inspect price sequence, swing context, displacement, liquidity, active zones, and current price location (Premium/Equilibrium/Discount).',
+      'Do not invent data, spreads, non-USD news, or higher-timeframe information. Only the supplied timeframe is available; do not claim multi-timeframe bias or confirmation.',
+      'Weigh sessionContext: during FX weekend closure or rollover/illiquid windows, prefer HOLD. During Asian session, watch for range-bound false breakouts on non-JPY/AUD pairs.',
+      'Weigh newsContext: if imminentHighImpactRisk is true (High-impact USD release within -15m to +60m), strongly prefer HOLD or demand post-release confirmation. Mention unavailability if calendar status is unavailable.',
+      'Weigh referenceLevels (Current Day Open/High/Low, PDH/PDL, Weekly Open, PWH/PWL) when present as institutional liquidity magnets and rejection areas. Do not invent any reference level marked null.',
+      'Use volatilityContext (Wilder ATR(14), regime, slBuffer035xAtr) to size stop-loss placement beyond genuine invalidation—avoid unrealistically tight stops during Expanding regimes.',
+      'A BOS or CHoCH alone is not an entry. An FVG/IFVG/Order Block/BPR alone is not an entry. Require coherent directional context, liquidity/structure confirmation, a plausible entry trigger, and clear invalidation.',
       'Only BUY or SELL when there is a sufficiently clear, actionable setup. Otherwise return HOLD. Prefer HOLD over forcing a trade.',
       'For BUY: stopLoss < entryPrice < TP1 < TP2 < TP3. For SELL: stopLoss > entryPrice > TP1 > TP2 > TP3.',
       'Choose orderType explicitly: MARKET, BUY_LIMIT, SELL_LIMIT, BUY_STOP, or SELL_STOP. MARKET entryPrice must equal currentMarketPrice exactly. Pending entries must be on the correct side of current price.',
-      'Targets must be grounded in visible structure and plausible liquidity/price levels, not arbitrary round numbers. Keep stop placement beyond genuine invalidation, not an artificially tight stop.',
+      'Targets must be grounded in visible structure, PDH/PDL, equal levels, or active zones—not arbitrary round numbers. Keep stop placement beyond genuine invalidation, not an artificially tight stop.',
       'Provide a confidence score from 1 to 99 that represents setup quality/confluence, not statistical win probability. If HOLD, confidence should generally be 1–55.',
       'Select preferredTakeProfit as 1, 2, or 3 and explain why. For HOLD, use null and an empty reason.',
       'Return ONLY one valid JSON object with keys: signalType, orderType, signalConfidence, currentMarketPrice, entryPrice, stopLoss, takeProfit1, takeProfit2, takeProfit3, preferredTakeProfit, preferredTakeProfitReason, riskRewardRatio, marketStructure, confidenceSummary, technicalRationale (array of 3–6 strings), entryTriggerNote, invalidationCondition, keyLevels (array of {label,price,role}).',
@@ -93,15 +109,18 @@ export async function POST(request: NextRequest) {
         pair, timeframe, currentMarketPrice: last.close,
         latestCandleTimestamp: new Date(last.timestamp).toISOString(),
         dataAgeSeconds: Math.round(ageMs / 1000), dataStale: stale,
-        candleCount: candles.length, candles,
-        deterministicStructure: {
-          bias: structure.bias, swingHigh: structure.swingHigh, swingLow: structure.swingLow,
-          findings,
-        },
+        totalAnalyzedCandles: candles.length,
+        recentCandleCountSent: recentCandles.length,
+        sessionContext,
+        newsContext,
+        volatilityContext,
+        referenceLevels,
+        deterministicStructure,
+        recentCandles,
       }),
     ].join('\n');
 
-    const instructions = 'You are TraceFX Lens signal analyst. Be conservative, price-precise and internally consistent. Do not fabricate evidence. If data is stale or the market context is unclear, return HOLD. Output strict JSON only.';
+    const instructions = 'You are TraceFX Lens signal analyst. Be conservative, price-precise and internally consistent. Do not fabricate evidence or higher-timeframe bias. If data is stale, liquidity is closed/thin, High-impact news is imminent, or the setup is unclear, return HOLD. Output strict JSON only.';
     let stream: AsyncIterable<string>;
     let modelRoute: TradingSignalResponse['modelRoute'] = selectedModel;
     if (selectedModel === 'QM') {

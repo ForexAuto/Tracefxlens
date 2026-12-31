@@ -93,7 +93,7 @@ export function LiveKlineWorkspace(){
   const controller=new AbortController();requestRef.current=controller;
   setIsGenerating(true);setSignalError(null);
   try{
-   const response=await fetch('/api/live-chart/signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pair,timeframe:tf,selectedModel,candles:marketBars.slice(-200)}),signal:controller.signal,cache:'no-store'});
+   const response=await fetch('/api/live-chart/signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pair,timeframe:tf,selectedModel,candles:marketBars.slice(-400)}),signal:controller.signal,cache:'no-store'});
    const payload=await response.json();
    if(!response.ok)throw new Error(payload.error||'Signal generation failed.');
    const nextSignal=payload.signal as TradingSignalResponse;
@@ -127,7 +127,7 @@ export function LiveKlineWorkspace(){
     </div>
     {marketBars.length<30&&<p className="mt-3 text-[11px] text-amber-300/80">Waiting for at least 30 valid candles before signal generation is enabled.</p>}
     {signalError&&<p role="alert" className="mt-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 text-xs leading-relaxed text-rose-300">{signalError}</p>}
-    {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, structure, liquidity and fresh zones…</div>}
+    {isGenerating&&<div className="mt-3 flex items-center gap-2 text-xs text-sky-300"><LoaderCircle className="h-3.5 w-3.5 animate-spin"/>Evaluating price action, active structure, volatility, session and news…</div>}
     {signal&&<div className="mt-4 border-t border-slate-800/80 pt-4">
      <SignalResult signal={signal} analysisMode="single" stages={[]} progressPct={100} isRejected={false} isStopped={false} isLoading={false} isCompleting={false} error={null} selectedPair={pair} selectedTimeframe={tf} hasChart={marketBars.length>=30} onStopAnalysis={()=>{}} onTriggerUpload={()=>{}} onRetry={()=>void generateSignal()}/>
      {generatedAt&&<p className="mt-3 text-[10px] text-slate-600">Generated {new Date(generatedAt).toLocaleString()}</p>}
