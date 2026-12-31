@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Maximize2, Minimize2, Settings, X } from 'lucide-react';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import {
   CandlestickSeries,
@@ -118,6 +119,7 @@ function LiveKlineChartInner({
   onTimeframeChange,
   onBarsChange,
   strategyMode,
+  onStrategyModeChange,
   structure,
   structureOverlayKey,
   sndSnapshot,
@@ -132,6 +134,7 @@ function LiveKlineChartInner({
   onTimeframeChange: (timeframe: string) => void;
   onBarsChange: (bars: MarketCandle[]) => void;
   strategyMode: StrategyMode;
+  onStrategyModeChange: (next: StrategyMode) => void;
   structure: MarketStructureSnapshot | null;
   structureOverlayKey: string;
   sndSnapshot: SupplyDemandSnapshot | null;
@@ -160,7 +163,7 @@ function LiveKlineChartInner({
       return true;
     }
   });
-  const [layerMenuOpen, setLayerMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [layers, setLayers] = useState(() => {
     const defaults = { ...DEFAULT_STRUCTURE_LAYERS };
     try {
@@ -193,9 +196,15 @@ function LiveKlineChartInner({
       return defaults;
     }
   });
-  const layerMenuRef = useRef<HTMLDivElement>(null);
+  const settingsOpenRef = useRef(settingsOpen);
+  const settingsCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
 
   const fullscreenRef = useRef(fallbackFullscreen);
+
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
+  }, [settingsOpen]);
 
   useEffect(() => {
     fullscreenRef.current = fallbackFullscreen;
@@ -211,7 +220,9 @@ function LiveKlineChartInner({
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFallbackFullscreen(false);
+      if (event.key === 'Escape' && !settingsOpenRef.current) {
+        setFallbackFullscreen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -244,16 +255,30 @@ function LiveKlineChartInner({
   }, [sndZonesVisible, sndLayers]);
 
   useEffect(() => {
-    if (!layerMenuOpen) return;
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target;
-      if (layerMenuRef.current && target instanceof Node && !layerMenuRef.current.contains(target)) {
-        setLayerMenuOpen(false);
+    if (!settingsOpen) return;
+    const previousOverflow = fallbackFullscreen ? null : document.body.style.overflow;
+    if (previousOverflow !== null) {
+      document.body.style.overflow = 'hidden';
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      settingsCloseBtnRef.current?.focus();
+    });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setSettingsOpen(false);
+        settingsTriggerRef.current?.focus();
       }
     };
-    document.addEventListener('pointerdown', closeOutside, true);
-    return () => document.removeEventListener('pointerdown', closeOutside, true);
-  }, [layerMenuOpen]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (previousOverflow !== null) {
+        document.body.style.overflow = previousOverflow;
+      }
+    };
+  }, [settingsOpen, fallbackFullscreen]);
 
   const ticker = useMemo(() => symbol.replace(/[^A-Z0-9]/gi, '').toUpperCase(), [symbol]);
   const interval = useMemo(() => INTERVALS[timeframe] || '1h', [timeframe]);
@@ -827,104 +852,23 @@ function LiveKlineChartInner({
             ))}
           </div>
           <button
+            ref={settingsTriggerRef}
             type="button"
-            onClick={() =>
-              strategyMode === 'snd'
-                ? setSndZonesVisible((v) => !v)
-                : setStructureVisible((v) => !v)
-            }
-            aria-pressed={strategyMode === 'snd' ? sndZonesVisible : structureVisible}
-            className={`shrink-0 rounded-md px-2 py-1.5 text-[10px] font-semibold transition-colors ${
-              (strategyMode === 'snd' ? sndZonesVisible : structureVisible)
-                ? 'bg-sky-500/15 text-sky-300'
-                : 'text-slate-500 hover:bg-slate-800'
-            }`}
+            onClick={() => setSettingsOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            aria-label="Chart strategy and layer settings"
+            title="Chart settings"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
-            {strategyMode === 'snd' ? 'Zones' : 'Structure'}
+            <Settings className="h-4 w-4" />
           </button>
-          <div ref={layerMenuRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setLayerMenuOpen((v) => !v)}
-              aria-expanded={layerMenuOpen}
-              aria-label={
-                strategyMode === 'snd'
-                  ? 'Supply and demand overlay settings'
-                  : 'Structure overlay settings'
-              }
-              className="rounded-md border border-slate-800 px-2 py-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <span className="text-[10px]">Layers</span>
-            </button>
-            {layerMenuOpen && (
-              <div className="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">
-                {strategyMode === 'snd'
-                  ? (
-                      [
-                        { key: 'demand', label: 'Demand zones' },
-                        { key: 'supply', label: 'Supply zones' },
-                        { key: 'freshOnly', label: 'Fresh zones only' },
-                        { key: 'reversals', label: 'Reversals (DBR / RBD)' },
-                        { key: 'continuations', label: 'Continuations (RBR / DBD)' },
-                        { key: 'labels', label: 'Pattern & touch labels' },
-                      ] as const
-                    ).map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={sndLayers[item.key]}
-                          onChange={(e) =>
-                            setSndLayers((current) => ({
-                              ...current,
-                              [item.key]: e.target.checked,
-                            }))
-                          }
-                          className="accent-sky-400"
-                        />
-                        {item.label}
-                      </label>
-                    ))
-                  : (
-                      [
-                        { key: 'swings', label: 'Swing highs / lows' },
-                        { key: 'breaks', label: 'BOS / CHoCH' },
-                        { key: 'sweeps', label: 'Liquidity sweeps' },
-                        { key: 'fvgs', label: 'FVGs' },
-                        { key: 'bprs', label: 'Balanced price ranges' },
-                        { key: 'orderBlocks', label: 'Order Blocks' },
-                        { key: 'liquidity', label: 'Equal highs / lows' },
-                      ] as const
-                    ).map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={layers[item.key]}
-                          onChange={(e) =>
-                            setLayers((current) => ({
-                              ...current,
-                              [item.key]: e.target.checked,
-                            }))
-                          }
-                          className="accent-sky-400"
-                        />
-                        {item.label}
-                      </label>
-                    ))}
-              </div>
-            )}
-          </div>
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
             aria-label={isFullscreen ? 'Exit full screen chart' : 'Open chart in full screen'}
             title={isFullscreen ? 'Exit full screen' : 'Full screen'}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
@@ -962,6 +906,223 @@ function LiveKlineChartInner({
           {error}
         </p>
       )}
+      {settingsOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#04070E]/75 p-4 backdrop-blur-sm"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                setSettingsOpen(false);
+                settingsTriggerRef.current?.focus();
+              }
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="chart-settings-modal-title"
+              className="w-full max-w-md overflow-hidden rounded-xl border border-slate-700/80 bg-[#0D1320] text-slate-100 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+                <h2
+                  id="chart-settings-modal-title"
+                  className="font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-white"
+                >
+                  Chart Settings
+                </h2>
+                <button
+                  ref={settingsCloseBtnRef}
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    settingsTriggerRef.current?.focus();
+                  }}
+                  aria-label="Close chart settings"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="max-h-[75dvh] space-y-5 overflow-y-auto px-5 py-5">
+                <section className="space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                    Strategy Mode
+                  </p>
+                  <div
+                    role="radiogroup"
+                    aria-label="Chart strategy mode"
+                    className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#090D16] p-1"
+                  >
+                    {(
+                      [
+                        { value: 'ms', label: 'Market Structure' },
+                        { value: 'snd', label: 'Supply & Demand' },
+                      ] as const
+                    ).map((option) => {
+                      const active = strategyMode === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onStrategyModeChange(option.value)}
+                          className={`min-h-[42px] rounded-md px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                            active
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                    Overlay Visibility
+                  </p>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={strategyMode === 'snd' ? sndZonesVisible : structureVisible}
+                    onClick={() =>
+                      strategyMode === 'snd'
+                        ? setSndZonesVisible((v) => !v)
+                        : setStructureVisible((v) => !v)
+                    }
+                    className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-lg bg-[#090D16] px-3.5 py-2.5 text-left transition-colors hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    <span className="text-sm font-medium text-slate-200">
+                      {strategyMode === 'snd' ? 'Show S&D Zones overlay' : 'Show Structure overlay'}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        (strategyMode === 'snd' ? sndZonesVisible : structureVisible)
+                          ? 'bg-sky-500'
+                          : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          (strategyMode === 'snd' ? sndZonesVisible : structureVisible)
+                            ? 'translate-x-6'
+                            : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </section>
+
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                      Visible Layers
+                    </p>
+                    {!(strategyMode === 'snd' ? sndZonesVisible : structureVisible) && (
+                      <span className="text-[11px] text-slate-500">Overlay off</span>
+                    )}
+                  </div>
+                  <div
+                    className={`space-y-1 rounded-lg bg-[#090D16] p-1.5 transition-opacity ${
+                      (strategyMode === 'snd' ? sndZonesVisible : structureVisible)
+                        ? 'opacity-100'
+                        : 'opacity-45'
+                    }`}
+                  >
+                    {strategyMode === 'snd'
+                      ? (
+                          [
+                            { key: 'demand', label: 'Demand zones' },
+                            { key: 'supply', label: 'Supply zones' },
+                            { key: 'freshOnly', label: 'Fresh zones only' },
+                            { key: 'reversals', label: 'Reversals (DBR / RBD)' },
+                            { key: 'continuations', label: 'Continuations (RBR / DBD)' },
+                            { key: 'labels', label: 'Pattern & touch labels' },
+                          ] as const
+                        ).map((item) => (
+                          <label
+                            key={item.key}
+                            className={`flex min-h-[40px] items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-200 transition-colors ${
+                              sndZonesVisible
+                                ? 'cursor-pointer hover:bg-slate-800/80'
+                                : 'cursor-not-allowed'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!sndZonesVisible}
+                              checked={sndLayers[item.key]}
+                              onChange={(e) =>
+                                setSndLayers((current) => ({
+                                  ...current,
+                                  [item.key]: e.target.checked,
+                                }))
+                              }
+                              className="h-4 w-4 rounded accent-sky-400 disabled:cursor-not-allowed"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))
+                      : (
+                          [
+                            { key: 'swings', label: 'Swing highs / lows' },
+                            { key: 'breaks', label: 'BOS / CHoCH' },
+                            { key: 'sweeps', label: 'Liquidity sweeps' },
+                            { key: 'fvgs', label: 'FVGs' },
+                            { key: 'bprs', label: 'Balanced price ranges' },
+                            { key: 'orderBlocks', label: 'Order Blocks' },
+                            { key: 'liquidity', label: 'Equal highs / lows' },
+                          ] as const
+                        ).map((item) => (
+                          <label
+                            key={item.key}
+                            className={`flex min-h-[40px] items-center gap-3 rounded-md px-3 py-2 text-sm text-slate-200 transition-colors ${
+                              structureVisible
+                                ? 'cursor-pointer hover:bg-slate-800/80'
+                                : 'cursor-not-allowed'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!structureVisible}
+                              checked={layers[item.key]}
+                              onChange={(e) =>
+                                setLayers((current) => ({
+                                  ...current,
+                                  [item.key]: e.target.checked,
+                                }))
+                              }
+                              className="h-4 w-4 rounded accent-sky-400 disabled:cursor-not-allowed"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                  </div>
+                </section>
+              </div>
+
+              <div className="flex items-center justify-end border-t border-slate-800 px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    settingsTriggerRef.current?.focus();
+                  }}
+                  className="min-h-[40px] rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }
@@ -973,6 +1134,7 @@ export const LiveKlineChart = React.memo(
     previous.timeframe === next.timeframe &&
     previous.precision === next.precision &&
     previous.strategyMode === next.strategyMode &&
+    previous.onStrategyModeChange === next.onStrategyModeChange &&
     previous.structureOverlayKey === next.structureOverlayKey &&
     previous.sndOverlayKey === next.sndOverlayKey &&
     previous.onPairChange === next.onPairChange &&

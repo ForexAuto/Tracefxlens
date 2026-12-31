@@ -491,13 +491,9 @@ export function LiveKlineWorkspace(){
   <main className="w-full space-y-5 py-4 sm:py-6 [&_*]:!border-0">
    <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
     <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Tracefx Live Chart</h1></div>
-    <div role="tablist" aria-label="Chart strategy mode" className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0D1320] p-1">
-     <button type="button" role="tab" aria-selected={strategyMode==='ms'} onClick={()=>handleStrategyModeChange('ms')} className={`min-h-[38px] whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${strategyMode==='ms'?'bg-sky-500/20 text-sky-300':'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'}`}>Market Structure</button>
-     <button type="button" role="tab" aria-selected={strategyMode==='snd'} onClick={()=>handleStrategyModeChange('snd')} className={`min-h-[38px] whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${strategyMode==='snd'?'bg-sky-500/20 text-sky-300':'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'}`}>Supply &amp; Demand</button>
-    </div>
    </div>
    <div className="w-full px-3 sm:px-0">
-    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
+    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
    </div>
    <LiveChartBelowDeck
     pair={pair}
