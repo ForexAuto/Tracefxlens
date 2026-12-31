@@ -493,7 +493,7 @@ export function LiveKlineWorkspace(){
     <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Tracefx Live Chart</h1></div>
    </div>
    <div className="w-full px-3 sm:px-0">
-    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
+    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(66svh,620px)] min-h-[390px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
    </div>
    <LiveChartBelowDeck
     pair={pair}
@@ -514,7 +514,6 @@ export function LiveKlineWorkspace(){
     snapshotError={snapshotError}
     onPrimaryAction={()=>isGenerating?requestStopGeneration():signal?setRegenerateConfirmOpen(true):void generateSignal()}
     onRequestClearSignal={()=>setClearSignalConfirmOpen(true)}
-    onDownloadSnapshot={()=>void handleDownloadSnapshot()}
     onRetrySignal={()=>void generateSignal()}
     monitorEnabled={monitorEnabled}
     monitorStatus={monitorStatus}
