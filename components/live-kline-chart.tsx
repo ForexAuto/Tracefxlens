@@ -979,7 +979,7 @@ function LiveKlineChartInner({
                 </div>
               </>,
               document.body,
-            )}}
+            )}
           </div>
           <div className="hidden min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none sm:flex">
             {TIMEFRAME_OPTIONS.map(({ value: item }) => (
