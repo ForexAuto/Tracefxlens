@@ -902,7 +902,7 @@ function LiveKlineChartInner({
                   setTfMenuPosition({
                     top: rect.bottom + 8,
                     left,
-                    width: Math.max(0, Math.min(288, window.innerWidth - left - 12)),
+                    width: Math.min(76, window.innerWidth - left - 12),
                   });
                 }
                 setTfMenuOpen(true);
@@ -910,7 +910,7 @@ function LiveKlineChartInner({
               aria-haspopup="listbox"
               aria-expanded={tfMenuOpen}
               aria-label={`Timeframe ${timeframe}, tap to change`}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#121B2E] px-3 font-[family-name:var(--font-mono)] text-xs font-semibold tracking-tight text-sky-300 ring-1 ring-slate-700/80 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 px-1.5 font-[family-name:var(--font-mono)] text-xs font-semibold tracking-tight text-sky-300 transition-colors hover:text-sky-200 focus-visible:outline-none focus-visible:text-sky-200"
             >
               <span>{timeframe}</span>
               <ChevronDown
@@ -922,11 +922,6 @@ function LiveKlineChartInner({
             {tfMenuOpen && tfMenuPosition && typeof document !== 'undefined' && createPortal(
               <>
                 <div
-                  aria-hidden="true"
-                  onClick={() => setTfMenuOpen(false)}
-                  className="fixed inset-0 z-[130] bg-black/25 sm:hidden"
-                />
-                <div
                   ref={tfMenuRef}
                   role="listbox"
                   aria-label="Select chart timeframe"
@@ -936,12 +931,9 @@ function LiveKlineChartInner({
                     left: tfMenuPosition.left,
                     width: tfMenuPosition.width,
                   }}
-                  className="z-[140] max-h-[min(360px,calc(100dvh-6rem))] overflow-y-auto rounded-xl bg-[#0D1320] p-1.5 shadow-2xl ring-1 ring-slate-700/80"
+                  className="z-[140] max-h-[min(240px,calc(100dvh-5rem))] overflow-y-auto rounded-lg bg-[#0D1320] p-0.5 shadow-xl ring-1 ring-slate-700/70"
                 >
-                  <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                    Timeframe
-                  </p>
-                  <div className="space-y-0.5">
+                  <div className="space-y-0">
                     {TIMEFRAME_OPTIONS.map((option) => {
                       const active = timeframe === option.value;
                       return (
@@ -955,23 +947,13 @@ function LiveKlineChartInner({
                             setTfMenuOpen(false);
                             tfTriggerRef.current?.focus();
                           }}
-                          className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                          className={`flex min-h-[30px] w-full items-center justify-center rounded-md px-2 py-1 font-[family-name:var(--font-mono)] text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
                             active
                               ? 'bg-sky-500/15 text-sky-300'
-                              : 'text-slate-200 hover:bg-slate-800/80'
+                              : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
-                            <span className="w-8 font-[family-name:var(--font-mono)] text-xs font-semibold">
-                              {option.value}
-                            </span>
-                            <span className={`text-xs ${
-                              active ? 'text-sky-200/80' : 'text-slate-400'
-                            }`}>
-                              {option.label}
-                            </span>
-                          </div>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-300" />}
+                          <span>{option.value}</span>
                         </button>
                       );
                     })}
