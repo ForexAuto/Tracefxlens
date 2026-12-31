@@ -16,13 +16,17 @@ import {
 } from 'lightweight-charts';
 import { PairSelector } from '@/components/pair-selector';
 import type { MarketCandle, MarketStructureSnapshot } from '@/lib/live-market-structure';
+import type { StrategyMode, SupplyDemandSnapshot } from '@/lib/live-supply-demand';
 import {
   MarketStructurePrimitive,
 } from '@/lib/lightweight-structure-primitive';
 import {
+  DEFAULT_SND_LAYERS,
   DEFAULT_STRUCTURE_LAYERS,
   OVERLAY_PREFS_STORAGE_KEY,
+  SND_OVERLAY_PREFS_STORAGE_KEY,
   buildStructureOverlayScene,
+  buildSupplyDemandOverlayScene,
 } from '@/lib/desktop-chart-snapshot';
 
 const INTERVALS: Record<string, string> = {
@@ -113,8 +117,11 @@ function LiveKlineChartInner({
   onPairChange,
   onTimeframeChange,
   onBarsChange,
+  strategyMode,
   structure,
   structureOverlayKey,
+  sndSnapshot,
+  sndOverlayKey,
   initialBars,
 }: {
   symbol: string;
@@ -124,8 +131,11 @@ function LiveKlineChartInner({
   onPairChange: (symbol: string) => void;
   onTimeframeChange: (timeframe: string) => void;
   onBarsChange: (bars: MarketCandle[]) => void;
+  strategyMode: StrategyMode;
   structure: MarketStructureSnapshot | null;
   structureOverlayKey: string;
+  sndSnapshot: SupplyDemandSnapshot | null;
+  sndOverlayKey: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<HTMLElement>(null);
@@ -162,6 +172,28 @@ function LiveKlineChartInner({
       return defaults;
     }
   });
+  const [sndZonesVisible, setSndZonesVisible] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem(SND_OVERLAY_PREFS_STORAGE_KEY);
+      if (!raw) return true;
+      const saved = JSON.parse(raw) as { zonesVisible?: boolean };
+      return typeof saved.zonesVisible === 'boolean' ? saved.zonesVisible : true;
+    } catch {
+      return true;
+    }
+  });
+  const [sndLayers, setSndLayers] = useState(() => {
+    const defaults = { ...DEFAULT_SND_LAYERS };
+    try {
+      const raw = window.localStorage.getItem(SND_OVERLAY_PREFS_STORAGE_KEY);
+      if (!raw) return defaults;
+      const saved = JSON.parse(raw) as { layers?: Partial<typeof defaults> };
+      return saved.layers ? { ...defaults, ...saved.layers } : defaults;
+    } catch {
+      return defaults;
+    }
+  });
+  const layerMenuRef = useRef<HTMLDivElement>(null);
 
   const fullscreenRef = useRef(fallbackFullscreen);
 
@@ -200,14 +232,39 @@ function LiveKlineChartInner({
     }
   }, [structureVisible, layers]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        SND_OVERLAY_PREFS_STORAGE_KEY,
+        JSON.stringify({ zonesVisible: sndZonesVisible, layers: sndLayers }),
+      );
+    } catch {
+      /* Chart remains usable when storage is unavailable. */
+    }
+  }, [sndZonesVisible, sndLayers]);
+
+  useEffect(() => {
+    if (!layerMenuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (layerMenuRef.current && target instanceof Node && !layerMenuRef.current.contains(target)) {
+        setLayerMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => document.removeEventListener('pointerdown', closeOutside, true);
+  }, [layerMenuOpen]);
+
   const ticker = useMemo(() => symbol.replace(/[^A-Z0-9]/gi, '').toUpperCase(), [symbol]);
   const interval = useMemo(() => INTERVALS[timeframe] || '1h', [timeframe]);
   const structureRef = useRef(structure);
+  const sndSnapshotRef = useRef(sndSnapshot);
   const initialBarsRef = useRef(initialBars);
   const onBarsChangeRef = useRef(onBarsChange);
 
   useEffect(() => {
     structureRef.current = structure;
+    sndSnapshotRef.current = sndSnapshot;
     initialBarsRef.current = initialBars;
     onBarsChangeRef.current = onBarsChange;
   });
@@ -706,6 +763,16 @@ function LiveKlineChartInner({
       const primitive = primitiveRef.current;
       if (!primitive) return;
 
+      if (strategyMode === 'snd') {
+        const currentSnd = sndSnapshotRef.current;
+        if (!sndZonesVisible || !currentSnd) {
+          primitive.setScene({ zones: [], lines: [], tags: [] });
+          return;
+        }
+        primitive.setScene(buildSupplyDemandOverlayScene(currentSnd, sndLayers));
+        return;
+      }
+
       const currentStructure = structureRef.current;
       if (!structureVisible || !currentStructure) {
         primitive.setScene({ zones: [], lines: [], tags: [] });
@@ -715,7 +782,18 @@ function LiveKlineChartInner({
       primitive.setScene(buildStructureOverlayScene(currentStructure, layers));
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [ticker, precision, interval, structureOverlayKey, structureVisible, layers]);
+  }, [
+    ticker,
+    precision,
+    interval,
+    strategyMode,
+    structureOverlayKey,
+    structureVisible,
+    layers,
+    sndOverlayKey,
+    sndZonesVisible,
+    sndLayers,
+  ]);
 
   return (
     <section
@@ -750,52 +828,94 @@ function LiveKlineChartInner({
           </div>
           <button
             type="button"
-            onClick={() => setStructureVisible((v) => !v)}
-            aria-pressed={structureVisible}
+            onClick={() =>
+              strategyMode === 'snd'
+                ? setSndZonesVisible((v) => !v)
+                : setStructureVisible((v) => !v)
+            }
+            aria-pressed={strategyMode === 'snd' ? sndZonesVisible : structureVisible}
             className={`shrink-0 rounded-md px-2 py-1.5 text-[10px] font-semibold transition-colors ${
-              structureVisible ? 'bg-sky-500/15 text-sky-300' : 'text-slate-500 hover:bg-slate-800'
+              (strategyMode === 'snd' ? sndZonesVisible : structureVisible)
+                ? 'bg-sky-500/15 text-sky-300'
+                : 'text-slate-500 hover:bg-slate-800'
             }`}
           >
-            Structure
+            {strategyMode === 'snd' ? 'Zones' : 'Structure'}
           </button>
-          <div className="relative shrink-0">
+          <div ref={layerMenuRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setLayerMenuOpen((v) => !v)}
               aria-expanded={layerMenuOpen}
-              aria-label="Structure overlay settings"
+              aria-label={
+                strategyMode === 'snd'
+                  ? 'Supply and demand overlay settings'
+                  : 'Structure overlay settings'
+              }
               className="rounded-md border border-slate-800 px-2 py-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
             >
               <span className="text-[10px]">Layers</span>
             </button>
             {layerMenuOpen && (
-              <div className="absolute right-0 top-full z-30 mt-2 w-44 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">
-                {(
-                  [
-                    { key: 'swings', label: 'Swing highs / lows' },
-                    { key: 'breaks', label: 'BOS / CHoCH' },
-                    { key: 'sweeps', label: 'Liquidity sweeps' },
-                    { key: 'fvgs', label: 'FVGs' },
-                    { key: 'bprs', label: 'Balanced price ranges' },
-                    { key: 'orderBlocks', label: 'Order Blocks' },
-                    { key: 'liquidity', label: 'Equal highs / lows' },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={layers[item.key]}
-                      onChange={(e) =>
-                        setLayers((current) => ({ ...current, [item.key]: e.target.checked }))
-                      }
-                      className="accent-sky-400"
-                    />
-                    {item.label}
-                  </label>
-                ))}
+              <div className="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-slate-700 bg-[#101827] p-2 shadow-xl">
+                {strategyMode === 'snd'
+                  ? (
+                      [
+                        { key: 'demand', label: 'Demand zones' },
+                        { key: 'supply', label: 'Supply zones' },
+                        { key: 'freshOnly', label: 'Fresh zones only' },
+                        { key: 'reversals', label: 'Reversals (DBR / RBD)' },
+                        { key: 'continuations', label: 'Continuations (RBR / DBD)' },
+                        { key: 'labels', label: 'Pattern & touch labels' },
+                      ] as const
+                    ).map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={sndLayers[item.key]}
+                          onChange={(e) =>
+                            setSndLayers((current) => ({
+                              ...current,
+                              [item.key]: e.target.checked,
+                            }))
+                          }
+                          className="accent-sky-400"
+                        />
+                        {item.label}
+                      </label>
+                    ))
+                  : (
+                      [
+                        { key: 'swings', label: 'Swing highs / lows' },
+                        { key: 'breaks', label: 'BOS / CHoCH' },
+                        { key: 'sweeps', label: 'Liquidity sweeps' },
+                        { key: 'fvgs', label: 'FVGs' },
+                        { key: 'bprs', label: 'Balanced price ranges' },
+                        { key: 'orderBlocks', label: 'Order Blocks' },
+                        { key: 'liquidity', label: 'Equal highs / lows' },
+                      ] as const
+                    ).map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-[11px] text-slate-300 hover:bg-slate-800"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={layers[item.key]}
+                          onChange={(e) =>
+                            setLayers((current) => ({
+                              ...current,
+                              [item.key]: e.target.checked,
+                            }))
+                          }
+                          className="accent-sky-400"
+                        />
+                        {item.label}
+                      </label>
+                    ))}
               </div>
             )}
           </div>
@@ -852,7 +972,9 @@ export const LiveKlineChart = React.memo(
     previous.symbol === next.symbol &&
     previous.timeframe === next.timeframe &&
     previous.precision === next.precision &&
+    previous.strategyMode === next.strategyMode &&
     previous.structureOverlayKey === next.structureOverlayKey &&
+    previous.sndOverlayKey === next.sndOverlayKey &&
     previous.onPairChange === next.onPairChange &&
     previous.onTimeframeChange === next.onTimeframeChange &&
     previous.onBarsChange === next.onBarsChange,

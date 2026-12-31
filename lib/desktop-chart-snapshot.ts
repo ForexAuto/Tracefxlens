@@ -19,8 +19,28 @@ import {
   type StructureTagItem,
   type StructureZoneItem,
 } from '@/lib/lightweight-structure-primitive';
+import type { StrategyMode, SupplyDemandSnapshot } from '@/lib/live-supply-demand';
 
 export const OVERLAY_PREFS_STORAGE_KEY = 'tracefx-live-chart-overlay-prefs-v4';
+export const SND_OVERLAY_PREFS_STORAGE_KEY = 'tracefx-live-chart-snd-overlay-prefs-v1';
+
+export interface SupplyDemandOverlayLayers {
+  demand: boolean;
+  supply: boolean;
+  freshOnly: boolean;
+  reversals: boolean;
+  continuations: boolean;
+  labels: boolean;
+}
+
+export const DEFAULT_SND_LAYERS: SupplyDemandOverlayLayers = {
+  demand: true,
+  supply: true,
+  freshOnly: false,
+  reversals: true,
+  continuations: true,
+  labels: true,
+};
 
 export interface StructureOverlayLayers {
   swings: boolean;
@@ -294,6 +314,67 @@ export function buildStructureOverlayScene(
   return { zones, lines, tags };
 }
 
+/**
+ * Standalone Supply & Demand overlay builder shared by both the live chart
+ * and the offscreen desktop PNG snapshot exporter.
+ */
+export function buildSupplyDemandOverlayScene(
+  snapshot: SupplyDemandSnapshot,
+  layers: SupplyDemandOverlayLayers,
+): StructureOverlayScene {
+  const zones: StructureZoneItem[] = [];
+  const lines: StructureLineItem[] = [];
+  const tags: StructureTagItem[] = [];
+
+  snapshot.zones.forEach((zone) => {
+    if (zone.kind === 'Demand' && !layers.demand) return;
+    if (zone.kind === 'Supply' && !layers.supply) return;
+    if (layers.freshOnly && zone.state !== 'fresh') return;
+    if (zone.category === 'reversal' && !layers.reversals) return;
+    if (zone.category === 'continuation' && !layers.continuations) return;
+
+    const isDemand = zone.kind === 'Demand';
+    const isFresh = zone.state === 'fresh';
+    const high = Math.max(zone.proximal, zone.distal);
+    const low = Math.min(zone.proximal, zone.distal);
+
+    zones.push({
+      id: `tracefx-snd-zone-${zone.id}`,
+      startTime: toUtcSec(zone.baseStartTimestamp),
+      endTime: toUtcSec(snapshot.lastTimestamp),
+      high,
+      low,
+      color: isDemand
+        ? isFresh
+          ? 'rgba(52,211,153,.72)'
+          : 'rgba(52,211,153,.38)'
+        : isFresh
+          ? 'rgba(251,113,133,.72)'
+          : 'rgba(251,113,133,.38)',
+      fill: isDemand
+        ? isFresh
+          ? 'rgba(52,211,153,.18)'
+          : 'rgba(52,211,153,.08)'
+        : isFresh
+          ? 'rgba(251,113,133,.18)'
+          : 'rgba(251,113,133,.08)',
+    });
+
+    if (layers.labels) {
+      const stateText = isFresh ? 'Fresh' : `${zone.touchCount}T`;
+      tags.push({
+        id: `tracefx-snd-tag-${zone.id}`,
+        time: toUtcSec(zone.departureTimestamp),
+        price: zone.midPrice,
+        label: `${zone.pattern} · ${stateText}`,
+        color: isDemand ? '#34D399' : '#FB7185',
+      });
+    }
+  });
+
+  return { zones, lines, tags };
+}
+
 function readOverlayPrefs(): { structureVisible: boolean; layers: StructureOverlayLayers } {
   try {
     const raw = window.localStorage.getItem(OVERLAY_PREFS_STORAGE_KEY);
@@ -310,6 +391,23 @@ function readOverlayPrefs(): { structureVisible: boolean; layers: StructureOverl
     };
   } catch {
     return { structureVisible: true, layers: { ...DEFAULT_STRUCTURE_LAYERS } };
+  }
+}
+
+function readSndOverlayPrefs(): { zonesVisible: boolean; layers: SupplyDemandOverlayLayers } {
+  try {
+    const raw = window.localStorage.getItem(SND_OVERLAY_PREFS_STORAGE_KEY);
+    if (!raw) return { zonesVisible: true, layers: { ...DEFAULT_SND_LAYERS } };
+    const saved = JSON.parse(raw) as {
+      zonesVisible?: unknown;
+      layers?: Partial<SupplyDemandOverlayLayers>;
+    };
+    return {
+      zonesVisible: typeof saved.zonesVisible === 'boolean' ? saved.zonesVisible : true,
+      layers: saved.layers ? { ...DEFAULT_SND_LAYERS, ...saved.layers } : { ...DEFAULT_SND_LAYERS },
+    };
+  } catch {
+    return { zonesVisible: true, layers: { ...DEFAULT_SND_LAYERS } };
   }
 }
 
@@ -380,16 +478,20 @@ export async function downloadDesktopChartSnapshot(params: {
   timeframe: string;
   precision: number;
   bars: MarketCandle[];
+  strategyMode?: StrategyMode;
   structure: MarketStructureSnapshot | null;
+  sndSnapshot?: SupplyDemandSnapshot | null;
 }): Promise<void> {
-  const { symbol, timeframe, precision, bars, structure } = params;
+  const { symbol, timeframe, precision, bars, structure, sndSnapshot = null } = params;
+  const strategyMode: StrategyMode = params.strategyMode === 'snd' ? 'snd' : 'ms';
   const cleanBars = dedupeBySecond(bars);
   if (cleanBars.length < 2) {
     throw new Error('Wait for chart candles to load before downloading a snapshot.');
   }
 
   const interval = INTERVAL_MAP[timeframe] || '1h';
-  const prefs = readOverlayPrefs();
+  const msPrefs = readOverlayPrefs();
+  const sndPrefs = readSndOverlayPrefs();
 
   const container = document.createElement('div');
   container.setAttribute('aria-hidden', 'true');
@@ -459,8 +561,14 @@ export async function downloadDesktopChartSnapshot(params: {
 
     series.setData(cleanBars.map(toSeriesBar));
     primitive.setBarTimes(cleanBars.map((bar) => Math.floor(bar.timestamp / 1000)));
-    if (prefs.structureVisible && structure) {
-      primitive.setScene(buildStructureOverlayScene(structure, prefs.layers));
+    if (strategyMode === 'snd') {
+      if (sndPrefs.zonesVisible && sndSnapshot) {
+        primitive.setScene(buildSupplyDemandOverlayScene(sndSnapshot, sndPrefs.layers));
+      } else {
+        primitive.setScene({ zones: [], lines: [], tags: [] });
+      }
+    } else if (msPrefs.structureVisible && structure) {
+      primitive.setScene(buildStructureOverlayScene(structure, msPrefs.layers));
     } else {
       primitive.setScene({ zones: [], lines: [], tags: [] });
     }
@@ -500,7 +608,20 @@ export async function downloadDesktopChartSnapshot(params: {
     ctx.fillText(titleText, padX, midY);
     const titleWidth = ctx.measureText(titleText).width;
 
-    if (structure) {
+    if (strategyMode === 'snd') {
+      const biasColor =
+        sndSnapshot?.bias === 'Demand Control'
+          ? '#34D399'
+          : sndSnapshot?.bias === 'Supply Control'
+            ? '#FB7185'
+            : '#94A3B8';
+      ctx.fillStyle = biasColor;
+      ctx.font = `600 ${Math.round(13 * scaleY)}px ${MONO_FONT}`;
+      const label = sndSnapshot
+        ? `Supply & Demand  ·  Curve: ${sndSnapshot.curveLocation}`
+        : 'Supply & Demand';
+      ctx.fillText(label, padX + titleWidth + Math.round(24 * scaleX), midY);
+    } else if (structure) {
       const biasColor =
         structure.bias === 'Bullish'
           ? '#34D399'

@@ -424,28 +424,32 @@ export async function loadLiveChartBars(pair: string, timeframe: string): Promis
 export interface PersistedLiveChartSignal {
   pair: string;
   timeframe: string;
+  strategyMode?: 'ms' | 'snd';
   signal: TradingSignalResponse;
   generatedAt: string;
   modelRoute: TradingSignalResponse['modelRoute'];
   updatedAt: number;
 }
 const LIVE_CHART_SIGNAL_PREFIX = 'live_chart_signal_v1';
-function liveChartSignalKey(pair: string, timeframe: string) {
-  return `${LIVE_CHART_SIGNAL_PREFIX}:${pair}:${timeframe}`;
+function liveChartSignalKey(pair: string, timeframe: string, strategyMode: 'ms' | 'snd' = 'ms') {
+  return strategyMode === 'snd'
+    ? `${LIVE_CHART_SIGNAL_PREFIX}:${pair}:${timeframe}:snd`
+    : `${LIVE_CHART_SIGNAL_PREFIX}:${pair}:${timeframe}`;
 }
 export async function saveLiveChartSignal(
   pair: string,
   timeframe: string,
   signal: TradingSignalResponse,
-  generatedAt: string
+  generatedAt: string,
+  strategyMode: 'ms' | 'snd' = 'ms'
 ): Promise<void> {
   if (typeof window === 'undefined' || !pair || !timeframe || !signal) return;
   const payload: PersistedLiveChartSignal = {
-    pair, timeframe, signal, generatedAt,
+    pair, timeframe, strategyMode, signal, generatedAt,
     modelRoute: signal.modelRoute,
     updatedAt: Date.now(),
   };
-  const key = liveChartSignalKey(pair, timeframe);
+  const key = liveChartSignalKey(pair, timeframe, strategyMode);
   try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* IndexedDB remains primary. */ }
   try {
     const db = await openAppDatabase();
@@ -458,9 +462,13 @@ export async function saveLiveChartSignal(
     });
   } catch { /* The localStorage mirror preserves the generated result if IndexedDB is unavailable. */ }
 }
-export async function clearLiveChartSignal(pair: string, timeframe: string): Promise<void> {
+export async function clearLiveChartSignal(
+  pair: string,
+  timeframe: string,
+  strategyMode: 'ms' | 'snd' = 'ms'
+): Promise<void> {
   if (typeof window === 'undefined' || !pair || !timeframe) return;
-  const key = liveChartSignalKey(pair, timeframe);
+  const key = liveChartSignalKey(pair, timeframe, strategyMode);
   try { window.localStorage.removeItem(key); } catch { /* Continue with IndexedDB cleanup. */ }
   try {
     const db = await openAppDatabase();
@@ -473,9 +481,13 @@ export async function clearLiveChartSignal(pair: string, timeframe: string): Pro
     });
   } catch { /* localStorage copy has already been removed. */ }
 }
-export async function loadLiveChartSignal(pair: string, timeframe: string): Promise<PersistedLiveChartSignal | null> {
+export async function loadLiveChartSignal(
+  pair: string,
+  timeframe: string,
+  strategyMode: 'ms' | 'snd' = 'ms'
+): Promise<PersistedLiveChartSignal | null> {
   if (typeof window === 'undefined' || !pair || !timeframe) return null;
-  const key = liveChartSignalKey(pair, timeframe);
+  const key = liveChartSignalKey(pair, timeframe, strategyMode);
   let indexed: PersistedLiveChartSignal | null = null;
   try {
     const db = await openAppDatabase();
