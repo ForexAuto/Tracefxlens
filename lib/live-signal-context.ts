@@ -520,7 +520,8 @@ export function trimStructureFindings(
     .filter(
       (f) =>
         isActiveZone(f) &&
-        (f.kind === 'FVG' || f.kind === 'IFVG' || f.kind === 'Order Block' || f.kind === 'BPR')
+        f.quality !== 'tiny' &&
+        (f.kind === 'FVG' || f.kind === 'Order Block' || f.kind === 'BPR')
     )
     .sort((a, b) => {
       const distDiff = distanceToZone(a, currentPrice) - distanceToZone(b, currentPrice);

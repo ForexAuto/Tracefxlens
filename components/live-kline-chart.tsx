@@ -156,7 +156,6 @@ function LiveKlineChartInner({
       breaks: true,
       sweeps: false,
       fvgs: true,
-      tinyFvgs: false,
       bprs: false,
       orderBlocks: true,
       liquidity: false,
@@ -813,7 +812,8 @@ function LiveKlineChartInner({
         }
 
         if (
-          (finding.kind === 'FVG' || finding.kind === 'IFVG') &&
+          finding.kind === 'FVG' &&
+          finding.quality !== 'tiny' &&
           layers.fvgs &&
           !finding.mitigated &&
           finding.zoneState !== 'filled' &&
@@ -821,23 +821,14 @@ function LiveKlineChartInner({
           finding.zoneHigh !== undefined &&
           finding.zoneLow !== undefined &&
           finding.startTimestamp !== undefined &&
-          finding.timestamp !== undefined &&
-          !(
-            finding.quality === 'tiny' &&
-            (finding.displacement ?? 0) < 0.72 &&
-            !finding.structuralContext &&
-            !layers.tinyFvgs
-          )
+          finding.timestamp !== undefined
         ) {
-          const inverse = finding.kind === 'IFVG';
-          const color = inverse
-            ? 'rgba(250,204,21,.48)'
-            : finding.direction === 'Bullish'
+          const color =
+            finding.direction === 'Bullish'
               ? 'rgba(52,211,153,.42)'
               : 'rgba(251,113,133,.42)';
-          const fill = inverse
-            ? 'rgba(250,204,21,.12)'
-            : finding.direction === 'Bullish'
+          const fill =
+            finding.direction === 'Bullish'
               ? 'rgba(52,211,153,.10)'
               : 'rgba(251,113,133,.10)';
           zones.push({
@@ -853,8 +844,8 @@ function LiveKlineChartInner({
             `tracefx-fvg-tag-${findingKey(finding)}`,
             finding.timestamp,
             finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-            inverse ? 'IFVG' : 'FVG',
-            inverse ? '#FACC15' : finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
+            'FVG',
+            finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
           );
         }
 
@@ -982,8 +973,7 @@ function LiveKlineChartInner({
                     { key: 'swings', label: 'Swing highs / lows' },
                     { key: 'breaks', label: 'BOS / CHoCH' },
                     { key: 'sweeps', label: 'Liquidity sweeps' },
-                    { key: 'fvgs', label: 'FVGs and IFVGs' },
-                    { key: 'tinyFvgs', label: 'Show tiny FVGs' },
+                    { key: 'fvgs', label: 'FVGs' },
                     { key: 'bprs', label: 'Balanced price ranges' },
                     { key: 'orderBlocks', label: 'Order Blocks' },
                     { key: 'liquidity', label: 'Equal highs / lows' },

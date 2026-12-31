@@ -547,6 +547,7 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
             : gapAtr >= 0.55 && displacement >= 0.65
               ? 'strong'
               : 'standard';
+      if (quality === 'tiny') continue;
       fvgRecords.push({
         ...candidate,
         startTimestamp: first.timestamp,
@@ -563,7 +564,7 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
 
   const lifecycleFindings: StructureFinding[] = [];
   for (const record of fvgRecords) {
-    const { state, inversionIndex } = evaluateZoneState(
+    const { state } = evaluateZoneState(
       candles,
       record.formationIndex,
       record.direction,
@@ -571,37 +572,10 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
       record.zoneHigh,
     );
     record.state = state;
-    record.inversionIndex = inversionIndex;
 
     const baseDetail = `${record.direction} three-candle imbalance; ${record.quality} quality (${(record.gapAtr * 100).toFixed(1)}% ATR), displacement ${Math.round(record.displacement * 100)}%.`;
 
-    if (state === 'invalidated' && inversionIndex !== undefined) {
-      const inverseDirection: BreakDirection = record.direction === 'Bullish' ? 'Bearish' : 'Bullish';
-      const inverseEval = evaluateZoneState(
-        candles,
-        inversionIndex,
-        inverseDirection,
-        record.zoneLow,
-        record.zoneHigh,
-      );
-      if (inverseEval.state === 'filled' || inverseEval.state === 'invalidated') continue;
-      lifecycleFindings.push({
-        kind: 'IFVG',
-        direction: inverseDirection,
-        price: (record.zoneHigh + record.zoneLow) / 2,
-        zoneHigh: record.zoneHigh,
-        zoneLow: record.zoneLow,
-        startTimestamp: record.startTimestamp,
-        timestamp: candles[inversionIndex].timestamp,
-        mitigated: false,
-        zoneState: inverseEval.state,
-        quality: record.quality,
-        gapAtr: record.gapAtr,
-        displacement: record.displacement,
-        structuralContext: record.structuralContext,
-        detail: `Inverse ${record.direction.toLowerCase()} FVG (${inverseDirection.toLowerCase()} flip). ${stateLabel(inverseEval.state)}`,
-      });
-    } else if (state !== 'filled' && state !== 'invalidated') {
+    if (state !== 'filled' && state !== 'invalidated') {
       lifecycleFindings.push({
         kind: 'FVG',
         direction: record.direction,
