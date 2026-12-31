@@ -49,6 +49,9 @@ interface LiveChartBelowDeckProps {
   sndSnapshot: SupplyDemandSnapshot | null;
   signal: TradingSignalResponse | null;
   generatedAt: string | null;
+  onSaveHistory: () => void;
+  isSavingHistory: boolean;
+  isSavedToHistory: boolean;
   isGenerating: boolean;
   signalError: string | null;
   isSnapshotting: boolean;
@@ -315,6 +318,9 @@ export function LiveChartBelowDeck({
   sndSnapshot,
   signal,
   generatedAt,
+  onSaveHistory,
+  isSavingHistory,
+  isSavedToHistory,
   isGenerating,
   signalError,
   isSnapshotting,
@@ -821,6 +827,9 @@ export function LiveChartBelowDeck({
             onTriggerUpload={() => {}}
             onRetry={onRetrySignal}
             onClearSignal={onRequestClearSignal}
+            onSaveHistory={onSaveHistory}
+            isSavingHistory={isSavingHistory}
+            isSavedToHistory={isSavedToHistory}
           />
           {generatedAt && (
             <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
