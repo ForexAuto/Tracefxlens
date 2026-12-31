@@ -243,13 +243,16 @@ export async function findSignalHistoryRecord(
   if (!signal || !generatedAtIso) return null;
   const generatedAtMs = Date.parse(generatedAtIso);
   if (!Number.isFinite(generatedAtMs)) return null;
+  const fingerprint = buildSignalFingerprint(signal);
 
   const matchesGeneration = (record: SignalHistoryRecord) =>
-    Date.parse(record.createdAt) === generatedAtMs &&
-    record.pair.trim().toUpperCase() === signal.detectedPair.trim().toUpperCase() &&
-    record.timeframe.trim().toUpperCase() === signal.detectedTimeframe.trim().toUpperCase() &&
-    (record.analysisMode || '') === (signal.analysisMode || '') &&
-    record.signalType === signal.signalType;
+    record.fingerprint === fingerprint ||
+    buildSignalFingerprint(record) === fingerprint ||
+    (Date.parse(record.createdAt) === generatedAtMs &&
+      record.pair.trim().toUpperCase() === signal.detectedPair.trim().toUpperCase() &&
+      record.timeframe.trim().toUpperCase() === signal.detectedTimeframe.trim().toUpperCase() &&
+      (!record.analysisMode || record.analysisMode === signal.analysisMode) &&
+      record.signalType === signal.signalType);
 
   const localMatch = (await loadLocalHistory()).find(matchesGeneration);
   if (localMatch) return localMatch;
