@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isArchivedMarketSymbol, readArchivedCandles } from '@/lib/market-archive';
+import { isSupportedMarketSymbol } from '@/lib/trading-data';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
   const parseBoundary = (value: string | null) => { if (!value) return null; const number = Number(value); return Number.isFinite(number) && number > 0 ? number : null; };
   const before = parseBoundary(request.nextUrl.searchParams.get('before'));
   const after = parseBoundary(request.nextUrl.searchParams.get('after'));
-  if (!/^[A-Z0-9]{3,20}$/.test(symbol) || !ALLOWED.has(interval) || !Number.isFinite(limit)) {
+  if (!isSupportedMarketSymbol(symbol) || !ALLOWED.has(interval) || !Number.isFinite(limit)) {
     return NextResponse.json({ error: 'Choose a valid market symbol and supported timeframe.' }, { status: 400 });
   }
 
