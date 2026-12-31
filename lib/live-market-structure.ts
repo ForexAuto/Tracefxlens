@@ -519,7 +519,8 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
     breakIndices.some((bIdx) => bIdx >= idx - 2 && bIdx <= idx + 2);
 
   const fvgRecords: FvgRecord[] = [];
-  for (let i = 2; i < candles.length; i++) {
+  // Exclude the last (potentially still-forming) candle so every FVG waits for its 3rd candle to close.
+  for (let i = 2; i < candles.length - 1; i++) {
     const first = candles[i - 2];
     const middle = candles[i - 1];
     const third = candles[i];
