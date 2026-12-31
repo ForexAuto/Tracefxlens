@@ -121,7 +121,7 @@ function FilterTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#090D16] p-1 border border-slate-800/80"
+      className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#0D1320] p-1"
     >
       {options.map((opt) => {
         const active = value === opt.id;
@@ -132,7 +132,7 @@ function FilterTabs<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 ${
               active
                 ? 'bg-slate-800 text-slate-100'
                 : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
@@ -178,11 +178,9 @@ function RangeBar({
         aria-valuenow={Math.round(pct)}
         className="relative h-1.5 w-full rounded-full bg-slate-800"
       >
-        <div
-          className="absolute inset-y-0 inset-x-0 rounded-full bg-gradient-to-r from-emerald-500/70 via-sky-400/60 to-rose-500/70 opacity-35"
-        />
+        <div className="absolute inset-0 rounded-full bg-gradient-to-r from-emerald-500/70 via-sky-400/60 to-rose-500/70 opacity-35" />
         <span
-          className="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-slate-100 ring-2 ring-[#0D1320]"
+          className="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-slate-100"
           style={{ left: `${pct}%` }}
         />
       </div>
@@ -263,11 +261,11 @@ export function LiveChartBelowDeck({
   const modeLabel = isSnd ? 'Supply & Demand' : 'Market Structure';
 
   return (
-    <div className="space-y-4">
-      {/* 1. Primary Action Bar */}
+    <div className="w-full space-y-6">
+      {/* 1. Full-Width Borderless Action Strip */}
       <section
         aria-label="Chart signal and snapshot actions"
-        className="rounded-xl border border-slate-800/80 bg-[#0D1320] px-4 py-3 sm:px-5 sm:py-3.5"
+        className="w-full bg-[#0D1320]/70 px-4 py-3.5 sm:px-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -277,7 +275,7 @@ export function LiveChartBelowDeck({
               disabled={!hasEnoughBars}
               className={`inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 disabled:cursor-not-allowed disabled:opacity-45 ${
                 isGenerating
-                  ? 'bg-rose-500/15 text-rose-200 ring-1 ring-inset ring-rose-500/35 hover:bg-rose-500/25'
+                  ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
                   : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
               }`}
             >
@@ -303,7 +301,7 @@ export function LiveChartBelowDeck({
               type="button"
               onClick={onRequestClearSignal}
               disabled={!signal || isGenerating}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-700/80 bg-transparent px-4 py-2 text-xs font-semibold text-rose-300 transition-colors duration-150 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-35"
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition-colors duration-150 hover:bg-rose-500/20 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-35"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Clear</span>
@@ -313,7 +311,7 @@ export function LiveChartBelowDeck({
               type="button"
               onClick={onDownloadSnapshot}
               disabled={barCount < 2 || isSnapshotting}
-              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#131B2C] px-4 py-2 text-xs font-semibold text-slate-100 transition-colors duration-150 hover:border-slate-600 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-slate-800/90 px-4 py-2 text-xs font-semibold text-slate-100 transition-colors duration-150 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {isSnapshotting ? (
                 <>
@@ -345,13 +343,13 @@ export function LiveChartBelowDeck({
         </div>
 
         {!hasEnoughBars && (
-          <p className="mt-3 border-t border-slate-800/80 pt-3 text-xs text-amber-300/90">
+          <p className="mt-3 text-xs text-amber-300/90">
             Waiting for at least 30 valid candles before signal generation is enabled.
           </p>
         )}
 
         {isGenerating && (
-          <div className="mt-3 flex items-center gap-2.5 border-t border-slate-800/80 pt-3 text-xs text-sky-300">
+          <div className="mt-3 flex items-center gap-2.5 text-xs text-sky-300">
             <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>
               {isSnd
@@ -364,7 +362,7 @@ export function LiveChartBelowDeck({
         {signalError && (
           <p
             role="alert"
-            className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-rose-200"
+            className="mt-3 rounded-lg bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-200"
           >
             {signalError}
           </p>
@@ -373,18 +371,18 @@ export function LiveChartBelowDeck({
         {snapshotError && (
           <p
             role="alert"
-            className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-rose-200"
+            className="mt-3 rounded-lg bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-200"
           >
             {snapshotError}
           </p>
         )}
       </section>
 
-      {/* 2. Signal Execution Ticket (rendered only when a signal exists) */}
+      {/* 2. Full-Width Borderless Signal Execution Ticket */}
       {signal && (
         <section
           aria-label={`${modeLabel} signal execution ticket`}
-          className="rounded-xl border border-slate-800/80 bg-[#0D1320] px-4 py-5 sm:px-6 sm:py-6"
+          className="w-full px-4 py-2 sm:px-6"
         >
           <SignalResult
             signal={signal}
@@ -404,7 +402,7 @@ export function LiveChartBelowDeck({
             onRetry={onRetrySignal}
           />
           {generatedAt && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+            <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
               <span>{modeLabel}</span>
               <span aria-hidden="true" className="text-slate-600">·</span>
               <span className="font-[family-name:var(--font-mono)] tabular-nums">
@@ -415,16 +413,13 @@ export function LiveChartBelowDeck({
         </section>
       )}
 
-      {/* 3. Live Strategy Audit Deck (always accessible, collapsible) */}
-      <section
-        aria-label={`${modeLabel} overview`}
-        className="overflow-hidden rounded-xl border border-slate-800/80 bg-[#0D1320]"
-      >
+      {/* 3. Full-Width Borderless Strategy Audit Deck */}
+      <section aria-label={`${modeLabel} overview`} className="w-full">
         <button
           type="button"
           onClick={() => setDeckOpen((prev) => !prev)}
           aria-expanded={deckOpen}
-          className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-slate-800/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/60 sm:px-6"
+          className="flex min-h-[52px] w-full items-center justify-between gap-3 bg-[#0D1320]/60 px-4 py-3 text-left transition-colors duration-150 hover:bg-[#0D1320] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/60 sm:px-6"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             {isSnd ? (
@@ -461,7 +456,7 @@ export function LiveChartBelowDeck({
         </button>
 
         {deckOpen && (
-          <div className="border-t border-slate-800/80">
+          <div className="w-full space-y-5 py-5">
             {isSnd ? (
               !sndSnapshot ? (
                 <div className="px-4 py-8 text-center sm:px-6">
@@ -474,12 +469,12 @@ export function LiveChartBelowDeck({
                 </div>
               ) : (
                 <>
-                  {/* 4-Column Flat Metric Band */}
-                  <div className="grid grid-cols-1 divide-y divide-slate-800/80 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-                    <div className="px-4 py-4 sm:px-6 sm:py-5">
+                  {/* 4-Column Seamless Metric Row */}
+                  <div className="grid w-full grid-cols-1 gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:gap-8">
+                    <div>
                       <p className="text-xs font-medium text-slate-400">Control bias</p>
                       <p
-                        className={`mt-1.5 font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight ${
+                        className={`mt-1.5 font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight ${
                           sndSnapshot.bias === 'Demand Control'
                             ? 'text-emerald-400'
                             : sndSnapshot.bias === 'Supply Control'
@@ -494,10 +489,10 @@ export function LiveChartBelowDeck({
                       </p>
                     </div>
 
-                    <div className="px-4 py-4 sm:px-6 sm:py-5">
+                    <div>
                       <p className="text-xs font-medium text-slate-400">Curve location</p>
                       <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                        <p className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight text-slate-100">
+                        <p className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight text-slate-100">
                           {sndSnapshot.curveLocation}
                         </p>
                         {sndSnapshot.curvePercentile !== null && (
@@ -514,28 +509,28 @@ export function LiveChartBelowDeck({
                       />
                     </div>
 
-                    <div className="px-4 py-4 sm:px-6 sm:py-5">
+                    <div>
                       <p className="text-xs font-medium text-slate-400">Nearest demand</p>
-                      <p className="mt-1.5 font-[family-name:var(--font-mono)] text-sm font-semibold text-emerald-300 tabular-nums sm:text-base">
+                      <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-emerald-300 tabular-nums sm:text-lg">
                         {sndSnapshot.nearestDemand
                           ? `${formatStructurePrice(Math.min(sndSnapshot.nearestDemand.distal, sndSnapshot.nearestDemand.proximal), precision)}–${formatStructurePrice(Math.max(sndSnapshot.nearestDemand.distal, sndSnapshot.nearestDemand.proximal), precision)}`
                           : '—'}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500 font-[family-name:var(--font-mono)] tabular-nums">
+                      <p className="mt-1 font-[family-name:var(--font-mono)] text-xs text-slate-500 tabular-nums">
                         {sndSnapshot.nearestDemand
                           ? `${sndSnapshot.nearestDemand.pattern} · ${sndSnapshot.roomToDemandAtr !== null ? `${sndSnapshot.roomToDemandAtr.toFixed(1)}× ATR room` : sndSnapshot.nearestDemand.state === 'fresh' ? 'Fresh' : `Tested ${sndSnapshot.nearestDemand.touchCount}×`}`
                           : 'No unbroken zone below'}
                       </p>
                     </div>
 
-                    <div className="px-4 py-4 sm:px-6 sm:py-5">
+                    <div>
                       <p className="text-xs font-medium text-slate-400">Nearest supply</p>
-                      <p className="mt-1.5 font-[family-name:var(--font-mono)] text-sm font-semibold text-rose-300 tabular-nums sm:text-base">
+                      <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-rose-300 tabular-nums sm:text-lg">
                         {sndSnapshot.nearestSupply
                           ? `${formatStructurePrice(Math.min(sndSnapshot.nearestSupply.proximal, sndSnapshot.nearestSupply.distal), precision)}–${formatStructurePrice(Math.max(sndSnapshot.nearestSupply.proximal, sndSnapshot.nearestSupply.distal), precision)}`
                           : '—'}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500 font-[family-name:var(--font-mono)] tabular-nums">
+                      <p className="mt-1 font-[family-name:var(--font-mono)] text-xs text-slate-500 tabular-nums">
                         {sndSnapshot.nearestSupply
                           ? `${sndSnapshot.nearestSupply.pattern} · ${sndSnapshot.roomToSupplyAtr !== null ? `${sndSnapshot.roomToSupplyAtr.toFixed(1)}× ATR room` : sndSnapshot.nearestSupply.state === 'fresh' ? 'Fresh' : `Tested ${sndSnapshot.nearestSupply.touchCount}×`}`
                           : 'No unbroken zone above'}
@@ -544,7 +539,7 @@ export function LiveChartBelowDeck({
                   </div>
 
                   {/* Filter Bar + Summary */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 px-4 py-3 sm:px-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
                     <FilterTabs<SndFilter>
                       label="Filter Supply & Demand zones"
                       value={sndFilter}
@@ -557,19 +552,19 @@ export function LiveChartBelowDeck({
                       ]}
                     />
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 font-[family-name:var(--font-mono)] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-[family-name:var(--font-mono)] text-xs text-slate-400 tabular-nums">
                       <span>ATR(14) {formatStructurePrice(sndSnapshot.atr14, precision)}</span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>{sndSnapshot.candleCount} bars scanned</span>
                     </div>
                   </div>
 
-                  {/* High-Density Active Zones Table */}
+                  {/* Full-Width Borderless Active Zones Table */}
                   {filteredZones.length > 0 ? (
-                    <div className="overflow-x-auto border-t border-slate-800/80">
+                    <div className="w-full overflow-x-auto">
                       <table className="w-full min-w-[680px] text-left text-xs">
                         <thead>
-                          <tr className="border-b border-slate-800/80 bg-[#0A0F1A] text-slate-400">
+                          <tr className="bg-[#0D1320]/80 text-slate-400">
                             <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-6">Pattern</th>
                             <th className="py-2.5 pr-3 font-medium">Side</th>
                             <th className="py-2.5 pr-3 font-medium">Status</th>
@@ -579,7 +574,7 @@ export function LiveChartBelowDeck({
                             <th className="py-2.5 pr-4 text-right font-medium sm:pr-6">Distance</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/70">
+                        <tbody>
                           {filteredZones.map((zone) => {
                             const low = Math.min(zone.distal, zone.proximal);
                             const high = Math.max(zone.distal, zone.proximal);
@@ -589,8 +584,8 @@ export function LiveChartBelowDeck({
                             return (
                               <tr
                                 key={zone.id}
-                                className={`h-[42px] transition-colors duration-100 hover:bg-slate-800/35 ${
-                                  isNearest ? 'bg-sky-500/[0.03]' : ''
+                                className={`h-[44px] transition-colors duration-100 hover:bg-slate-800/40 ${
+                                  isNearest ? 'bg-sky-500/[0.045]' : 'even:bg-white/[0.015]'
                                 }`}
                               >
                                 <td className="py-2 pl-4 pr-3 sm:pl-6">
@@ -616,16 +611,16 @@ export function LiveChartBelowDeck({
                                     <span className="ml-1.5 text-sky-300">· Strong</span>
                                   )}
                                 </td>
-                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-200">
+                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-200 tabular-nums">
                                   {formatStructurePrice(low, precision)}–{formatStructurePrice(high, precision)}
                                 </td>
-                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-400">
+                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-400 tabular-nums">
                                   {zone.baseCandleCount} {zone.baseCandleCount === 1 ? 'bar' : 'bars'}
                                 </td>
-                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-300">
+                                <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-300 tabular-nums">
                                   {zone.departureAtrMultiple.toFixed(2)}× ATR
                                 </td>
-                                <td className="py-2 pr-4 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-400 sm:pr-6">
+                                <td className="py-2 pr-4 text-right font-[family-name:var(--font-mono)] text-slate-400 tabular-nums sm:pr-6">
                                   {formatDistanceLabel(
                                     zone.distanceFromPrice,
                                     sndSnapshot.atr14,
@@ -641,7 +636,7 @@ export function LiveChartBelowDeck({
                       </table>
                     </div>
                   ) : (
-                    <div className="border-t border-slate-800/80 px-4 py-8 text-center sm:px-6">
+                    <div className="px-4 py-8 text-center sm:px-6">
                       <p className="text-sm font-medium text-slate-300">
                         No matching Supply &amp; Demand zones
                       </p>
@@ -654,7 +649,7 @@ export function LiveChartBelowDeck({
                         <button
                           type="button"
                           onClick={() => setSndFilter('all')}
-                          className="mt-3 inline-flex min-h-[34px] items-center rounded-lg border border-slate-700/80 bg-[#131B2C] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+                          className="mt-3 inline-flex min-h-[36px] items-center rounded-lg bg-slate-800/90 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
                         >
                           Show all zones
                         </button>
@@ -674,12 +669,12 @@ export function LiveChartBelowDeck({
               </div>
             ) : (
               <>
-                {/* 4-Column Flat Metric Band */}
-                <div className="grid grid-cols-1 divide-y divide-slate-800/80 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-                  <div className="px-4 py-4 sm:px-6 sm:py-5">
+                {/* 4-Column Seamless Metric Row */}
+                <div className="grid w-full grid-cols-1 gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:gap-8">
+                  <div>
                     <p className="text-xs font-medium text-slate-400">Directional bias</p>
                     <p
-                      className={`mt-1.5 font-[family-name:var(--font-display)] text-lg font-semibold tracking-tight ${
+                      className={`mt-1.5 font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight ${
                         structure.bias === 'Bullish'
                           ? 'text-emerald-400'
                           : structure.bias === 'Bearish'
@@ -694,7 +689,7 @@ export function LiveChartBelowDeck({
                     </p>
                   </div>
 
-                  <div className="px-4 py-4 sm:px-6 sm:py-5">
+                  <div>
                     <p className="text-xs font-medium text-slate-400">Latest close</p>
                     <div className="mt-1.5 flex items-baseline justify-between gap-2">
                       <p className="font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
@@ -714,7 +709,7 @@ export function LiveChartBelowDeck({
                     />
                   </div>
 
-                  <div className="px-4 py-4 sm:px-6 sm:py-5">
+                  <div>
                     <p className="text-xs font-medium text-slate-400">Swing high</p>
                     <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
                       {structure.swingHigh === null
@@ -724,7 +719,7 @@ export function LiveChartBelowDeck({
                     <p className="mt-1 text-xs text-slate-500">Confirmed pivot high</p>
                   </div>
 
-                  <div className="px-4 py-4 sm:px-6 sm:py-5">
+                  <div>
                     <p className="text-xs font-medium text-slate-400">Swing low</p>
                     <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
                       {structure.swingLow === null
@@ -736,7 +731,7 @@ export function LiveChartBelowDeck({
                 </div>
 
                 {/* Filter Bar + Window Summary */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 px-4 py-3 sm:px-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
                   <FilterTabs<MsFilter>
                     label="Filter Market Structure findings"
                     value={msFilter}
@@ -754,12 +749,12 @@ export function LiveChartBelowDeck({
                   </span>
                 </div>
 
-                {/* High-Density Structure Findings Table */}
+                {/* Full-Width Borderless Structure Findings Table */}
                 {filteredFindings.length > 0 ? (
-                  <div className="overflow-x-auto border-t border-slate-800/80">
+                  <div className="w-full overflow-x-auto">
                     <table className="w-full min-w-[700px] text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-800/80 bg-[#0A0F1A] text-slate-400">
+                        <tr className="bg-[#0D1320]/80 text-slate-400">
                           <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-6">Event</th>
                           <th className="py-2.5 pr-3 font-medium">Direction</th>
                           <th className="py-2.5 pr-3 text-right font-medium">Price / zone</th>
@@ -767,15 +762,15 @@ export function LiveChartBelowDeck({
                           <th className="py-2.5 pr-4 text-right font-medium sm:pr-6">Time</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/70">
+                      <tbody>
                         {filteredFindings.map((finding, index) => {
                           const isObFvg = Boolean(finding.obOverlap);
                           const timeText = formatRelativeTime(finding.timestamp);
                           return (
                             <tr
                               key={`${finding.kind}-${String(finding.timestamp)}-${index}`}
-                              className={`h-[42px] transition-colors duration-100 hover:bg-slate-800/35 ${
-                                isObFvg ? 'bg-sky-500/[0.03]' : ''
+                              className={`h-[44px] transition-colors duration-100 hover:bg-slate-800/40 ${
+                                isObFvg ? 'bg-sky-500/[0.045]' : 'even:bg-white/[0.015]'
                               }`}
                             >
                               <td className="py-2 pl-4 pr-3 whitespace-nowrap sm:pl-6">
@@ -804,13 +799,13 @@ export function LiveChartBelowDeck({
                               >
                                 {finding.direction}
                               </td>
-                              <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-200 whitespace-nowrap">
+                              <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-200 tabular-nums whitespace-nowrap">
                                 {formatFindingLevel(finding, precision)}
                               </td>
-                              <td className="py-2 pr-3 text-slate-400 max-w-[360px]">
+                              <td className="max-w-[440px] py-2 pr-3 text-slate-400">
                                 <span className="line-clamp-1">{finding.detail}</span>
                               </td>
-                              <td className="py-2 pr-4 text-right font-[family-name:var(--font-mono)] tabular-nums text-slate-500 whitespace-nowrap sm:pr-6">
+                              <td className="py-2 pr-4 text-right font-[family-name:var(--font-mono)] text-slate-500 tabular-nums whitespace-nowrap sm:pr-6">
                                 {timeText || '—'}
                               </td>
                             </tr>
@@ -820,7 +815,7 @@ export function LiveChartBelowDeck({
                     </table>
                   </div>
                 ) : (
-                  <div className="border-t border-slate-800/80 px-4 py-8 text-center sm:px-6">
+                  <div className="px-4 py-8 text-center sm:px-6">
                     <p className="text-sm font-medium text-slate-300">
                       No matching structure findings
                     </p>
@@ -833,7 +828,7 @@ export function LiveChartBelowDeck({
                       <button
                         type="button"
                         onClick={() => setMsFilter('all')}
-                        className="mt-3 inline-flex min-h-[34px] items-center rounded-lg border border-slate-700/80 bg-[#131B2C] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+                        className="mt-3 inline-flex min-h-[36px] items-center rounded-lg bg-slate-800/90 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
                       >
                         Show all findings
                       </button>
