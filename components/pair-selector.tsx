@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { AssetCategory, MARKET_PAIRS, MarketPair } from '@/lib/trading-data';
 
 interface PairSelectorProps {
@@ -84,7 +84,7 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
         {compact ? (
           <>
             <span className="truncate">{selectedPair.symbol.replace(/\//g, '')}</span>
-            <span aria-hidden="true" className={`text-xs text-slate-400 transition-transform ${open ? 'rotate-180 text-sky-400' : ''}`}>⌄</span>
+            <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180 text-sky-400' : ''}`} />
           </>
         ) : (
           <>
@@ -122,7 +122,7 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.985 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="flex max-h-[min(75dvh,680px)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-[#0D1320] text-slate-100 shadow-2xl"
+                className="flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-[#0D1320] text-slate-100 shadow-2xl"
                 onMouseDown={(event) => event.stopPropagation()}
               >
                 <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
@@ -139,7 +139,7 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
                   </button>
                 </div>
 
-                <div className="max-h-[75dvh] space-y-4 overflow-y-auto px-5 py-5">
+                <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-5">
                   <section className="space-y-2.5">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Find Instrument</p>
                     <div className="relative">
