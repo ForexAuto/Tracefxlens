@@ -15,6 +15,7 @@ import {
   History,
   BookmarkPlus,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -48,6 +49,7 @@ interface SignalResultProps {
   onStopAnalysis: () => void;
   onTriggerUpload: () => void;
   onRetry: () => void;
+  onClearSignal?: () => void;
   onSaveHistory?: () => void;
   isSavingHistory?: boolean;
   isSavedToHistory?: boolean;
@@ -525,6 +527,12 @@ export function SignalResult({
               <Link href="/history" className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white"><History className="h-3.5 w-3.5 text-sky-400" /><span>History</span></Link>
             )}
             <button type="button" onClick={() => handleCopyValue('full-ticket', fullTicketText)} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/70 bg-slate-900/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:text-white">{copiedKey === 'full-ticket' ? <><ClipboardCheck className="h-3.5 w-3.5 text-emerald-400" /><span>Copied</span></> : <><Copy className="h-3.5 w-3.5 text-slate-400" /><span>Copy Ticket</span></>}</button>
+            {onClearSignal && (
+              <button type="button" onClick={onClearSignal} className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 transition-all hover:bg-rose-500/20 hover:text-rose-200">
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
             <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
         </div>
