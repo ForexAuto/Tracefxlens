@@ -186,6 +186,7 @@ export function SignalResult({
   onStopAnalysis,
   onTriggerUpload,
   onRetry,
+  onClearSignal,
   onSaveHistory,
   isSavingHistory = false,
   isSavedToHistory = false,
