@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, Minimize2, Settings, X } from 'lucide-react';
+import { Check, ChevronDown, Maximize2, Minimize2, Settings, X } from 'lucide-react';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import {
   CandlestickSeries,
@@ -39,6 +39,16 @@ const INTERVALS: Record<string, string> = {
   H4: '4h',
   D1: '1d',
 };
+
+const TIMEFRAME_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'M1', label: '1 minute' },
+  { value: 'M5', label: '5 minutes' },
+  { value: 'M15', label: '15 minutes' },
+  { value: 'M30', label: '30 minutes' },
+  { value: 'H1', label: '1 hour' },
+  { value: 'H4', label: '4 hours' },
+  { value: 'D1', label: '1 day' },
+];
 
 const BIQUOTE_OHLC_LIMITS: Record<string, number> = {
   '1m': 300,
@@ -196,6 +206,10 @@ function LiveKlineChartInner({
       return defaults;
     }
   });
+  const [tfMenuOpen, setTfMenuOpen] = useState(false);
+  const tfMenuOpenRef = useRef(tfMenuOpen);
+  const tfMenuRef = useRef<HTMLDivElement>(null);
+  const tfTriggerRef = useRef<HTMLButtonElement>(null);
   const settingsOpenRef = useRef(settingsOpen);
   const settingsCloseBtnRef = useRef<HTMLButtonElement>(null);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -203,8 +217,42 @@ function LiveKlineChartInner({
   const fullscreenRef = useRef(fallbackFullscreen);
 
   useEffect(() => {
+    tfMenuOpenRef.current = tfMenuOpen;
+  }, [tfMenuOpen]);
+
+  useEffect(() => {
     settingsOpenRef.current = settingsOpen;
   }, [settingsOpen]);
+
+  useEffect(() => {
+    if (!tfMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (tfMenuRef.current && target instanceof Node && !tfMenuRef.current.contains(target)) {
+        setTfMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setTfMenuOpen(false);
+        tfTriggerRef.current?.focus();
+      }
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 640) {
+        setTfMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [tfMenuOpen]);
 
   useEffect(() => {
     fullscreenRef.current = fallbackFullscreen;
@@ -220,7 +268,7 @@ function LiveKlineChartInner({
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !settingsOpenRef.current) {
+      if (event.key === 'Escape' && !settingsOpenRef.current && !tfMenuOpenRef.current) {
         setFallbackFullscreen(false);
       }
     };
@@ -830,12 +878,85 @@ function LiveKlineChartInner({
       } bg-[#0B111D]`}
     >
       <div className="relative flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2">
-        <div className="min-w-0">
+        <div className="shrink-0 sm:min-w-0">
           <PairSelector compact value={symbol} onChange={onPairChange} />
         </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">
-            {['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'].map((item) => (
+        <div className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:gap-2">
+          <div ref={tfMenuRef} className="relative sm:hidden">
+            <button
+              ref={tfTriggerRef}
+              type="button"
+              onClick={() => setTfMenuOpen((open) => !open)}
+              aria-haspopup="listbox"
+              aria-expanded={tfMenuOpen}
+              aria-label={`Timeframe ${timeframe}, tap to change`}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#121B2E] px-3 font-[family-name:var(--font-mono)] text-xs font-semibold tracking-tight text-sky-300 ring-1 ring-slate-700/80 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            >
+              <span>{timeframe}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
+                  tfMenuOpen ? 'rotate-180 text-sky-300' : ''
+                }`}
+              />
+            </button>
+            {tfMenuOpen && (
+              <>
+                <div
+                  aria-hidden="true"
+                  onClick={() => setTfMenuOpen(false)}
+                  className="fixed inset-0 z-30 bg-black/25 sm:hidden"
+                />
+                <div
+                  role="listbox"
+                  aria-label="Select chart timeframe"
+                  className="absolute right-0 top-full z-40 mt-2 max-h-[360px] w-48 overflow-y-auto rounded-xl bg-[#0D1320] p-1.5 shadow-2xl ring-1 ring-slate-700/80"
+                >
+                  <p className="px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                    Timeframe
+                  </p>
+                  <div className="space-y-0.5">
+                    {TIMEFRAME_OPTIONS.map((option) => {
+                      const active = timeframe === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            onTimeframeChange(option.value);
+                            setTfMenuOpen(false);
+                            tfTriggerRef.current?.focus();
+                          }}
+                          className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                            active
+                              ? 'bg-sky-500/15 text-sky-300'
+                              : 'text-slate-200 hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-8 font-[family-name:var(--font-mono)] text-xs font-semibold">
+                              {option.value}
+                            </span>
+                            <span
+                              className={`text-xs ${
+                                active ? 'text-sky-200/80' : 'text-slate-400'
+                              }`}
+                            >
+                              {option.label}
+                            </span>
+                          </div>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-300" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="hidden min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none sm:flex">
+            {TIMEFRAME_OPTIONS.map(({ value: item }) => (
               <button
                 key={item}
                 type="button"
