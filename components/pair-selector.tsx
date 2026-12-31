@@ -19,7 +19,6 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<'All' | AssetCategory>('All');
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const selectedPair: MarketPair = useMemo(
@@ -54,10 +53,8 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
       }
     };
     document.addEventListener('keydown', handleKeyDown);
-    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 80);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      window.clearTimeout(timer);
     };
   }, [open]);
 
@@ -145,7 +142,6 @@ export function PairSelector({ value, onChange, disabled, compact = false }: Pai
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                       <input
-                        ref={searchInputRef}
                         type="search"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
