@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   Activity,
@@ -340,11 +340,24 @@ export function LiveChartBelowDeck({
   onResetMonitorThesis,
 }: LiveChartBelowDeckProps) {
   const [deckOpen, setDeckOpen] = useState(true);
+  const strategyDeckRef = useRef<HTMLElement>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [stopMonitorConfirmOpen, setStopMonitorConfirmOpen] = useState(false);
   const [resetThesisConfirmOpen, setResetThesisConfirmOpen] = useState(false);
   const [sndFilter, setSndFilter] = useState<SndFilter>('all');
   const [msFilter, setMsFilter] = useState<MsFilter>('all');
+
+  useEffect(() => {
+    if (!deckOpen) return;
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !strategyDeckRef.current?.contains(target)) {
+        setDeckOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [deckOpen]);
 
   const isSnd = strategyMode === 'snd';
   const hasEnoughBars = barCount >= 30;
@@ -836,7 +849,7 @@ export function LiveChartBelowDeck({
       )}
 
       {/* 3. Full-Width Borderless Strategy Audit Deck */}
-      <section aria-label={`${modeLabel} overview`} className="w-full">
+      <section ref={strategyDeckRef} aria-label={`${modeLabel} overview`} className="w-full">
         <button
           type="button"
           onClick={() => setDeckOpen((prev) => !prev)}
