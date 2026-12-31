@@ -25,7 +25,7 @@ import {
   getPairPrecision,
   trimStructureFindings,
 } from '@/lib/live-signal-context';
-import type { TradingSignalResponse } from '@/lib/trading-data';
+import { isSupportedMarketPair, type TradingSignalResponse } from '@/lib/trading-data';
 import { normalizeAndValidateOrderType, normalizeSignalType } from '@/lib/signal-sanitizer';
 
 export const dynamic = 'force-dynamic';
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
     const selectedModel: ModelCode = MODEL_CODES.includes(body.selectedModel) ? body.selectedModel : 'FB';
     const strategyMode: StrategyMode = body.strategyMode === 'snd' ? 'snd' : 'ms';
     const monitorContext = parseMonitorContext(body.monitorContext);
-    if (!/^[A-Z0-9/]{3,16}$/.test(pair) || !TIMEFRAME_MS[timeframe]) {
+    if (!isSupportedMarketPair(pair) || !TIMEFRAME_MS[timeframe]) {
       return NextResponse.json({ error: 'Choose a supported market pair and timeframe.' }, { status: 400 });
     }
     if (!Array.isArray(body.candles) || body.candles.length < 30) {
