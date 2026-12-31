@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Sparkles,
   Square,
-  Trash2,
 } from 'lucide-react';
 import {
   formatStructurePrice,
