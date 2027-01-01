@@ -349,6 +349,9 @@ export function buildSupplyDemandOverlayScene(
   const shortOdds = (odds: SupplyDemandSnapshot['zones'][number]['oddsScore']) =>
     layers.oddsScore ? ` · ${odds.score}/${odds.maxScore} ${odds.grade}` : '';
 
+  const nearestDemandId = snapshot.nearestDemand?.id ?? null;
+  const nearestSupplyId = snapshot.nearestSupply?.id ?? null;
+
   snapshot.zones.forEach((zone) => {
     if (zone.kind === 'Demand' && !layers.demand) return;
     if (zone.kind === 'Supply' && !layers.supply) return;
@@ -358,8 +361,25 @@ export function buildSupplyDemandOverlayScene(
 
     const isDemand = zone.kind === 'Demand';
     const isFresh = zone.state === 'fresh';
+    const isNearest = zone.id === nearestDemandId || zone.id === nearestSupplyId;
     const high = Math.max(zone.proximal, zone.distal);
     const low = Math.min(zone.proximal, zone.distal);
+
+    const stateText = isFresh ? 'Fresh' : `${zone.touchCount}T`;
+    const accText = shortAccomplishment(zone.accomplishment.label);
+    const confText = shortConfirmation(zone.latestConfirmation);
+    const oddsText = shortOdds(zone.oddsScore);
+    const compactText = layers.oddsScore
+      ? `${zone.pattern} · ${zone.oddsScore.score}/${zone.oddsScore.maxScore} ${zone.oddsScore.grade}`
+      : `${zone.pattern} · ${stateText}`;
+
+    const atrUnits =
+      snapshot.atr14 > 0 ? zone.distanceFromPrice / snapshot.atr14 : zone.distanceFromPrice;
+    const priority =
+      (isNearest ? 1000 : 0) +
+      (isFresh ? 200 : 0) +
+      zone.oddsScore.score * 10 -
+      Math.min(100, atrUnits * 5);
 
     zones.push({
       id: `tracefx-snd-zone-${zone.id}`,
@@ -367,6 +387,9 @@ export function buildSupplyDemandOverlayScene(
       endTime: toUtcSec(snapshot.lastTimestamp),
       high,
       low,
+      extendToRightEdge: true,
+      side: isDemand ? 'demand' : 'supply',
+      priority,
       color: isDemand
         ? isFresh
           ? 'rgba(52,211,153,.72)'
@@ -381,21 +404,14 @@ export function buildSupplyDemandOverlayScene(
         : isFresh
           ? 'rgba(251,113,133,.18)'
           : 'rgba(251,113,133,.08)',
+      ...(layers.labels
+        ? {
+            label: `${zone.pattern} · ${stateText}${accText}${confText}${oddsText}`,
+            compactLabel: compactText,
+            labelColor: isDemand ? '#34D399' : '#FB7185',
+          }
+        : {}),
     });
-
-    if (layers.labels) {
-      const stateText = isFresh ? 'Fresh' : `${zone.touchCount}T`;
-      const accText = shortAccomplishment(zone.accomplishment.label);
-      const confText = shortConfirmation(zone.latestConfirmation);
-      const oddsText = shortOdds(zone.oddsScore);
-      tags.push({
-        id: `tracefx-snd-tag-${zone.id}`,
-        time: toUtcSec(zone.departureTimestamp),
-        price: zone.midPrice,
-        label: `${zone.pattern} · ${stateText}${accText}${confText}${oddsText}`,
-        color: isDemand ? '#34D399' : '#FB7185',
-      });
-    }
   });
 
   if (layers.flipZones) {
@@ -404,9 +420,26 @@ export function buildSupplyDemandOverlayScene(
       if (flip.kind === 'Supply' && !layers.supply) return;
       if (layers.freshOnly && flip.state !== 'fresh') return;
 
+      const isDemand = flip.kind === 'Demand';
       const isFresh = flip.state === 'fresh';
       const high = Math.max(flip.proximal, flip.distal);
       const low = Math.min(flip.proximal, flip.distal);
+
+      const stateText = isFresh ? 'Fresh' : `${flip.touchCount}T`;
+      const confText = shortConfirmation(flip.latestConfirmation);
+      const oddsText = shortOdds(flip.oddsScore);
+      const flipShort = `Flip ${isDemand ? 'D' : 'S'}`;
+      const compactText = layers.oddsScore
+        ? `${flipShort} · ${flip.oddsScore.score}/${flip.oddsScore.maxScore} ${flip.oddsScore.grade}`
+        : `${flipShort} · ${stateText}`;
+
+      const atrUnits =
+        snapshot.atr14 > 0 ? flip.distanceFromPrice / snapshot.atr14 : flip.distanceFromPrice;
+      const priority =
+        500 +
+        (isFresh ? 200 : 0) +
+        flip.oddsScore.score * 10 -
+        Math.min(100, atrUnits * 5);
 
       zones.push({
         id: `tracefx-snd-flip-${flip.id}`,
@@ -414,22 +447,19 @@ export function buildSupplyDemandOverlayScene(
         endTime: toUtcSec(snapshot.lastTimestamp),
         high,
         low,
+        extendToRightEdge: true,
+        side: isDemand ? 'demand' : 'supply',
+        priority,
         color: isFresh ? 'rgba(245,158,11,.82)' : 'rgba(245,158,11,.45)',
         fill: isFresh ? 'rgba(245,158,11,.15)' : 'rgba(245,158,11,.07)',
+        ...(layers.labels
+          ? {
+              label: `${flipShort} · ${stateText}${confText}${oddsText}`,
+              compactLabel: compactText,
+              labelColor: '#FBBF24',
+            }
+          : {}),
       });
-
-      if (layers.labels) {
-        const stateText = isFresh ? 'Fresh' : `${flip.touchCount}T`;
-        const confText = shortConfirmation(flip.latestConfirmation);
-        const oddsText = shortOdds(flip.oddsScore);
-        tags.push({
-          id: `tracefx-snd-flip-tag-${flip.id}`,
-          time: toUtcSec(flip.flippedAtTimestamp ?? flip.departureTimestamp),
-          price: flip.midPrice,
-          label: `Flip ${flip.kind === 'Demand' ? 'D' : 'S'} · ${stateText}${confText}${oddsText}`,
-          color: '#FBBF24',
-        });
-      }
     });
   }
 
@@ -595,8 +625,8 @@ export async function downloadDesktopChartSnapshot(params: {
         secondsVisible: false,
         barSpacing: 8.5,
         minBarSpacing: 1.5,
-        rightOffset: 4,
-        rightOffsetPixels: 28,
+        rightOffset: 5,
+        rightOffsetPixels: 36,
         fixLeftEdge: true,
       },
     });

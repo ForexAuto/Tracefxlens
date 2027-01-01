@@ -394,8 +394,8 @@ function LiveKlineChartInner({
         secondsVisible: false,
         barSpacing: 7,
         minBarSpacing: 1.5,
-        rightOffset: 3,
-        rightOffsetPixels: 20,
+        rightOffset: 4,
+        rightOffsetPixels: 28,
         fixLeftEdge: true,
       },
       handleScroll: {
