@@ -1019,7 +1019,7 @@ function LiveKlineChartInner({
         className={
           isFullscreen
             ? 'relative min-h-0 w-full flex-1 [contain:layout_paint_style]'
-            : 'relative h-[min(66svh,620px)] min-h-[390px] w-full [contain:layout_paint_style] sm:h-[620px]'
+            : 'relative h-[min(calc(100svh-7.5rem),820px)] min-h-[460px] w-full [contain:layout_paint_style] sm:h-[620px]'
         }
       >
         <div ref={host} className="h-full min-h-0 w-full [contain:layout_paint_style]" />
