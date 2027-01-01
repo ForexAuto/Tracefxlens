@@ -129,7 +129,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
-          selectedModel: (() => { const stored = window.localStorage.getItem('tracefxlens.active-analysis-model'); const model = stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'FB' ? 'GH' : stored; if (!isModelCode(model)) throw new Error('The selected analysis model is unavailable. Open Model Configuration, select an available model, and try again.'); return model; })(),
+          selectedModel: (() => { const stored = window.localStorage.getItem('tracefxlens.active-analysis-model'); const model = stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'FB' ? 'GH' : stored; if (stored === 'FB') window.localStorage.setItem('tracefxlens.active-analysis-model', 'GH'); if (!isModelCode(model)) throw new Error('The selected analysis model is unavailable. Open Model Configuration, select an available model, and try again.'); return model; })(),
         }),
       });
       const responseText = await response.text();

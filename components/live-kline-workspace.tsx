@@ -44,7 +44,7 @@ const MONITOR_PREFS_KEY='tracefx-live-chart-monitor-prefs-v1';
 const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
 type ModelCode='GH'|'GS'|'GA'|'GM'|'QW'|'QM';
 function readSelectedModel():ModelCode{
- try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';return value==='FB'?'GH':['GS','GA','GM','QW','QM','GH'].includes(value||'')?value as ModelCode:'GH';}catch{return 'GH';}
+ try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';if(value==='FB'){localStorage.setItem(ACTIVE_MODEL_KEY,'GH');return 'GH';}return ['GS','GA','GM','QW','QM','GH'].includes(value||'')?value as ModelCode:'GH';}catch{return 'GH';}
 }
 function readMonitorMinConfidence():MonitorMinConfidence{
  try{const raw=localStorage.getItem(MONITOR_PREFS_KEY);if(!raw)return 65;const parsed=JSON.parse(raw) as {minConfidence?:unknown};return parsed.minConfidence===0||parsed.minConfidence===65||parsed.minConfidence===75?parsed.minConfidence:65;}catch{return 65;}

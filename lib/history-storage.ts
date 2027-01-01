@@ -159,7 +159,7 @@ export async function loadLocalHistory(): Promise<SignalHistoryRecord[]> {
       const req = store.getAll();
       req.onsuccess = () => {
         db.close();
-        resolve(((req.result as SignalHistoryRecord[]) || []).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'XK' ? 'QM' : (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute })));
+        resolve(((req.result as SignalHistoryRecord[]) || []).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'XK' ? 'QM' : (record as any).modelRoute === 'PR' ? 'GS' : (record as any).modelRoute === 'FB' ? 'GH' : record.modelRoute })));
       };
       req.onerror = () => {
         db.close();
@@ -176,7 +176,7 @@ export async function loadLocalHistory(): Promise<SignalHistoryRecord[]> {
       try {
         const raw = window.localStorage.getItem(FALLBACK_HISTORY_LOCAL_KEY);
         if (raw) {
-          const parsed = (JSON.parse(raw) as SignalHistoryRecord[]).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'PR' ? 'GS' : record.modelRoute }));
+          const parsed = (JSON.parse(raw) as SignalHistoryRecord[]).map((record) => ({ ...record, modelRoute: (record as any).modelRoute === 'PR' ? 'GS' : (record as any).modelRoute === 'FB' ? 'GH' : record.modelRoute }));
           return parsed.sort(
             (a, b) =>
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()

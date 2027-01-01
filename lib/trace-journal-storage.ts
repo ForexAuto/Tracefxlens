@@ -26,7 +26,7 @@ export function isJournalCacheFresh(): boolean {
 }
 function readLocal(): TraceJournalRecord[] {
   if (typeof window === 'undefined') return [];
-  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.map((record) => ({ ...record, modelRoute: record?.modelRoute === 'PR' ? 'GS' : String(record?.modelRoute) === 'FB' ? 'GH' : record?.modelRoute })) : []; } catch { return []; }
+  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.map((record) => ({ ...record, modelRoute: record?.modelRoute === 'PR' ? 'GS' : String(record?.modelRoute) === 'FB' ? 'GH' : record?.modelRoute, payload: record?.payload?.modelRoute === 'FB' ? { ...record.payload, modelRoute: 'GH' } : record?.payload })) : []; } catch { return []; }
 }
 function readLocalTombstones(): string[] {
   if (typeof window === 'undefined') return [];
