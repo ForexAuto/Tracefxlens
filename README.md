@@ -179,7 +179,7 @@ The selected analysis model is shared by the chart-analysis workflows. The curre
 | XKIRO | **QM** | Qwen 3.8 Max | Chart and news analysis |
 | OPENAI | **GS** | GPT 6.1 Sol | Chart and news analysis |
 | OPENAI | **GA** | GPT 6.3 Astra | Chart and news analysis |
-| GEMINI | **FB** | Gemini 3.1 Flash Lite | Chart and news analysis |
+| GEMINI | **FB** | Gemini Helium | Chart and news analysis |
 | CLOUDFLARE | **QW** | Qwen 3.8 27B | Chart and news analysis |
 | JARVAS BRAIN | **GM** | Gemma 4 26B A4B | Reserved for TRACE JARVAS |
 

@@ -293,7 +293,7 @@ export async function POST(req: NextRequest) {
         historicalReleaseCount: historicalReleases?.count ?? 0,
       },
       modelCode: selectedModel,
-      modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'QW' ? '@cf/qwen/qwen3.8-27b-single-instrument' : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-3.1-flash-lite-single-instrument',
+      modelVersion: selectedModel === 'QM' ? `${XKIRO_QWEN_MAX_MODEL}-single-instrument` : selectedModel === 'QW' ? '@cf/qwen/qwen3.8-27b-single-instrument' : selectedModel === 'GA' ? 'gpt-6.3-astra-single-instrument' : selectedModel === 'GS' ? 'gpt-6.1-sol-single-instrument' : 'gemini-helium-single-instrument',
       status: 'PREDICTED' as const,
     };
     const saved = await saveNewsPrediction({

@@ -68,7 +68,7 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 
     return hasGeminiApiKey() ? [{
       provider: 'gemini',
       model: GEMINI_FALLBACK_MODEL,
-      label: 'Gemini 3.1 Flash Lite (FB · Google AI Studio)',
+      label: 'Gemini Helium (FB · Google AI Studio)',
       firstChunkTimeoutMs: 360000,
       stallTimeoutMs: 360000,
     }] : [];

@@ -7,7 +7,7 @@ import {
   type Schema,
 } from '@google/genai';
 
-export const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+export const GEMINI_FALLBACK_MODEL = 'gemini-helium';
 
 let cachedGeminiClient: GoogleGenAI | null = null;
 const geminiContentByOutputItem = new WeakMap<object, Content>();
