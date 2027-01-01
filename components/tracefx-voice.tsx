@@ -124,9 +124,20 @@ export function TraceFxVoice({
     setBriefingLoaded(false);
     setVoiceSettingsLoaded(false);
     setVoiceEnabled(false);
+    requestIdRef.current += 1;
     setError('');
+    setLoading(false);
     setPlaying(false);
     setStreamingAudioAvailable(false);
+    streamFinishedRef.current = true;
+    streamPlaybackFailedRef.current = false;
+    pendingPcmChunksRef.current = [];
+    pendingPcmBytesRef.current = 0;
+    activeSourcesRef.current = 0;
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      void audioContextRef.current.close();
+    }
+    audioContextRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
