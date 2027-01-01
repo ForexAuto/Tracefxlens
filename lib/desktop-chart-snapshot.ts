@@ -304,10 +304,10 @@ export function buildStructureOverlayScene(
         fill: isMitigated
           ? 'rgba(148,163,184,.16)'
           : hasReaction
-            ? 'rgba(96,165,250,.16)'
+            ? 'rgba(96,165,250,.28)'
             : bullish
-              ? 'rgba(52,211,153,.14)'
-              : 'rgba(251,113,133,.14)',
+              ? 'rgba(52,211,153,.26)'
+              : 'rgba(251,113,133,.26)',
       });
       if (!isMitigated) {
         addTag(
