@@ -179,13 +179,13 @@ The selected analysis model is shared by the chart-analysis workflows. The curre
 | XKIRO | **QM** | Qwen 3.8 Max | Chart and news analysis |
 | OPENAI | **GS** | GPT 6.1 Sol | Chart and news analysis |
 | OPENAI | **GA** | GPT 6.3 Astra | Chart and news analysis |
-| GEMINI | **FB** | Gemini Helium | Chart and news analysis |
+| GEMINI | **GH** | Gemini Helium | Chart and news analysis |
 | CLOUDFLARE | **QW** | Qwen 3.8 27B | Chart and news analysis |
 | JARVAS BRAIN | **GM** | Gemma 4 26B A4B | Reserved for TRACE JARVAS |
 
 GM is reserved for JARVAS Brain and is not selectable as the analysis model. JARVAS uses its own Cloudflare model route, independently of the model selected in Model Configuration.
 
-News predictions support the selectable analysis codes QM, GA, GS, FB, and QW. A saved prediction records its model code; older records may have legacy attribution that needs normalization.
+News predictions support the selectable analysis codes QM, GA, GS, GH, and QW. A saved prediction records its model code; older records may have legacy attribution that needs normalization.
 
 The analysis API resolves the explicitly selected model to its provider. It does not silently switch to a different provider when that selected provider fails or is not configured. That is intentional: a result should not appear to have come from the model I selected if another model actually produced it.
 
