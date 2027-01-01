@@ -24,9 +24,11 @@ function errorMessage(message: string, status: number) {
 export async function POST(request: NextRequest) {
   let text: string;
   let workspace: VoiceWorkspace;
+  let manual: boolean;
   try {
     const body = await request.json();
     text = typeof body?.text === 'string' ? body.text.trim() : '';
+    manual = body?.manual === true;
     workspace = body?.workspace === 'live_chart' ? 'live_chart' : body?.workspace === 'analyze' || body?.workspace == null ? 'analyze' : '' as never;
     if (!workspace) return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400 });
   } catch {
@@ -38,7 +40,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const enabled = await getGeminiTtsEnabled(workspace);
-    if (!enabled) {
+    if (!enabled && !manual) {
       return NextResponse.json(
         { error: workspace === 'live_chart'
           ? 'Gemini TTS is disabled for Live Chart Terminal in Voice Assistant settings.'
