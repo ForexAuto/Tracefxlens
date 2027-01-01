@@ -270,6 +270,7 @@ export async function POST(request: NextRequest) {
               timestamp: new Date(z.latestConfirmation.timestamp).toISOString(),
             }
           : null,
+        oddsScore: z.oddsScore,
       });
       const supplyDemandContext = {
         bias: snd.bias,
@@ -296,7 +297,7 @@ export async function POST(request: NextRequest) {
         'Do NOT apply ICT/BOS/FVG/Order Block terminology or rules here; evaluate strictly through Supply & Demand mechanics (base tightness, departure strength, freshness vs test count, accomplishment breaking opposing zones/swings, flip/swap zones, in-zone confirmations, distal invalidation, curve location, and opposing-zone profit margin).',
         'The recentCandles array is chronological, newest last, trimmed to the latest 80 broker-aggregated mid-price candles for focus. Zones, flip zones, accomplishments, confirmations, curve, volatility, and daily/weekly levels were computed across the full loaded candle window. Broken regular zones that remain valid after swapping sides appear inside flipZones with isFlip: true.',
         'Only the supplied timeframe is available; do not invent data, spreads, non-USD news, or higher-timeframe bias/confirmation.',
-        'Prioritize fresh untouched zones (touchCount 0) over tested zones, strong departures (departureAtrMultiple >= 2.0) over standard ones, and accomplished zones (accomplishment.label "Zone + Swing", "Broke zone", or "Broke swing") over unaccomplished bases. Prefer buying Demand low on the curve (curveLocation "Low") and selling Supply high on the curve (curveLocation "High").',
+        'Prioritize fresh untouched zones (touchCount 0) over tested zones, strong departures (departureAtrMultiple >= 2.0) over standard ones, and accomplished zones (accomplishment.label "Zone + Swing", "Broke zone", or "Broke swing") over unaccomplished bases. Use oddsScore (0–10, Grade A/B/C) as a transparent ranking guide across freshness, departure, base count, accomplishment, curve alignment, and room/confirmation—never as a blind auto-entry. Prefer buying Demand low on the curve (curveLocation "Low") and selling Supply high on the curve (curveLocation "High").',
         'Weigh flipZones: a fresh Flip Demand (former Supply broken upward) or Flip Supply (former Demand broken downward) acts as an active role-reversal reaction shelf. Place stop loss beyond the flip zone distal edge when trading a flip setup.',
         'Weigh latestConfirmation on active and flip zones ("Rejection" wick, "Engulfing" candle, or "Micro CHoCH" reaction inside/off the zone). When price is currently inside or just reacted off a zone WITH a fresh confirmation, a MARKET or tight confirmation entry may be warranted. When a zone is fresh and untouched with no confirmation yet, prefer a pending LIMIT order at proximal or HOLD if risk/reward is tight.',
         'Check profit margin: avoid buying directly into a fresh Supply wall or Flip Supply (low roomToSupplyAtr) or selling directly into a fresh Demand wall or Flip Demand (low roomToDemandAtr). If risk/reward to the opposing zone is squeezed, return HOLD.',

@@ -134,6 +134,7 @@ function LiveKlineChartInner({
   structureOverlayKey,
   sndSnapshot,
   sndOverlayKey,
+  onOddsScoreVisibilityChange,
   initialBars,
   onDownloadSnapshot,
   isSnapshotting,
@@ -152,6 +153,7 @@ function LiveKlineChartInner({
   structureOverlayKey: string;
   sndSnapshot: SupplyDemandSnapshot | null;
   sndOverlayKey: string;
+  onOddsScoreVisibilityChange?: (enabled: boolean) => void;
   onDownloadSnapshot: () => void;
   isSnapshotting: boolean;
   barCount: number;
@@ -307,7 +309,8 @@ function LiveKlineChartInner({
     } catch {
       /* Chart remains usable when storage is unavailable. */
     }
-  }, [sndZonesVisible, sndLayers]);
+    onOddsScoreVisibilityChange?.(sndLayers.oddsScore);
+  }, [sndZonesVisible, sndLayers, onOddsScoreVisibilityChange]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -1182,6 +1185,7 @@ function LiveKlineChartInner({
                             { key: 'demand', label: 'Demand zones' },
                             { key: 'supply', label: 'Supply zones' },
                             { key: 'flipZones', label: 'Flip zones (Demand ↔ Supply)' },
+                            { key: 'oddsScore', label: 'Odds enhancer scores (0–10)' },
                             { key: 'freshOnly', label: 'Fresh zones only' },
                             { key: 'reversals', label: 'Reversals (DBR / RBD)' },
                             { key: 'continuations', label: 'Continuations (RBR / DBD)' },
@@ -1279,6 +1283,7 @@ export const LiveKlineChart = React.memo(
     previous.onStrategyModeChange === next.onStrategyModeChange &&
     previous.structureOverlayKey === next.structureOverlayKey &&
     previous.sndOverlayKey === next.sndOverlayKey &&
+    previous.onOddsScoreVisibilityChange === next.onOddsScoreVisibilityChange &&
     previous.onPairChange === next.onPairChange &&
     previous.onTimeframeChange === next.onTimeframeChange &&
     previous.onBarsChange === next.onBarsChange &&

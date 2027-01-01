@@ -28,6 +28,7 @@ export interface SupplyDemandOverlayLayers {
   demand: boolean;
   supply: boolean;
   flipZones: boolean;
+  oddsScore: boolean;
   freshOnly: boolean;
   reversals: boolean;
   continuations: boolean;
@@ -38,6 +39,7 @@ export const DEFAULT_SND_LAYERS: SupplyDemandOverlayLayers = {
   demand: true,
   supply: true,
   flipZones: true,
+  oddsScore: true,
   freshOnly: false,
   reversals: true,
   continuations: true,
@@ -344,6 +346,9 @@ export function buildSupplyDemandOverlayScene(
     return ' · Rej';
   };
 
+  const shortOdds = (odds: SupplyDemandSnapshot['zones'][number]['oddsScore']) =>
+    layers.oddsScore ? ` · ${odds.score}/${odds.maxScore} ${odds.grade}` : '';
+
   snapshot.zones.forEach((zone) => {
     if (zone.kind === 'Demand' && !layers.demand) return;
     if (zone.kind === 'Supply' && !layers.supply) return;
@@ -382,11 +387,12 @@ export function buildSupplyDemandOverlayScene(
       const stateText = isFresh ? 'Fresh' : `${zone.touchCount}T`;
       const accText = shortAccomplishment(zone.accomplishment.label);
       const confText = shortConfirmation(zone.latestConfirmation);
+      const oddsText = shortOdds(zone.oddsScore);
       tags.push({
         id: `tracefx-snd-tag-${zone.id}`,
         time: toUtcSec(zone.departureTimestamp),
         price: zone.midPrice,
-        label: `${zone.pattern} · ${stateText}${accText}${confText}`,
+        label: `${zone.pattern} · ${stateText}${accText}${confText}${oddsText}`,
         color: isDemand ? '#34D399' : '#FB7185',
       });
     }
@@ -415,11 +421,12 @@ export function buildSupplyDemandOverlayScene(
       if (layers.labels) {
         const stateText = isFresh ? 'Fresh' : `${flip.touchCount}T`;
         const confText = shortConfirmation(flip.latestConfirmation);
+        const oddsText = shortOdds(flip.oddsScore);
         tags.push({
           id: `tracefx-snd-flip-tag-${flip.id}`,
           time: toUtcSec(flip.flippedAtTimestamp ?? flip.departureTimestamp),
           price: flip.midPrice,
-          label: `Flip ${flip.kind === 'Demand' ? 'D' : 'S'} · ${stateText}${confText}`,
+          label: `Flip ${flip.kind === 'Demand' ? 'D' : 'S'} · ${stateText}${confText}${oddsText}`,
           color: '#FBBF24',
         });
       }

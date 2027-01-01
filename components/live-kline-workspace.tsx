@@ -53,6 +53,7 @@ export function LiveKlineWorkspace(){
  const [pair,setPair]=useState('XAU/USD');
  const [tf,setTf]=useState('H1');
  const [strategyMode,setStrategyMode]=useState<StrategyMode>('ms');
+ const [showOddsScore,setShowOddsScore]=useState(true);
  const [preferencesLoaded,setPreferencesLoaded]=useState(false);
  const [marketBars,setMarketBars]=useState<MarketCandle[]>([]);
  const [signal,setSignal]=useState<TradingSignalResponse|null>(null);
@@ -130,7 +131,7 @@ export function LiveKlineWorkspace(){
  const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
  const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
  const sndSnapshot=useMemo(()=>analyzeSupplyDemand(marketBars),[marketBars]);
- const sndOverlayKey=useMemo(()=>sndSnapshot?JSON.stringify({lastTimestamp:sndSnapshot.lastTimestamp,zones:sndSnapshot.zones.map(z=>[z.id,z.state,z.touchCount,z.accomplishment.label,z.latestConfirmation?.timestamp??0]),flips:sndSnapshot.flipZones.map(z=>[z.id,z.state,z.touchCount,z.latestConfirmation?.timestamp??0])}):'', [sndSnapshot]);
+ const sndOverlayKey=useMemo(()=>sndSnapshot?JSON.stringify({lastTimestamp:sndSnapshot.lastTimestamp,zones:sndSnapshot.zones.map(z=>[z.id,z.state,z.touchCount,z.accomplishment.label,z.latestConfirmation?.timestamp??0,z.oddsScore.score]),flips:sndSnapshot.flipZones.map(z=>[z.id,z.state,z.touchCount,z.latestConfirmation?.timestamp??0,z.oddsScore.score])}):'', [sndSnapshot]);
  const monitorContextRef=useRef({pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence});
  useEffect(()=>{
   monitorContextRef.current={pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence};
@@ -496,13 +497,14 @@ export function LiveKlineWorkspace(){
     <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Live Chart Terminal</h1></div>
    </div>
    <div className="w-full px-3 sm:px-0">
-    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(calc(100svh-12rem),740px)] min-h-[430px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
+    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} onOddsScoreVisibilityChange={setShowOddsScore} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(calc(100svh-12rem),740px)] min-h-[430px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
    </div>
    <LiveChartBelowDeck
     pair={pair}
     timeframe={tf}
     precision={precision}
     strategyMode={strategyMode}
+    showOddsScore={showOddsScore}
     barCount={marketBars.length}
     structure={structure}
     sndSnapshot={sndSnapshot}

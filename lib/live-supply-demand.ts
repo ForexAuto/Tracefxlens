@@ -25,6 +25,22 @@ export interface SupplyDemandAccomplishment {
   label: 'Zone + Swing' | 'Broke zone' | 'Broke swing' | null;
 }
 
+export type SupplyDemandOddsGrade = 'A' | 'B' | 'C';
+
+export interface SupplyDemandOddsScore {
+  score: number;
+  maxScore: 10;
+  grade: SupplyDemandOddsGrade;
+  breakdown: {
+    freshness: number;
+    departure: number;
+    timeAtBase: number;
+    accomplishment: number;
+    curve: number;
+    roomOrConfirmation: number;
+  };
+}
+
 export interface SupplyDemandZone {
   id: string;
   kind: SupplyDemandSide;
@@ -48,6 +64,7 @@ export interface SupplyDemandZone {
   flippedAtTimestamp?: number;
   accomplishment: SupplyDemandAccomplishment;
   latestConfirmation: SupplyDemandConfirmation | null;
+  oddsScore: SupplyDemandOddsScore;
 }
 
 export interface SupplyDemandSnapshot {
@@ -199,6 +216,74 @@ function zonePriority(z: SupplyDemandZone): number {
         : 0;
   const confirmationBonus = z.latestConfirmation ? 12 : 0;
   return freshBonus + strengthBonus + accomplishmentBonus + confirmationBonus + Math.min(30, z.departureAtrMultiple * 6);
+}
+
+function computeOddsScore(
+  zone: Pick<
+    SupplyDemandZone,
+    | 'kind'
+    | 'state'
+    | 'touchCount'
+    | 'departureAtrMultiple'
+    | 'baseCandleCount'
+    | 'accomplishment'
+    | 'latestConfirmation'
+  >,
+  curveLocation: SupplyDemandCurveLocation,
+  roomToSupplyAtr: number | null,
+  roomToDemandAtr: number | null,
+): SupplyDemandOddsScore {
+  const freshness = zone.state === 'fresh' ? 2 : zone.touchCount === 1 ? 1 : 0;
+  const departure =
+    zone.departureAtrMultiple >= 2.2 ? 2 : zone.departureAtrMultiple >= 1.5 ? 1 : 0;
+  const timeAtBase = zone.baseCandleCount <= 2 ? 2 : zone.baseCandleCount === 3 ? 1 : 0;
+  const accomplishment =
+    zone.accomplishment.brokeOpposingZone && zone.accomplishment.brokeSwing
+      ? 2
+      : zone.accomplishment.brokeOpposingZone || zone.accomplishment.brokeSwing
+        ? 1
+        : 0;
+  const curve =
+    (zone.kind === 'Demand' && curveLocation === 'Low') ||
+    (zone.kind === 'Supply' && curveLocation === 'High')
+      ? 1
+      : 0;
+  const opposingRoom = zone.kind === 'Demand' ? roomToSupplyAtr : roomToDemandAtr;
+  const roomOrConfirmation =
+    (opposingRoom !== null && opposingRoom >= 2.0) || zone.latestConfirmation !== null ? 1 : 0;
+
+  const score = freshness + departure + timeAtBase + accomplishment + curve + roomOrConfirmation;
+  const grade: SupplyDemandOddsGrade = score >= 8 ? 'A' : score >= 6 ? 'B' : 'C';
+
+  return {
+    score,
+    maxScore: 10,
+    grade,
+    breakdown: {
+      freshness,
+      departure,
+      timeAtBase,
+      accomplishment,
+      curve,
+      roomOrConfirmation,
+    },
+  };
+}
+
+function emptyOddsScore(): SupplyDemandOddsScore {
+  return {
+    score: 0,
+    maxScore: 10,
+    grade: 'C',
+    breakdown: {
+      freshness: 0,
+      departure: 0,
+      timeAtBase: 0,
+      accomplishment: 0,
+      curve: 0,
+      roomOrConfirmation: 0,
+    },
+  };
 }
 
 function distanceFromPriceToZone(price: number, proximal: number, distal: number): number {
@@ -756,6 +841,7 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
         isFlip: false,
         accomplishment,
         latestConfirmation,
+        oddsScore: emptyOddsScore(),
       });
     } else if (raw.brokenIndex > raw.departureEndIdx && raw.brokenIndex <= lastClosedIndex) {
       // Spawn a role-reversed Flip/Swap zone when a closed candle closes through distal.
@@ -813,6 +899,7 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
         flippedAtTimestamp: breakCandle.timestamp,
         accomplishment,
         latestConfirmation: flipConfirmation,
+        oddsScore: emptyOddsScore(),
       });
     }
   }
@@ -928,27 +1015,42 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
     bias = latestDeparture.kind === 'Demand' ? 'Demand Control' : 'Supply Control';
   }
 
+  const scoredZones = zones.map((zone) => ({
+    ...zone,
+    oddsScore: computeOddsScore(zone, curveLocation, roomToSupplyAtr, roomToDemandAtr),
+  }));
+  const scoredFlipZones = flipZones.map((flip) => ({
+    ...flip,
+    oddsScore: computeOddsScore(flip, curveLocation, roomToSupplyAtr, roomToDemandAtr),
+  }));
+  const scoredNearestDemand = nearestDemand
+    ? (scoredZones.find((z) => z.id === nearestDemand.id) ?? null)
+    : null;
+  const scoredNearestSupply = nearestSupply
+    ? (scoredZones.find((z) => z.id === nearestSupply.id) ?? null)
+    : null;
+
   return {
     lastPrice,
     lastTimestamp: lastCandle.timestamp,
     candleCount: candles.length,
     atr14: currentAtr,
-    zoneCount: zones.length,
+    zoneCount: scoredZones.length,
     demandCount: demandZones.length,
     supplyCount: supplyZones.length,
     freshCount,
     testedCount,
-    flipCount: flipZones.length,
+    flipCount: scoredFlipZones.length,
     accomplishedCount,
     confirmedCount,
-    nearestDemand,
-    nearestSupply,
+    nearestDemand: scoredNearestDemand,
+    nearestSupply: scoredNearestSupply,
     roomToSupplyAtr,
     roomToDemandAtr,
     curveLocation,
     curvePercentile,
     bias,
-    zones,
-    flipZones,
+    zones: scoredZones,
+    flipZones: scoredFlipZones,
   };
 }

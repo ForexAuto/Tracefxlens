@@ -44,6 +44,7 @@ interface LiveChartBelowDeckProps {
   timeframe: string;
   precision: number;
   strategyMode: StrategyMode;
+  showOddsScore: boolean;
   barCount: number;
   structure: MarketStructureSnapshot | null;
   sndSnapshot: SupplyDemandSnapshot | null;
@@ -454,6 +455,7 @@ export function LiveChartBelowDeck({
   timeframe,
   precision,
   strategyMode,
+  showOddsScore,
   barCount,
   structure,
   sndSnapshot,
@@ -510,15 +512,18 @@ export function LiveChartBelowDeck({
 
   const filteredZones = useMemo<SupplyDemandZone[]>(() => {
     if (!sndSnapshot) return [];
-    const allZones = [...sndSnapshot.zones, ...sndSnapshot.flipZones].sort(
-      (a, b) => a.distanceFromPrice - b.distanceFromPrice,
-    );
-    if (sndFilter === 'flips') return sndSnapshot.flipZones;
+    const compareZones = (a: SupplyDemandZone, b: SupplyDemandZone) => {
+      const distanceDiff = a.distanceFromPrice - b.distanceFromPrice;
+      if (distanceDiff !== 0 || !showOddsScore) return distanceDiff;
+      return b.oddsScore.score - a.oddsScore.score;
+    };
+    const allZones = [...sndSnapshot.zones, ...sndSnapshot.flipZones].sort(compareZones);
+    if (sndFilter === 'flips') return [...sndSnapshot.flipZones].sort(compareZones);
     if (sndFilter === 'demand') return allZones.filter((z) => z.kind === 'Demand');
     if (sndFilter === 'supply') return allZones.filter((z) => z.kind === 'Supply');
     if (sndFilter === 'fresh') return allZones.filter((z) => z.state === 'fresh');
     return allZones;
-  }, [sndSnapshot, sndFilter]);
+  }, [sndSnapshot, sndFilter, showOddsScore]);
 
   const msCounts = useMemo(() => {
     const counts = { all: 0, structure: 0, zones: 0, liquidity: 0 };
@@ -1119,7 +1124,7 @@ export function LiveChartBelowDeck({
                   {/* Full-Width Borderless Active Zones Table */}
                   {filteredZones.length > 0 ? (
                     <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[820px] text-left text-xs">
+                      <table className={`w-full text-left text-xs ${showOddsScore ? 'min-w-[910px]' : 'min-w-[820px]'}`}>
                         <thead>
                           <tr className="bg-[#0D1320]/80 text-slate-400">
                             <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-6">Pattern</th>
@@ -1127,6 +1132,9 @@ export function LiveChartBelowDeck({
                             <th className="py-2.5 pr-3 font-medium">Status</th>
                             <th className="py-2.5 pr-3 font-medium">Accomplishment</th>
                             <th className="py-2.5 pr-3 font-medium">Confirmation</th>
+                            {showOddsScore && (
+                              <th className="py-2.5 pr-3 text-right font-medium">Odds</th>
+                            )}
                             <th className="py-2.5 pr-3 text-right font-medium">Zone range</th>
                             <th className="py-2.5 pr-3 text-right font-medium">Base</th>
                             <th className="py-2.5 pr-3 text-right font-medium">Departure</th>
@@ -1203,6 +1211,26 @@ export function LiveChartBelowDeck({
                                     <span className="text-slate-600">—</span>
                                   )}
                                 </td>
+                                {showOddsScore && (
+                                  <td
+                                    className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums"
+                                    title={`Freshness ${zone.oddsScore.breakdown.freshness}/2 · Departure ${zone.oddsScore.breakdown.departure}/2 · Time at base ${zone.oddsScore.breakdown.timeAtBase}/2 · Accomplishment ${zone.oddsScore.breakdown.accomplishment}/2 · Curve ${zone.oddsScore.breakdown.curve}/1 · Room/Confirm ${zone.oddsScore.breakdown.roomOrConfirmation}/1`}
+                                  >
+                                    <span
+                                      className={
+                                        zone.oddsScore.grade === 'A'
+                                          ? 'font-semibold text-emerald-400'
+                                          : zone.oddsScore.grade === 'B'
+                                            ? 'font-semibold text-sky-300'
+                                            : 'text-slate-400'
+                                      }
+                                    >
+                                      {zone.oddsScore.score}/{zone.oddsScore.maxScore}
+                                      <span aria-hidden="true" className="mx-1 text-slate-600">·</span>
+                                      {zone.oddsScore.grade}
+                                    </span>
+                                  </td>
+                                )}
                                 <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-200 tabular-nums">
                                   {formatStructurePrice(low, precision)}–{formatStructurePrice(high, precision)}
                                 </td>
