@@ -29,8 +29,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     text = typeof body?.text === 'string' ? body.text.trim() : '';
     manual = body?.manual === true;
-    workspace = body?.workspace === 'live_chart' ? 'live_chart' : body?.workspace === 'analyze' || body?.workspace == null ? 'analyze' : '' as never;
-    if (!workspace) return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400 });
+    const requestedWorkspace = body?.workspace;
+    if (requestedWorkspace !== undefined && requestedWorkspace !== 'analyze' && requestedWorkspace !== 'live_chart') {
+      return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400 });
+    }
+    workspace = requestedWorkspace === 'live_chart' ? 'live_chart' : 'analyze';
   } catch {
     return NextResponse.json({ error: 'Invalid voice briefing request.' }, { status: 400 });
   }
