@@ -124,7 +124,13 @@ function formatFindingLevel(
 
 function classifyFindingGroup(kind: StructureFinding['kind']): MsFilter {
   if (kind === 'BOS' || kind === 'CHoCH') return 'structure';
-  if (kind === 'Order Block' || kind === 'FVG' || kind === 'IFVG' || kind === 'BPR') {
+  if (
+    kind === 'Order Block' ||
+    kind === 'Breaker Block' ||
+    kind === 'FVG' ||
+    kind === 'IFVG' ||
+    kind === 'BPR'
+  ) {
     return 'zones';
   }
   return 'liquidity';
@@ -1305,48 +1311,73 @@ export function LiveChartBelowDeck({
                       {structure.bias}
                     </p>
                     <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                      {msCounts.structure} breaks · {msCounts.zones} active zones
+                      Internal {structure.internalBias} · {msCounts.structure} breaks · {msCounts.zones} zones
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs font-medium text-slate-400">Latest close</p>
+                    <p className="text-xs font-medium text-slate-400">Dealing range</p>
                     <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                      <p className="font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
-                        {formatStructurePrice(structure.lastPrice, precision)}
+                      <p className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight text-slate-100">
+                        {structure.dealingRange ? structure.dealingRange.location : '—'}
+                        {structure.dealingRange?.inOte && (
+                          <span className="ml-1.5 font-[family-name:var(--font-mono)] text-xs font-medium text-sky-300">
+                            · OTE
+                          </span>
+                        )}
                       </p>
-                      {msRangePct !== null && (
-                        <span className="font-[family-name:var(--font-mono)] text-xs text-sky-300 tabular-nums">
-                          {Math.round(clampPct(msRangePct) ?? 0)}%
+                      {(structure.dealingRange?.percentile ?? msRangePct) !== null && (
+                        <span className="font-[family-name:var(--font-mono)] text-sm font-medium text-sky-300 tabular-nums">
+                          {Math.round(clampPct(structure.dealingRange?.percentile ?? msRangePct) ?? 0)}%
                         </span>
                       )}
                     </div>
                     <RangeBar
-                      percentile={msRangePct}
-                      lowLabel="Swing low"
-                      highLabel="Swing high"
-                      markerLabel="Latest close inside confirmed swing range"
+                      percentile={structure.dealingRange?.percentile ?? msRangePct}
+                      lowLabel="Discount"
+                      highLabel="Premium"
+                      markerLabel="Latest close inside active dealing range"
                     />
                   </div>
 
                   <div>
-                    <p className="text-xs font-medium text-slate-400">Swing high</p>
-                    <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
-                      {structure.swingHigh === null
-                        ? '—'
-                        : formatStructurePrice(structure.swingHigh, precision)}
+                    <p className="text-xs font-medium text-slate-400">
+                      {structure.bias === 'Bearish' && structure.protectedHigh !== null
+                        ? 'Protected high'
+                        : 'Swing high'}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">Confirmed pivot high</p>
+                    <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
+                      {structure.bias === 'Bearish' && structure.protectedHigh !== null
+                        ? formatStructurePrice(structure.protectedHigh, precision)
+                        : structure.swingHigh === null
+                          ? '—'
+                          : formatStructurePrice(structure.swingHigh, precision)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {structure.bias === 'Bearish' && structure.protectedHigh !== null
+                        ? 'Bearish invalidation'
+                        : 'Confirmed swing high'}
+                    </p>
                   </div>
 
                   <div>
-                    <p className="text-xs font-medium text-slate-400">Swing low</p>
-                    <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
-                      {structure.swingLow === null
-                        ? '—'
-                        : formatStructurePrice(structure.swingLow, precision)}
+                    <p className="text-xs font-medium text-slate-400">
+                      {structure.bias === 'Bullish' && structure.protectedLow !== null
+                        ? 'Protected low'
+                        : 'Swing low'}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">Confirmed pivot low</p>
+                    <p className="mt-1.5 font-[family-name:var(--font-mono)] text-base font-semibold text-slate-100 tabular-nums sm:text-lg">
+                      {structure.bias === 'Bullish' && structure.protectedLow !== null
+                        ? formatStructurePrice(structure.protectedLow, precision)
+                        : structure.swingLow === null
+                          ? '—'
+                          : formatStructurePrice(structure.swingLow, precision)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {structure.bias === 'Bullish' && structure.protectedLow !== null
+                        ? 'Bullish invalidation'
+                        : 'Confirmed swing low'}
+                    </p>
                   </div>
                 </div>
 
@@ -1372,11 +1403,13 @@ export function LiveChartBelowDeck({
                 {/* Full-Width Borderless Structure Findings Table */}
                 {filteredFindings.length > 0 ? (
                   <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-[700px] text-left text-xs">
+                    <table className="w-full min-w-[820px] text-left text-xs">
                       <thead>
                         <tr className="bg-[#0D1320]/80 text-slate-400">
                           <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-6">Event</th>
                           <th className="py-2.5 pr-3 font-medium">Direction</th>
+                          <th className="py-2.5 pr-3 font-medium">Confirmation</th>
+                          <th className="py-2.5 pr-3 text-right font-medium">Score</th>
                           <th className="py-2.5 pr-3 text-right font-medium">Price / zone</th>
                           <th className="py-2.5 pr-3 font-medium">Detail</th>
                           <th className="py-2.5 pr-4 text-right font-medium sm:pr-6">Time</th>
@@ -1385,17 +1418,30 @@ export function LiveChartBelowDeck({
                       <tbody>
                         {filteredFindings.map((finding, index) => {
                           const isObFvg = Boolean(finding.obOverlap);
+                          const isFlip = finding.kind === 'IFVG' || finding.kind === 'Breaker Block';
+                          const isInternalBreak =
+                            (finding.kind === 'BOS' || finding.kind === 'CHoCH') &&
+                            finding.structureTier === 'internal';
+                          const displayEvent = isInternalBreak ? `i${finding.kind}` : finding.kind;
                           const timeText = formatRelativeTime(finding.timestamp);
                           return (
                             <tr
                               key={`${finding.kind}-${String(finding.timestamp)}-${index}`}
                               className={`h-[44px] transition-colors duration-100 hover:bg-slate-800/40 ${
-                                isObFvg ? 'bg-sky-500/[0.045]' : 'even:bg-white/[0.015]'
+                                isObFvg
+                                  ? 'bg-sky-500/[0.045]'
+                                  : isFlip
+                                    ? 'bg-amber-500/[0.035]'
+                                    : 'even:bg-white/[0.015]'
                               }`}
                             >
                               <td className="py-2 pl-4 pr-3 whitespace-nowrap sm:pl-6">
-                                <span className="font-semibold text-slate-100">
-                                  {finding.kind}
+                                <span
+                                  className={`font-semibold ${
+                                    isInternalBreak ? 'text-slate-300' : 'text-slate-100'
+                                  }`}
+                                >
+                                  {displayEvent}
                                 </span>
                                 {isObFvg && (
                                   <span className="ml-2 font-[family-name:var(--font-mono)] text-[11px] font-medium text-sky-300">
@@ -1405,6 +1451,9 @@ export function LiveChartBelowDeck({
                                 {finding.zoneState && finding.zoneState !== 'fresh' && (
                                   <span className="ml-2 text-slate-500 capitalize">
                                     · {finding.zoneState}
+                                    {typeof finding.touchCount === 'number' && finding.touchCount > 1
+                                      ? ` ${finding.touchCount}×`
+                                      : ''}
                                   </span>
                                 )}
                               </td>
@@ -1419,10 +1468,42 @@ export function LiveChartBelowDeck({
                               >
                                 {finding.direction}
                               </td>
+                              <td className="py-2 pr-3 whitespace-nowrap">
+                                {finding.latestConfirmation ? (
+                                  <span
+                                    className={
+                                      finding.latestConfirmation.kind === 'micro_choch'
+                                        ? 'font-medium text-emerald-300'
+                                        : 'text-sky-200'
+                                    }
+                                  >
+                                    {finding.latestConfirmation.label}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-600">—</span>
+                                )}
+                              </td>
+                              <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] tabular-nums whitespace-nowrap">
+                                {typeof finding.signalScore === 'number' ? (
+                                  <span
+                                    className={
+                                      finding.signalScore >= 70
+                                        ? 'font-semibold text-emerald-400'
+                                        : finding.signalScore >= 45
+                                          ? 'font-semibold text-sky-300'
+                                          : 'text-slate-400'
+                                    }
+                                  >
+                                    {finding.signalScore}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-600">—</span>
+                                )}
+                              </td>
                               <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-200 tabular-nums whitespace-nowrap">
                                 {formatFindingLevel(finding, precision)}
                               </td>
-                              <td className="max-w-[440px] py-2 pr-3 text-slate-400">
+                              <td className="max-w-[380px] py-2 pr-3 text-slate-400">
                                 <span className="line-clamp-1">{finding.detail}</span>
                               </td>
                               <td className="py-2 pr-4 text-right font-[family-name:var(--font-mono)] text-slate-500 tabular-nums whitespace-nowrap sm:pr-6">

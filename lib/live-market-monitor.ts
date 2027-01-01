@@ -259,7 +259,9 @@ function msZoneSignature(finding: StructureFinding): string {
 function isMsEntryZone(finding: StructureFinding): boolean {
   return (
     finding.kind === 'Order Block' ||
+    finding.kind === 'Breaker Block' ||
     finding.kind === 'FVG' ||
+    finding.kind === 'IFVG' ||
     finding.kind === 'BPR'
   );
 }

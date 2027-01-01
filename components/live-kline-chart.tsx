@@ -1218,11 +1218,14 @@ function LiveKlineChartInner({
                       : (
                           [
                             { key: 'swings', label: 'Swing highs / lows' },
-                            { key: 'breaks', label: 'BOS / CHoCH' },
+                            { key: 'breaks', label: 'Swing BOS / CHoCH' },
+                            { key: 'internalBreaks', label: 'Internal iBOS / iCHoCH' },
                             { key: 'sweeps', label: 'Liquidity sweeps' },
                             { key: 'fvgs', label: 'FVGs' },
+                            { key: 'ifvgs', label: 'Inverse FVGs (IFVG)' },
                             { key: 'bprs', label: 'Balanced price ranges' },
                             { key: 'orderBlocks', label: 'Order Blocks' },
+                            { key: 'breakerBlocks', label: 'Breaker Blocks' },
                             { key: 'liquidity', label: 'Equal highs / lows' },
                           ] as const
                         ).map((item) => (

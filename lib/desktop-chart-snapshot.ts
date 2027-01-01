@@ -49,20 +49,26 @@ export const DEFAULT_SND_LAYERS: SupplyDemandOverlayLayers = {
 export interface StructureOverlayLayers {
   swings: boolean;
   breaks: boolean;
+  internalBreaks: boolean;
   sweeps: boolean;
   fvgs: boolean;
+  ifvgs: boolean;
   bprs: boolean;
   orderBlocks: boolean;
+  breakerBlocks: boolean;
   liquidity: boolean;
 }
 
 export const DEFAULT_STRUCTURE_LAYERS: StructureOverlayLayers = {
   swings: false,
   breaks: true,
+  internalBreaks: false,
   sweeps: false,
   fvgs: true,
+  ifvgs: true,
   bprs: false,
   orderBlocks: true,
+  breakerBlocks: true,
   liquidity: false,
 };
 
@@ -144,19 +150,27 @@ export function buildStructureOverlayScene(
   currentStructure.findings.forEach((finding) => {
     if (
       (finding.kind === 'BOS' || finding.kind === 'CHoCH') &&
-      layers.breaks &&
       finding.price !== undefined &&
       finding.timestamp &&
       finding.startTimestamp !== undefined
     ) {
+      const isInternal = finding.structureTier === 'internal';
+      if (isInternal ? !layers.internalBreaks : !layers.breaks) return;
       lines.push({
         id: `tracefx-break-line-${findingKey(finding)}`,
         startTime: toUtcSec(finding.startTimestamp),
         endTime: toUtcSec(finding.timestamp),
         startPrice: finding.price,
         endPrice: finding.price,
-        color: finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
-        label: finding.kind,
+        color:
+          finding.direction === 'Bullish'
+            ? isInternal
+              ? 'rgba(52,211,153,.55)'
+              : '#34D399'
+            : isInternal
+              ? 'rgba(251,113,133,.55)'
+              : '#FB7185',
+        label: isInternal ? `i${finding.kind}` : finding.kind,
       });
     }
 
@@ -282,6 +296,65 @@ export function buildStructureOverlayScene(
         finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
         'OB',
         bullish ? '#34D399' : '#FB7185',
+      );
+    }
+
+    if (
+      finding.kind === 'IFVG' &&
+      layers.ifvgs &&
+      !finding.mitigated &&
+      finding.zoneState !== 'filled' &&
+      finding.zoneState !== 'invalidated' &&
+      finding.zoneHigh !== undefined &&
+      finding.zoneLow !== undefined &&
+      finding.startTimestamp !== undefined &&
+      finding.timestamp !== undefined
+    ) {
+      const bullish = finding.direction === 'Bullish';
+      zones.push({
+        id: `tracefx-ifvg-${findingKey(finding)}`,
+        startTime: toUtcSec(finding.startTimestamp),
+        endTime: toUtcSec(currentStructure.lastTimestamp),
+        high: finding.zoneHigh,
+        low: finding.zoneLow,
+        color: bullish ? 'rgba(245,158,11,.72)' : 'rgba(251,146,60,.72)',
+        fill: bullish ? 'rgba(245,158,11,.13)' : 'rgba(251,146,60,.13)',
+      });
+      addTag(
+        `tracefx-ifvg-tag-${findingKey(finding)}`,
+        finding.timestamp,
+        finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
+        'IFVG',
+        '#FBBF24',
+      );
+    }
+
+    if (
+      finding.kind === 'Breaker Block' &&
+      layers.breakerBlocks &&
+      !finding.mitigated &&
+      finding.zoneState !== 'filled' &&
+      finding.zoneState !== 'invalidated' &&
+      finding.zoneHigh !== undefined &&
+      finding.zoneLow !== undefined &&
+      finding.startTimestamp !== undefined &&
+      finding.timestamp !== undefined
+    ) {
+      zones.push({
+        id: `tracefx-breaker-${findingKey(finding)}`,
+        startTime: toUtcSec(finding.startTimestamp),
+        endTime: toUtcSec(currentStructure.lastTimestamp),
+        high: finding.zoneHigh,
+        low: finding.zoneLow,
+        color: 'rgba(56,189,248,.68)',
+        fill: 'rgba(56,189,248,.13)',
+      });
+      addTag(
+        `tracefx-breaker-tag-${findingKey(finding)}`,
+        finding.timestamp,
+        finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
+        'BB',
+        '#38BDF8',
       );
     }
 

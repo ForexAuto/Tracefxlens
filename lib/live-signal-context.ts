@@ -66,11 +66,25 @@ export interface SignalReferenceLevels {
 
 export interface TrimmedStructureSummary {
   bias: 'Bullish' | 'Bearish' | 'Range';
+  internalBias: 'Bullish' | 'Bearish' | 'Range';
   swingHigh: number | null;
   swingLow: number | null;
+  protectedHigh: number | null;
+  protectedLow: number | null;
+  dealingRange: {
+    high: number;
+    low: number;
+    equilibrium: number;
+    oteLow: number;
+    oteHigh: number;
+    location: 'Premium' | 'Equilibrium' | 'Discount';
+    percentile: number;
+    inOte: boolean;
+  } | null;
   recentBreaks: Array<{
     kind: string;
     direction: string;
+    structureTier?: string;
     price?: number;
     timestamp?: number;
   }>;
@@ -85,11 +99,16 @@ export interface TrimmedStructureSummary {
     direction: string;
     zoneLow?: number;
     zoneHigh?: number;
+    meanThreshold?: number;
     zoneState?: string;
+    touchCount?: number;
+    latestConfirmation?: string;
+    invertedFrom?: string;
     quality?: string;
     obOverlap?: boolean;
     structuralContext?: boolean;
     confluenceTier?: string;
+    signalScore?: number;
     distanceFromPrice?: number;
     timestamp?: number;
   }>;
@@ -500,7 +519,8 @@ function zoneStateRank(state: StructureFinding['zoneState']): number {
 export function trimStructureFindings(
   structure: MarketStructureSnapshot,
   currentPrice: number,
-  decimals: number
+  decimals: number,
+  atr14?: number
 ): TrimmedStructureSummary {
   const isActiveZone = (finding: StructureFinding) =>
     !finding.mitigated &&
@@ -510,7 +530,7 @@ export function trimStructureFindings(
   const breaks = structure.findings
     .filter((f) => f.kind === 'BOS' || f.kind === 'CHoCH')
     .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))
-    .slice(0, 6)
+    .slice(0, 8)
     .reverse();
 
   const sweeps = structure.findings
@@ -519,10 +539,19 @@ export function trimStructureFindings(
     .slice(0, 5)
     .reverse();
 
-  const confluenceRank = (tier: StructureFinding['confluenceTier']): number => {
-    if (tier === 'high') return 0;
-    if (tier === 'medium') return 1;
-    return 2;
+  const safeAtr =
+    typeof atr14 === 'number' && Number.isFinite(atr14) && atr14 > 0
+      ? atr14
+      : Math.max(Math.abs(currentPrice) * 0.002, 1e-6);
+
+  // Composite rank: rewards high signalScore (confluence, freshness, confirmation, OTE/bias alignment)
+  // while keeping nearby zones competitive so stale far-away zones do not crowd out immediate POIs.
+  const compositeRank = (finding: StructureFinding): number => {
+    const distAtr = distanceToZone(finding, currentPrice) / safeAtr;
+    const proximityScore = Math.max(0, 45 - Math.min(45, distAtr * 7.5));
+    const qualityScore = finding.signalScore ?? 0;
+    const stateBonus = finding.zoneState === 'fresh' ? 8 : finding.zoneState === 'touched' ? 4 : 0;
+    return qualityScore * 0.75 + proximityScore + stateBonus;
   };
 
   const activeZones = structure.findings
@@ -531,13 +560,17 @@ export function trimStructureFindings(
         isActiveZone(f) &&
         f.quality !== 'tiny' &&
         f.quality !== 'small' &&
-        (f.kind === 'FVG' || f.kind === 'Order Block' || f.kind === 'BPR')
+        (f.kind === 'FVG' ||
+          f.kind === 'IFVG' ||
+          f.kind === 'Order Block' ||
+          f.kind === 'Breaker Block' ||
+          f.kind === 'BPR')
     )
     .sort((a, b) => {
+      const rankDiff = compositeRank(b) - compositeRank(a);
+      if (Math.abs(rankDiff) > 1e-6) return rankDiff;
       const distDiff = distanceToZone(a, currentPrice) - distanceToZone(b, currentPrice);
       if (Math.abs(distDiff) > 1e-9) return distDiff;
-      const confDiff = confluenceRank(a.confluenceTier) - confluenceRank(b.confluenceTier);
-      if (confDiff !== 0) return confDiff;
       return zoneStateRank(a.zoneState) - zoneStateRank(b.zoneState);
     })
     .slice(0, 12);
@@ -551,11 +584,29 @@ export function trimStructureFindings(
 
   return {
     bias: structure.bias,
+    internalBias: structure.internalBias,
     swingHigh: structure.swingHigh !== null ? roundPrice(structure.swingHigh, decimals) : null,
     swingLow: structure.swingLow !== null ? roundPrice(structure.swingLow, decimals) : null,
+    protectedHigh:
+      structure.protectedHigh !== null ? roundPrice(structure.protectedHigh, decimals) : null,
+    protectedLow:
+      structure.protectedLow !== null ? roundPrice(structure.protectedLow, decimals) : null,
+    dealingRange: structure.dealingRange
+      ? {
+          high: roundPrice(structure.dealingRange.high, decimals),
+          low: roundPrice(structure.dealingRange.low, decimals),
+          equilibrium: roundPrice(structure.dealingRange.equilibrium, decimals),
+          oteLow: roundPrice(structure.dealingRange.oteLow, decimals),
+          oteHigh: roundPrice(structure.dealingRange.oteHigh, decimals),
+          location: structure.dealingRange.location,
+          percentile: structure.dealingRange.percentile,
+          inOte: structure.dealingRange.inOte,
+        }
+      : null,
     recentBreaks: breaks.map((f) => ({
       kind: f.kind,
       direction: f.direction,
+      ...(f.structureTier ? { structureTier: f.structureTier } : {}),
       price: f.price !== undefined ? roundPrice(f.price, decimals) : undefined,
       timestamp: f.timestamp,
     })),
@@ -572,11 +623,18 @@ export function trimStructureFindings(
         direction: f.direction,
         zoneLow: f.zoneLow !== undefined ? roundPrice(f.zoneLow, decimals) : undefined,
         zoneHigh: f.zoneHigh !== undefined ? roundPrice(f.zoneHigh, decimals) : undefined,
+        ...(f.meanThreshold !== undefined
+          ? { meanThreshold: roundPrice(f.meanThreshold, decimals) }
+          : {}),
         zoneState: f.zoneState,
+        ...(f.touchCount !== undefined ? { touchCount: f.touchCount } : {}),
+        ...(f.latestConfirmation ? { latestConfirmation: f.latestConfirmation.label } : {}),
+        ...(f.invertedFrom ? { invertedFrom: f.invertedFrom } : {}),
         quality: f.quality,
         ...(f.obOverlap ? { obOverlap: true } : {}),
         ...(f.structuralContext ? { structuralContext: true } : {}),
         ...(f.confluenceTier ? { confluenceTier: f.confluenceTier } : {}),
+        ...(f.signalScore !== undefined ? { signalScore: f.signalScore } : {}),
         distanceFromPrice: Number.isFinite(dist) ? roundPrice(dist, decimals) : undefined,
         timestamp: f.timestamp,
       };

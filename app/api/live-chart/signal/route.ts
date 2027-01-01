@@ -339,18 +339,23 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'There is not enough market history to evaluate structure.' }, { status: 400 });
       }
       defaultBiasLabel = `${structure.bias} structure`;
-      const deterministicStructure = trimStructureFindings(structure, last.close, decimals);
+      const deterministicStructure = trimStructureFindings(
+        structure,
+        last.close,
+        decimals,
+        volatilityContext?.atr14,
+      );
 
       prompt = [
         'Generate exactly one discretionary trading signal from the supplied live OHLC dataset, curated active structure audit, volatility regime, daily/weekly UTC reference levels, session context, and High-impact USD news context.',
         'The recentCandles array is chronological, newest last, trimmed to the latest 80 broker-aggregated mid-price candles for focus. Structure, volatility, and daily/weekly levels were computed across the full loaded candle window.',
-        'Treat deterministic findings as evidence, not as automatic entries. Independently inspect price sequence, swing context, displacement, liquidity, active zones, and current price location (Premium/Equilibrium/Discount).',
+        'Treat deterministic findings as evidence, not as automatic entries. Independently inspect price sequence, swing vs. internal structure (structureTier), displacement, liquidity, active zones, and the active dealingRange (Premium/Equilibrium/Discount + OTE 62%–79%).',
         'Do not invent data, spreads, non-USD news, or higher-timeframe information. Only the supplied timeframe is available; do not claim multi-timeframe bias or confirmation.',
         'Weigh sessionContext: during FX weekend closure or rollover/illiquid windows, prefer HOLD. During Asian session, watch for range-bound false breakouts on non-JPY/AUD pairs.',
         'Weigh newsContext: if imminentHighImpactRisk is true (High-impact USD release within -15m to +60m), strongly prefer HOLD or demand post-release confirmation. Mention unavailability if calendar status is unavailable.',
         'Weigh referenceLevels (Current Day Open/High/Low, PDH/PDL, Weekly Open, PWH/PWL) when present as institutional liquidity magnets and rejection areas. Do not invent any reference level marked null.',
-        'Use volatilityContext (Wilder ATR(14), regime, slBuffer035xAtr) to size stop-loss placement beyond genuine invalidation—avoid unrealistically tight stops during Expanding regimes.',
-        'A BOS or CHoCH alone is not an entry. An FVG/Order Block/BPR alone is not an entry. Require coherent directional context, liquidity/structure confirmation, a plausible entry trigger, and clear invalidation. Prioritize zones tagged obOverlap or confluenceTier "high" over isolated zones.',
+        'Use volatilityContext (Wilder ATR(14), regime, slBuffer035xAtr) and protectedHigh/protectedLow to place stop-loss beyond genuine structural invalidation—avoid unrealistically tight stops during Expanding regimes.',
+        'A BOS or CHoCH alone is not an entry. An FVG/IFVG/Order Block/Breaker Block/BPR alone is not an entry. Distinguish swing breaks (bias-defining) from internal breaks (pullbacks/entries). Prioritize high signalScore zones, obOverlap, polarity flips (IFVG, Breaker Block), and zones showing latestConfirmation (Rejection wick, Engulfing, Micro CHoCH). Use meanThreshold (50% midpoint) to refine OB/Breaker entries carefully.',
         'Only BUY or SELL when there is a sufficiently clear, actionable setup. Otherwise return HOLD. Prefer HOLD over forcing a trade.',
         'For BUY: stopLoss < entryPrice < TP1 < TP2 < TP3. For SELL: stopLoss > entryPrice > TP1 > TP2 > TP3.',
         'Choose orderType explicitly: MARKET, BUY_LIMIT, SELL_LIMIT, BUY_STOP, or SELL_STOP. MARKET entryPrice must equal currentMarketPrice exactly. Pending entries must be on the correct side of current price.',
