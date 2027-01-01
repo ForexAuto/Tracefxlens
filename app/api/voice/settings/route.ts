@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getGeminiTtsEnabled, setGeminiTtsEnabled } from '@/lib/voice-engine-settings';
+import { getGeminiTtsEnabled, setGeminiTtsEnabled, type VoiceWorkspace } from '@/lib/voice-engine-settings';
+
+function parseWorkspace(value: string | null | undefined): VoiceWorkspace | null {
+  return value === 'analyze' || value === 'live_chart' ? value : null;
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const workspace = parseWorkspace(request.nextUrl.searchParams.get('workspace') || 'analyze');
+  if (!workspace) return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400, headers: noStore });
   try {
-    const enabled = await getGeminiTtsEnabled();
-    return NextResponse.json({ enabled }, { headers: noStore });
+    const enabled = await getGeminiTtsEnabled(workspace);
+    return NextResponse.json({ enabled, workspace }, { headers: noStore });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Voice settings are unavailable.';
     return NextResponse.json({ error: message }, { status: 503, headers: noStore });
@@ -42,11 +48,17 @@ export async function POST(request: NextRequest) {
   }
 
   let enabled: unknown;
+  let workspace: VoiceWorkspace | null = null;
   try {
     const body = await request.json();
     enabled = body?.enabled;
+    workspace = parseWorkspace(body?.workspace || 'analyze');
   } catch {
     return NextResponse.json({ error: 'Invalid voice settings request.' }, { status: 400, headers: noStore });
+  }
+
+  if (!workspace) {
+    return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400, headers: noStore });
   }
 
   if (typeof enabled !== 'boolean') {
@@ -54,8 +66,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const saved = await setGeminiTtsEnabled(enabled);
-    return NextResponse.json({ enabled: saved }, { headers: noStore });
+    const saved = await setGeminiTtsEnabled(workspace, enabled);
+    return NextResponse.json({ enabled: saved, workspace }, { headers: noStore });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Voice settings could not be saved.';
     return NextResponse.json({ error: message }, { status: 503, headers: noStore });
