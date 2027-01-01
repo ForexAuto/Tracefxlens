@@ -151,11 +151,12 @@ export function LiveKlineWorkspace(){
   requestRef.current=null;
   setIsGenerating(false);
   setSignalError(null);
+  setAutoNarrationPending(false);
   pauseMonitorForSwitch('strategy mode');
   setStrategyMode(next);
  },[strategyMode,pauseMonitorForSwitch]);
- const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('pair');setPair(next);},[pauseMonitorForSwitch]);
- const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setMarketBars([]);pauseMonitorForSwitch('timeframe');setTf(next);},[pauseMonitorForSwitch]);
+ const handlePairChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setAutoNarrationPending(false);setMarketBars([]);pauseMonitorForSwitch('pair');setPair(next);},[pauseMonitorForSwitch]);
+ const handleTimeframeChange=useCallback((next:string)=>{requestRef.current?.abort();setSignal(null);setIsSavedToHistory(false);setSignalError(null);setAutoNarrationPending(false);setMarketBars([]);pauseMonitorForSwitch('timeframe');setTf(next);},[pauseMonitorForSwitch]);
  const appendMonitorLog=useCallback((entry:MonitorLogEntry)=>{
   setMonitorLog(prev=>[entry,...prev].slice(0,MAX_MONITOR_LOG_ENTRIES));
  },[]);
@@ -536,6 +537,6 @@ export function LiveKlineWorkspace(){
   </main>
   <StopConfirmDialog open={stopConfirmOpen&&isGenerating} selectedPair={pair} selectedTimeframe={tf} progressPct={0} onConfirmStop={confirmStopGeneration} onCancel={()=>setStopConfirmOpen(false)}/>
   <ConfirmDialog open={regenerateConfirmOpen} title={`Re-Analyze ${strategyMode==='snd'?'S&D':'Structure'} Chart?`} description={`This will run a fresh ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} analysis using the latest available candles and replace the current signal for this mode. Your other strategy signal and History remain unchanged.`} confirmLabel="Re-Analyze Chart" cancelLabel="Keep Current Signal" variant="primary" icon={<RotateCcw className="h-4 w-4 text-sky-400"/>} onConfirm={()=>{setRegenerateConfirmOpen(false);void generateSignal();}} onCancel={()=>setRegenerateConfirmOpen(false)}/>
-  <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} signal from this Live Chart workspace and its saved local copy. Your other strategy signal and History remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setIsSavedToHistory(false);setSignalError(null);void clearLiveChartSignal(pair,tf,strategyMode);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
+  <ConfirmDialog open={clearSignalConfirmOpen} title="Clear Generated Signal?" description={`This will remove the current ${pair} · ${tf} ${strategyMode==='snd'?'Supply & Demand':'Market Structure'} signal from this Live Chart workspace and its saved local copy. Your other strategy signal and History remain unchanged.`} confirmLabel="Clear Signal" cancelLabel="Keep Current Signal" variant="danger" icon={<Trash2 className="h-4 w-4 text-rose-400"/>} onConfirm={()=>{setClearSignalConfirmOpen(false);setSignal(null);setGeneratedAt(null);setIsSavedToHistory(false);setSignalError(null);setAutoNarrationPending(false);void clearLiveChartSignal(pair,tf,strategyMode);}} onCancel={()=>setClearSignalConfirmOpen(false)}/>
  </div>;
 }
