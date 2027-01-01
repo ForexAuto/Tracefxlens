@@ -19,39 +19,57 @@ function getClient(): SupabaseClient {
   return client;
 }
 
-function enabledColumn(workspace: VoiceWorkspace) {
-  return workspace === 'live_chart'
-    ? 'live_chart_gemini_tts_enabled'
-    : 'analyze_gemini_tts_enabled';
-}
-
 export async function getGeminiTtsEnabled(workspace: VoiceWorkspace = 'analyze'): Promise<boolean> {
-  const column = enabledColumn(workspace);
+  if (workspace === 'live_chart') {
+    const { data, error } = await getClient()
+      .from('voice_engine_settings')
+      .select('live_chart_gemini_tts_enabled')
+      .eq('id', 1)
+      .single();
+
+    if (error) throw new Error(`Unable to read Live Chart voice settings: ${error.message}`);
+    return data.live_chart_gemini_tts_enabled === true;
+  }
+
   const { data, error } = await getClient()
     .from('voice_engine_settings')
-    .select(column)
+    .select('analyze_gemini_tts_enabled')
     .eq('id', 1)
     .single();
 
-  if (error) throw new Error(`Unable to read ${workspace} voice settings: ${error.message}`);
-  return data[column] === true;
+  if (error) throw new Error(`Unable to read Analyse voice settings: ${error.message}`);
+  return data.analyze_gemini_tts_enabled === true;
 }
 
 export async function setGeminiTtsEnabled(
   workspace: VoiceWorkspace,
   enabled: boolean,
 ): Promise<boolean> {
-  const column = enabledColumn(workspace);
+  if (workspace === 'live_chart') {
+    const { data, error } = await getClient()
+      .from('voice_engine_settings')
+      .update({
+        live_chart_gemini_tts_enabled: enabled,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', 1)
+      .select('live_chart_gemini_tts_enabled')
+      .single();
+
+    if (error) throw new Error(`Unable to update Live Chart voice settings: ${error.message}`);
+    return data.live_chart_gemini_tts_enabled === true;
+  }
+
   const { data, error } = await getClient()
     .from('voice_engine_settings')
     .update({
-      [column]: enabled,
+      analyze_gemini_tts_enabled: enabled,
       updated_at: new Date().toISOString(),
     })
     .eq('id', 1)
-    .select(column)
+    .select('analyze_gemini_tts_enabled')
     .single();
 
-  if (error) throw new Error(`Unable to update ${workspace} voice settings: ${error.message}`);
-  return data[column] === true;
+  if (error) throw new Error(`Unable to update Analyse voice settings: ${error.message}`);
+  return data.analyze_gemini_tts_enabled === true;
 }
