@@ -76,8 +76,21 @@ function openDatabase(): Promise<IDBDatabase> {
   return openAppDatabase();
 }
 
-const VOICE_BRIEFING_KEY = 'active_tracefx_voice_briefing_v1';
-const VOICE_BRIEFING_FALLBACK_KEY = 'tracefx_voice_briefing_v1';
+type VoiceBriefingWorkspace = 'analyze' | 'live_chart';
+
+const VOICE_BRIEFING_KEYS: Record<VoiceBriefingWorkspace, string> = {
+  analyze: 'active_tracefx_analyze_voice_briefing_v1',
+  live_chart: 'active_tracefx_live_chart_voice_briefing_v1',
+};
+const VOICE_BRIEFING_FALLBACK_KEYS: Record<VoiceBriefingWorkspace, string> = {
+  analyze: 'tracefx_analyze_voice_briefing_v1',
+  live_chart: 'tracefx_live_chart_voice_briefing_v1',
+};
+
+// The former shared briefing belongs to Smart Chart Analysis. It is never
+// exposed to Live Chart Terminal, preventing cross-workspace audio restores.
+const LEGACY_VOICE_BRIEFING_KEY = 'active_tracefx_voice_briefing_v1';
+const LEGACY_VOICE_BRIEFING_FALLBACK_KEY = 'tracefx_voice_briefing_v1';
 
 export interface PersistedVoiceBriefing {
   status: 'pending' | 'ready';
@@ -88,61 +101,98 @@ export interface PersistedVoiceBriefing {
 }
 
 export async function saveVoiceBriefing(
-  briefing: Omit<PersistedVoiceBriefing, 'updatedAt'>
+  briefing: Omit<PersistedVoiceBriefing, 'updatedAt'>,
+  workspace: VoiceBriefingWorkspace = 'analyze',
 ): Promise<void> {
   const payload: PersistedVoiceBriefing = { ...briefing, updatedAt: Date.now() };
+  const key = VOICE_BRIEFING_KEYS[workspace];
   try {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(payload, VOICE_BRIEFING_KEY);
+      tx.objectStore(STORE_NAME).put(payload, key);
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error || new Error('Voice briefing write failed')); };
     });
   } catch {
     try {
-      window.localStorage.setItem(VOICE_BRIEFING_FALLBACK_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(VOICE_BRIEFING_FALLBACK_KEYS[workspace], JSON.stringify(payload));
     } catch {
       // IndexedDB is the primary durable store; ignore unavailable fallback storage.
     }
   }
 }
 
-export async function loadVoiceBriefing(): Promise<PersistedVoiceBriefing | null> {
+export async function loadVoiceBriefing(
+  workspace: VoiceBriefingWorkspace = 'analyze',
+): Promise<PersistedVoiceBriefing | null> {
+  const key = VOICE_BRIEFING_KEYS[workspace];
   try {
     const db = await openDatabase();
     const record = await new Promise<PersistedVoiceBriefing | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).get(VOICE_BRIEFING_KEY);
+      const request = tx.objectStore(STORE_NAME).get(key);
       request.onsuccess = () => { db.close(); resolve((request.result as PersistedVoiceBriefing) || null); };
       request.onerror = () => { db.close(); reject(request.error || new Error('Voice briefing read failed')); };
     });
     if (record) return record;
   } catch {
-    // Try localStorage fallback below.
+    // Try the workspace-specific localStorage fallback below.
   }
+
   try {
-    const raw = window.localStorage.getItem(VOICE_BRIEFING_FALLBACK_KEY);
-    return raw ? JSON.parse(raw) as PersistedVoiceBriefing : null;
+    const raw = window.localStorage.getItem(VOICE_BRIEFING_FALLBACK_KEYS[workspace]);
+    if (raw) return JSON.parse(raw) as PersistedVoiceBriefing;
   } catch {
-    return null;
+    // Continue to the one-time Analyze migration below.
   }
+
+  if (workspace === 'analyze') {
+    try {
+      const db = await openDatabase();
+      const legacy = await new Promise<PersistedVoiceBriefing | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const request = tx.objectStore(STORE_NAME).get(LEGACY_VOICE_BRIEFING_KEY);
+        request.onsuccess = () => { db.close(); resolve((request.result as PersistedVoiceBriefing) || null); };
+        request.onerror = () => { db.close(); reject(request.error || new Error('Legacy voice briefing read failed')); };
+      });
+      if (legacy) {
+        await saveVoiceBriefing(legacy, 'analyze');
+        return legacy;
+      }
+    } catch {
+      // Try migrating the old localStorage copy.
+    }
+    try {
+      const raw = window.localStorage.getItem(LEGACY_VOICE_BRIEFING_FALLBACK_KEY);
+      if (raw) {
+        const legacy = JSON.parse(raw) as PersistedVoiceBriefing;
+        await saveVoiceBriefing(legacy, 'analyze');
+        return legacy;
+      }
+    } catch {
+      // No legacy briefing is available.
+    }
+  }
+  return null;
 }
 
-export async function clearVoiceBriefing(): Promise<void> {
+export async function clearVoiceBriefing(
+  workspace: VoiceBriefingWorkspace = 'analyze',
+): Promise<void> {
   try {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(VOICE_BRIEFING_KEY);
+      tx.objectStore(STORE_NAME).delete(VOICE_BRIEFING_KEYS[workspace]);
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error || new Error('Voice briefing clear failed')); };
     });
   } catch {
-    // Continue to clear fallback storage.
+    // Continue to clear the workspace-specific fallback storage.
   }
   try {
-    window.localStorage.removeItem(VOICE_BRIEFING_FALLBACK_KEY);
+    window.localStorage.removeItem(VOICE_BRIEFING_FALLBACK_KEYS[workspace]);
   } catch {
     // Ignore storage restrictions.
   }
