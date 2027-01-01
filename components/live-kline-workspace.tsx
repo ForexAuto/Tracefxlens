@@ -37,7 +37,7 @@ import {findSignalHistoryRecord,recordSignalToHistory} from '@/lib/history-stora
 import type {TradingSignalResponse} from '@/lib/trading-data';
 import {MARKET_PAIRS} from '@/lib/trading-data';
 import {loadLiveChartSignal,saveLiveChartSignal,clearLiveChartSignal} from '@/lib/workspace-storage';
-const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(calc(100svh-7.5rem),820px)] min-h-[460px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>});
+const LiveKlineChart=dynamic(()=>import('@/components/live-kline-chart').then(m=>m.LiveKlineChart),{ssr:false,loading:()=> <div className="h-[min(calc(100svh-12rem),740px)] min-h-[430px] animate-pulse rounded-xl border border-slate-800 bg-[#0B111D] sm:h-[620px]"/>});
 const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
 const MONITOR_PREFS_KEY='tracefx-live-chart-monitor-prefs-v1';
@@ -494,7 +494,7 @@ export function LiveKlineWorkspace(){
     <div><h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Live Chart Terminal</h1></div>
    </div>
    <div className="w-full px-3 sm:px-0">
-    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(calc(100svh-7.5rem),820px)] min-h-[460px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
+    {preferencesLoaded?<LiveKlineChart symbol={pair} timeframe={tf} precision={precision} strategyMode={strategyMode} onStrategyModeChange={handleStrategyModeChange} structure={structure} structureOverlayKey={structureOverlayKey} sndSnapshot={sndSnapshot} sndOverlayKey={sndOverlayKey} initialBars={marketBars} onPairChange={handlePairChange} onTimeframeChange={handleTimeframeChange} onBarsChange={setMarketBars} onDownloadSnapshot={()=>void handleDownloadSnapshot()} isSnapshotting={isSnapshotting} barCount={marketBars.length}/>:<div className="h-[min(calc(100svh-12rem),740px)] min-h-[430px] animate-pulse bg-[#0B111D] sm:h-[620px]"/>}
    </div>
    <LiveChartBelowDeck
     pair={pair}
