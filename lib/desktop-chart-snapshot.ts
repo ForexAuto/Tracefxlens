@@ -235,16 +235,19 @@ export function buildStructureOverlayScene(
       finding.timestamp !== undefined
     ) {
       const hasObConfluence = Boolean(finding.obOverlap);
-      const color =
-        finding.direction === 'Bullish'
+      const hasReaction = Boolean(finding.latestConfirmation);
+      const color = hasReaction
+        ? 'rgba(96,165,250,.78)'
+        : finding.direction === 'Bullish'
           ? hasObConfluence
             ? 'rgba(52,211,153,.72)'
             : 'rgba(52,211,153,.42)'
           : hasObConfluence
             ? 'rgba(251,113,133,.72)'
             : 'rgba(251,113,133,.42)';
-      const fill =
-        finding.direction === 'Bullish'
+      const fill = hasReaction
+        ? 'rgba(96,165,250,.16)'
+        : finding.direction === 'Bullish'
           ? hasObConfluence
             ? 'rgba(52,211,153,.18)'
             : 'rgba(52,211,153,.10)'
@@ -265,7 +268,7 @@ export function buildStructureOverlayScene(
         finding.timestamp,
         finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
         hasObConfluence ? 'OB+FVG' : 'FVG',
-        finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
+        hasReaction ? '#60A5FA' : finding.direction === 'Bullish' ? '#34D399' : '#FB7185',
       );
     }
 
@@ -280,6 +283,7 @@ export function buildStructureOverlayScene(
     ) {
       const isMitigated = finding.mitigated === true || finding.zoneState === 'filled';
       const bullish = finding.direction === 'Bullish';
+      const hasReaction = Boolean(finding.latestConfirmation);
       zones.push({
         id: `tracefx-order-block-${findingKey(finding)}`,
         startTime: toUtcSec(finding.startTimestamp),
@@ -292,14 +296,18 @@ export function buildStructureOverlayScene(
         low: finding.zoneLow,
         color: isMitigated
           ? 'rgba(148,163,184,.68)'
-          : bullish
-            ? 'rgba(52,211,153,.58)'
-            : 'rgba(251,113,133,.58)',
+          : hasReaction
+            ? 'rgba(96,165,250,.78)'
+            : bullish
+              ? 'rgba(52,211,153,.58)'
+              : 'rgba(251,113,133,.58)',
         fill: isMitigated
           ? 'rgba(148,163,184,.16)'
-          : bullish
-            ? 'rgba(52,211,153,.14)'
-            : 'rgba(251,113,133,.14)',
+          : hasReaction
+            ? 'rgba(96,165,250,.16)'
+            : bullish
+              ? 'rgba(52,211,153,.14)'
+              : 'rgba(251,113,133,.14)',
       });
       if (!isMitigated) {
         addTag(
@@ -307,7 +315,7 @@ export function buildStructureOverlayScene(
           finding.timestamp,
           finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
           'OB',
-          bullish ? '#34D399' : '#FB7185',
+          hasReaction ? '#60A5FA' : bullish ? '#34D399' : '#FB7185',
         );
       }
     }
