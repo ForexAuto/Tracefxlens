@@ -66,6 +66,7 @@ export function LiveKlineWorkspace(){
  const [isSnapshotting,setIsSnapshotting]=useState(false);
  const [snapshotError,setSnapshotError]=useState<string|null>(null);
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
+ const [autoNarrationPending,setAutoNarrationPending]=useState(false);
  const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
  const [monitorEnabled,setMonitorEnabled]=useState(false);
  const [monitorStatus,setMonitorStatus]=useState<MonitorStatus>('idle');
@@ -456,7 +457,7 @@ export function LiveKlineWorkspace(){
    if(!nextSignal||!nextSignal.isValidChart)throw new Error('The signal service returned an invalid result.');
    const createdAt=new Date().toISOString();
    await saveLiveChartSignal(pair,tf,nextSignal,createdAt,strategyMode);
-   setSignal(nextSignal);setGeneratedAt(createdAt);setIsSavedToHistory(false);
+   setSignal(nextSignal);setGeneratedAt(createdAt);setIsSavedToHistory(false);setAutoNarrationPending(true);
 
   }catch(error){
    if(controller.signal.aborted)return;
@@ -506,6 +507,8 @@ export function LiveKlineWorkspace(){
     sndSnapshot={sndSnapshot}
     signal={signal}
     generatedAt={generatedAt}
+    autoNarrationPending={autoNarrationPending}
+    onAutoNarrationHandled={()=>setAutoNarrationPending(false)}
     onSaveHistory={()=>void handleSaveToHistory()}
     isSavingHistory={isSavingHistory}
     isSavedToHistory={isSavedToHistory}
