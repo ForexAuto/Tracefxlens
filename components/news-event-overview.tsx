@@ -129,7 +129,7 @@ export function NewsEventOverview({
           currency: event.currency,
           title: event.title,
           timestampUtcMs: event.timestampUtcMs,
-          selectedModel: (() => { const stored = window.localStorage.getItem('tracefxlens.active-analysis-model'); const model = stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored; if (!isModelCode(model)) throw new Error('The selected analysis model is unavailable. Open Model Configuration, select an available model, and try again.'); return model; })(),
+          selectedModel: (() => { const stored = window.localStorage.getItem('tracefxlens.active-analysis-model'); const model = stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'FB' ? 'GH' : stored; if (!isModelCode(model)) throw new Error('The selected analysis model is unavailable. Open Model Configuration, select an available model, and try again.'); return model; })(),
         }),
       });
       const responseText = await response.text();
@@ -354,7 +354,7 @@ export function NewsEventOverview({
             ? Math.max(0, Math.min(100, prediction.confidencePercent))
             : null;
           const outcomeLabel = prediction.outcome.primary.replace(/_/g, ' ');
-          const modelCode = prediction.modelCode || (prediction.modelVersion.includes('qwen3.8-max') ? 'QM' : prediction.modelVersion.includes('qwen3.8-27b') ? 'QW' : prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : prediction.modelVersion.includes('gemini') ? 'FB' : 'UN');
+          const modelCode = String(prediction.modelCode) === 'FB' ? 'GH' : prediction.modelCode || (prediction.modelVersion.includes('qwen3.8-max') ? 'QM' : prediction.modelVersion.includes('qwen3.8-27b') ? 'QW' : prediction.modelVersion.includes('gpt-6.3') ? 'GA' : prediction.modelVersion.includes('gpt-6.1') ? 'GS' : prediction.modelVersion.includes('gemini') ? 'GH' : 'UN');
           return (
             <div className="space-y-5 py-2">
               {/* News signal hero — mirrors Smart Chart Analysis without turning this into an execution ticket */}

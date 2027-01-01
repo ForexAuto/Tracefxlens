@@ -42,9 +42,9 @@ const TFS=['M1','M5','M15','M30','H1','H4','D1'];
 const LIVE_CHART_PREFS_KEY='tracefx-live-chart-selection-v1';
 const MONITOR_PREFS_KEY='tracefx-live-chart-monitor-prefs-v1';
 const ACTIVE_MODEL_KEY='tracefxlens.active-analysis-model';
-type ModelCode='FB'|'GS'|'GA'|'GM'|'QW'|'QM';
+type ModelCode='GH'|'GS'|'GA'|'GM'|'QW'|'QM';
 function readSelectedModel():ModelCode{
- try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';return ['GS','GA','GM','QW','QM'].includes(value||'')?value as ModelCode:'FB';}catch{return 'FB';}
+ try{const value=localStorage.getItem(ACTIVE_MODEL_KEY);if(value==='XK')return 'QM';if(value==='PR')return 'GS';return value==='FB'?'GH':['GS','GA','GM','QW','QM','GH'].includes(value||'')?value as ModelCode:'GH';}catch{return 'GH';}
 }
 function readMonitorMinConfidence():MonitorMinConfidence{
  try{const raw=localStorage.getItem(MONITOR_PREFS_KEY);if(!raw)return 65;const parsed=JSON.parse(raw) as {minConfidence?:unknown};return parsed.minConfidence===0||parsed.minConfidence===65||parsed.minConfidence===75?parsed.minConfidence:65;}catch{return 65;}
@@ -68,7 +68,7 @@ export function LiveKlineWorkspace(){
  const [snapshotError,setSnapshotError]=useState<string|null>(null);
  const [generatedAt,setGeneratedAt]=useState<string|null>(null);
  const [autoNarrationPending,setAutoNarrationPending]=useState(false);
- const [selectedModel,setSelectedModel]=useState<ModelCode>('FB');
+ const [selectedModel,setSelectedModel]=useState<ModelCode>('GH');
  const [monitorEnabled,setMonitorEnabled]=useState(false);
  const [monitorStatus,setMonitorStatus]=useState<MonitorStatus>('idle');
  const [monitorLastTrigger,setMonitorLastTrigger]=useState<string|null>(null);

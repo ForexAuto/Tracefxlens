@@ -70,13 +70,13 @@ function extractFirstJson(raw: string): Record<string, unknown> | null {
 export async function POST(req: NextRequest) {
   let event: MacroCalendarEvent | null = null;
   let forceRefresh = false;
-  let selectedModel: 'FB' | 'GS' | 'GA' = 'FB';
+  let selectedModel: 'GH' | 'GS' | 'GA' = 'GH';
 
   try {
     const body = await req.json();
     event = (body?.event as MacroCalendarEvent) || null;
     forceRefresh = Boolean(body?.forceRefresh);
-    selectedModel = body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' ? body.selectedModel : 'FB';
+    selectedModel = body?.selectedModel === 'FB' ? 'GH' : body?.selectedModel === 'PR' ? 'GS' : body?.selectedModel === 'GA' || body?.selectedModel === 'GS' ? body.selectedModel : 'GH';
   } catch {
     return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
   }

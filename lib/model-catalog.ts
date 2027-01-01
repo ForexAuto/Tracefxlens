@@ -1,4 +1,4 @@
-export type ModelCode = 'QM' | 'GS' | 'GA' | 'FB' | 'GM' | 'QW';
+export type ModelCode = 'QM' | 'GS' | 'GA' | 'GH' | 'GM' | 'QW';
 
 export type ModelEntry = { code: ModelCode; name: string };
 export type ModelGroup = { name: string; models: ModelEntry[] };
@@ -9,7 +9,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
     { code: 'GS', name: 'GPT 6.1 Sol' },
     { code: 'GA', name: 'GPT 6.3 Astra' },
   ] },
-  { name: 'GEMINI', models: [{ code: 'FB', name: 'Gemini Helium' }] },
+  { name: 'GEMINI', models: [{ code: 'GH', name: 'Gemini Helium' }] },
   { name: 'CLOUDFLARE', models: [{ code: 'QW', name: 'Qwen 3.8 27B' }] },
   { name: 'JARVAS BRAIN', models: [{ code: 'GM', name: 'Gemma 4 26B A4B' }] },
 ];

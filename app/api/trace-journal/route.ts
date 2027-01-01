@@ -9,11 +9,11 @@ function getSupabase() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-const VALID_MODEL_ROUTES = new Set(['GS', 'GA', 'FB', 'GM', 'HY', 'NV1', 'NV2', 'QW', 'QM']);
+const VALID_MODEL_ROUTES = new Set(['GS', 'GA', 'GH', 'GM', 'HY', 'NV1', 'NV2', 'QW', 'QM']);
 
 function normalizeModelRoute(value: unknown): string | null {
   const route = String(value || '').trim().toUpperCase();
-  const normalized = route === 'XK' ? 'QM' : route;
+  const normalized = route === 'FB' ? 'GH' : route === 'XK' ? 'QM' : route;
   return VALID_MODEL_ROUTES.has(normalized) ? normalized : null;
 }
 

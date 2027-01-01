@@ -68,7 +68,7 @@ function playSignalReadyTone(context: AudioContext) {
 
 const OHLC_ASSIST_PREF_KEY = 'tracefx_ohlc_assist_v1';
 const ACTIVE_MODEL_KEY = 'tracefxlens.active-analysis-model';
-type AnalysisModelCode = 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
+type AnalysisModelCode = 'GH' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM';
 const MODEL_CHANGE_EVENT = 'tracefxlens:analysis-model-changed';
 
 export function AnalyzeWorkspace() {
@@ -97,7 +97,7 @@ export function AnalyzeWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [autoNarrationPending, setAutoNarrationPending] = useState<boolean>(false);
   const [ohlcAssistEnabled, setOhlcAssistEnabled] = useState<boolean>(true);
-  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('FB');
+  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState<AnalysisModelCode>('GH');
   const [isSavingHistory, setIsSavingHistory] = useState<boolean>(false);
   const [isSavedToHistory, setIsSavedToHistory] = useState<boolean>(false);
 
@@ -106,12 +106,13 @@ export function AnalyzeWorkspace() {
       try {
         const stored = window.localStorage.getItem(ACTIVE_MODEL_KEY);
         setSelectedAnalysisModel(
-          stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'GS' || stored === 'GA' || stored === 'GM' || stored === 'QW' || stored === 'QM' ? stored : 'FB'
+          stored === 'XK' ? 'QM' : stored === 'PR' ? 'GS' : stored === 'FB' ? 'GH' : stored === 'GS' || stored === 'GA' || stored === 'GM' || stored === 'QW' || stored === 'QM' ? stored : 'GH'
         );
         if (stored === 'XK') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'QM');
         else if (stored === 'PR') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GS');
+        else if (stored === 'FB') window.localStorage.setItem(ACTIVE_MODEL_KEY, 'GH');
       } catch {
-        setSelectedAnalysisModel('FB');
+        setSelectedAnalysisModel('GH');
       }
     };
 
@@ -320,9 +321,9 @@ export function AnalyzeWorkspace() {
             const storedModel = window.localStorage.getItem(ACTIVE_MODEL_KEY);
             return storedModel === 'XK' ? 'QM' : storedModel === 'PR' ? 'GS' : ['GA', 'GS', 'HY', 'GM', 'QW', 'QM'].includes(storedModel || '')
               ? storedModel
-              : 'FB';
+              : 'GH';
           } catch {
-            return 'FB';
+            return 'GH';
           }
         })();
 

@@ -62,8 +62,8 @@ export async function POST(req: NextRequest) {
     const requestedCurrency = typeof body?.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
     const requestedModel = typeof body?.selectedModel === 'string' ? body.selectedModel.trim() : '';
-    const selectedModel = requestedModel === 'XK' ? 'QM' : requestedModel === 'PR' ? 'GS' : requestedModel;
-    if (!['QM', 'GA', 'GS', 'FB', 'QW'].includes(selectedModel)) {
+    const selectedModel = requestedModel === 'FB' ? 'GH' : requestedModel === 'XK' ? 'QM' : requestedModel === 'PR' ? 'GS' : requestedModel;
+    if (!['QM', 'GA', 'GS', 'GH', 'QW'].includes(selectedModel)) {
       return NextResponse.json({ error: `Unsupported or missing news prediction model: ${requestedModel || 'none'}. Select an available model in Model Configuration and try again.` }, { status: 400 });
     }
     const requestedTimestamp = Number(body?.timestampUtcMs);

@@ -2,7 +2,7 @@ import { openAppDatabase, TRACE_JOURNAL_STORE_NAME, TRACE_JOURNAL_TOMBSTONE_STOR
 
 export interface TraceJournalRecord {
   id: string; publicId?: string; journalNumber?: number; sourceSignalId: string; pair: string; signalType: 'BUY' | 'SELL';
-  timeframe: string; modelRoute: 'GS' | 'GA' | 'FB' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'QM' | 'UNRECORDED' | null; payload: Record<string, any>;
+  timeframe: string; modelRoute: 'GS' | 'GA' | 'GH' | 'GM' | 'HY' | 'NV1' | 'NV2' | 'QW' | 'QM' | 'UNRECORDED' | null; payload: Record<string, any>;
   status: 'PENDING' | 'OPEN' | 'WON' | 'LOST' | 'CLOSED' | 'CANCELLED' | 'EXPIRED'; createdAt: string;
 }
 const LOCAL_KEY = 'tracefx_lens_trace_journal_cache_v1';
@@ -26,7 +26,7 @@ export function isJournalCacheFresh(): boolean {
 }
 function readLocal(): TraceJournalRecord[] {
   if (typeof window === 'undefined') return [];
-  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.map((record) => ({ ...record, modelRoute: record?.modelRoute === 'PR' ? 'GS' : record?.modelRoute })) : []; } catch { return []; }
+  try { const raw = window.localStorage.getItem(LOCAL_KEY); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed.map((record) => ({ ...record, modelRoute: record?.modelRoute === 'PR' ? 'GS' : String(record?.modelRoute) === 'FB' ? 'GH' : record?.modelRoute })) : []; } catch { return []; }
 }
 function readLocalTombstones(): string[] {
   if (typeof window === 'undefined') return [];
@@ -68,7 +68,7 @@ export async function loadCachedJournalRecords(): Promise<TraceJournalRecord[]> 
     });
   } catch { /* Use localStorage fallback. */ }
   if (!records.length) records = readLocal();
-  return records.map((record) => ({ ...record, modelRoute: (record.modelRoute as string) === 'PR' ? 'GS' : record.modelRoute, payload: record.payload?.modelRoute === 'PR' ? { ...record.payload, modelRoute: 'GS' } : record.payload })).filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
+  return records.map((record) => ({ ...record, modelRoute: (record.modelRoute as string) === 'PR' ? 'GS' : String(record.modelRoute) === 'FB' ? 'GH' : record.modelRoute, payload: record.payload?.modelRoute === 'PR' ? { ...record.payload, modelRoute: 'GS' } : record.payload?.modelRoute === 'FB' ? { ...record.payload, modelRoute: 'GH' } : record.payload })).filter((record) => !deleted.has(record.id)).sort((a,b) => getJournalOrder(b) - getJournalOrder(a));
 }
 export async function loadCachedJournalRecord(id: string): Promise<TraceJournalRecord | null> {
   if ((await getTombstoneIds()).has(id)) return null;

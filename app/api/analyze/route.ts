@@ -51,7 +51,7 @@ interface ModelCandidate {
   stallTimeoutMs: number;
 }
 
-function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM'): ModelCandidate[] {
+function buildModelCandidates(selectedModel: 'GH' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM'): ModelCandidate[] {
   if (selectedModel === 'QM') return hasXkiroApiKey() ? [{ provider: 'xkiro', model: XKIRO_QWEN_MAX_MODEL, label: 'Qwen3.8 Max (QM · xKiro)', firstChunkTimeoutMs: 360000, stallTimeoutMs: 360000 }] : [];
   if (selectedModel === 'GM' || selectedModel === 'QW') {
     const isGemma = selectedModel === 'GM';
@@ -64,11 +64,11 @@ function buildModelCandidates(selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 
   }
   // Resolve exactly one provider for this analysis. Provider failures are surfaced;
   // this function deliberately does not build a fallback chain.
-  if (selectedModel === 'FB') {
+  if (selectedModel === 'GH') {
     return hasGeminiApiKey() ? [{
       provider: 'gemini',
       model: GEMINI_FALLBACK_MODEL,
-      label: 'Gemini Helium (FB · Google AI Studio)',
+      label: 'Gemini Helium (GH · Google AI Studio)',
       firstChunkTimeoutMs: 360000,
       stallTimeoutMs: 360000,
     }] : [];
@@ -351,7 +351,7 @@ async function nextChunkWithTimeout<T>(
 }
 
 export async function POST(req: NextRequest) {
-  let selectedModel: 'FB' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM' = 'FB';
+  let selectedModel: 'GH' | 'GS' | 'GA' | 'GM' | 'QW' | 'QM' = 'GH';
   let imageDataUrl = '';
   let macroImageDataUrl = '';
   let analysisMode: AnalysisMode = 'single';
@@ -366,7 +366,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    selectedModel = body.selectedModel === 'PR' ? 'GS' : ['GA','GS','GM','QW','QM'].includes(body.selectedModel) ? body.selectedModel : 'FB';
+    selectedModel = body.selectedModel === 'FB' ? 'GH' : body.selectedModel === 'PR' ? 'GS' : ['GA','GS','GM','QW','QM','GH'].includes(body.selectedModel) ? body.selectedModel : 'GH';
     imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
     macroImageDataUrl =
       typeof body.macroImageDataUrl === 'string' ? body.macroImageDataUrl : '';
@@ -1258,7 +1258,7 @@ TOP-DOWN MARKET ANALYSIS & ORDER TYPE RULES:
 
           const signalResult: TradingSignalResponse = {
             isValidChart: true,
-            modelRoute: activeCandidate?.provider === 'gemini' ? 'FB' : selectedModel,
+            modelRoute: activeCandidate?.provider === 'gemini' ? 'GH' : selectedModel,
             validationMessage: '',
             analysisMode,
             crtContext,

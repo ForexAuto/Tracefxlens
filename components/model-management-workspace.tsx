@@ -8,7 +8,7 @@ import { MODEL_GROUPS, MODEL_CATALOG, isModelCode, type ModelCode } from '@/lib/
 const MODEL_KEY = 'tracefxlens.active-analysis-model';
 
 export function ModelManagementWorkspace() {
-  const [selected, setSelected] = useState<ModelCode>(MODEL_CATALOG[0]?.code ?? 'FB');
+  const [selected, setSelected] = useState<ModelCode>(MODEL_CATALOG[0]?.code ?? 'GH');
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -16,9 +16,10 @@ export function ModelManagementWorkspace() {
       const stored = window.localStorage.getItem(MODEL_KEY);
       if (stored === 'XK') { setSelected('QM'); window.localStorage.setItem(MODEL_KEY, 'QM'); }
       else if (stored === 'PR') { setSelected('GS'); window.localStorage.setItem(MODEL_KEY, 'GS'); }
+      else if (stored === 'FB') { setSelected('GH'); window.localStorage.setItem(MODEL_KEY, 'GH'); }
       else if (isModelCode(stored)) setSelected(stored);
       else {
-        const fallback = MODEL_CATALOG[0]?.code ?? 'FB';
+        const fallback = MODEL_CATALOG[0]?.code ?? 'GH';
         setSelected(fallback);
         if (stored !== fallback) window.localStorage.setItem(MODEL_KEY, fallback);
       }
