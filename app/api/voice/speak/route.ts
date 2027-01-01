@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
-import { getGeminiTtsEnabled } from '@/lib/voice-engine-settings';
+import { getGeminiTtsEnabled, type VoiceWorkspace } from '@/lib/voice-engine-settings';
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
@@ -23,9 +23,12 @@ function errorMessage(message: string, status: number) {
 
 export async function POST(request: NextRequest) {
   let text: string;
+  let workspace: VoiceWorkspace;
   try {
     const body = await request.json();
     text = typeof body?.text === 'string' ? body.text.trim() : '';
+    workspace = body?.workspace === 'live_chart' ? 'live_chart' : body?.workspace === 'analyze' || body?.workspace == null ? 'analyze' : '' as never;
+    if (!workspace) return NextResponse.json({ error: 'Choose a valid voice workspace.' }, { status: 400 });
   } catch {
     return NextResponse.json({ error: 'Invalid voice briefing request.' }, { status: 400 });
   }
@@ -34,10 +37,12 @@ export async function POST(request: NextRequest) {
   if (text.length > 2800) return NextResponse.json({ error: 'The narration is too long. Shorten the analysis and try again.' }, { status: 413 });
 
   try {
-    const enabled = await getGeminiTtsEnabled();
+    const enabled = await getGeminiTtsEnabled(workspace);
     if (!enabled) {
       return NextResponse.json(
-        { error: 'Gemini TTS is disabled in Voice Narration settings.' },
+        { error: workspace === 'live_chart'
+          ? 'Gemini TTS is disabled for Live Chart Terminal in Voice Assistant settings.'
+          : 'Gemini TTS is disabled for Smart Chart Analysis in Voice Assistant settings.' },
         { status: 423, headers: { 'Cache-Control': 'no-store' } },
       );
     }
