@@ -126,7 +126,7 @@ class ZonesPaneRenderer implements IPrimitivePaneRenderer {
       const viewH = mediaSize.height;
       ctx.save();
       ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
+      ctx.setLineDash([]);
 
       for (const zone of zones) {
         const x1 = resolveTimeX(zone.startTime, timeScale, barTimes);
