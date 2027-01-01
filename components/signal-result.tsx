@@ -35,6 +35,7 @@ interface SignalResultProps {
   signal: TradingSignalResponse | null;
   autoNarrationPending?: boolean;
   onAutoNarrationHandled?: () => void;
+  voiceWorkspace?: 'analyze' | 'live_chart';
   analysisMode?: AnalysisMode;
   stages: AnalysisStageItem[];
   progressPct: number;
@@ -173,6 +174,7 @@ export function SignalResult({
   signal,
   autoNarrationPending = false,
   onAutoNarrationHandled,
+  voiceWorkspace = 'analyze',
   analysisMode = 'single',
   stages,
   progressPct,
@@ -536,7 +538,7 @@ export function SignalResult({
                 <span>Clear</span>
               </button>
             )}
-            <TraceFxVoice signal={signal} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
+            <TraceFxVoice signal={signal} workspace={voiceWorkspace} autoPlay={autoNarrationPending} onAutoPlayHandled={onAutoNarrationHandled} />
           </div>
         </div>
       </div>
