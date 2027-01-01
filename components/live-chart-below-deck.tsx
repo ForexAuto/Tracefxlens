@@ -48,6 +48,8 @@ interface LiveChartBelowDeckProps {
   structure: MarketStructureSnapshot | null;
   sndSnapshot: SupplyDemandSnapshot | null;
   signal: TradingSignalResponse | null;
+  autoNarrationPending: boolean;
+  onAutoNarrationHandled: () => void;
   generatedAt: string | null;
   onSaveHistory: () => void;
   isSavingHistory: boolean;
@@ -456,6 +458,8 @@ export function LiveChartBelowDeck({
   structure,
   sndSnapshot,
   signal,
+  autoNarrationPending,
+  onAutoNarrationHandled,
   generatedAt,
   onSaveHistory,
   isSavingHistory,
@@ -925,6 +929,9 @@ export function LiveChartBelowDeck({
         >
           <SignalResult
             signal={signal}
+            voiceWorkspace="live_chart"
+            autoNarrationPending={autoNarrationPending}
+            onAutoNarrationHandled={onAutoNarrationHandled}
             analysisMode="single"
             stages={[]}
             progressPct={100}
