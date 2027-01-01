@@ -42,7 +42,7 @@ export function ModelManagementWorkspace() {
       <AppHeaderWithSidebar activeRoute="model-management" />
       <main className="w-full px-4 py-7 sm:px-6 lg:px-8">
         <div className="mb-8">
-          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Model Configuration</h1>
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">Model Configuration</h1>
           
         </div>
 
