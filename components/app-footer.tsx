@@ -15,7 +15,7 @@ export function AppFooter() {
           </span>
         </div>
         <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-400 sm:text-xs">
-          Technical Chart Analysis
+          My Trading Intelligence
         </span>
         <span className="h-1 w-12 rounded-full bg-gradient-to-r from-cyan-400/50 via-cyan-300 to-cyan-400/50" />
       </div>
