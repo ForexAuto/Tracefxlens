@@ -87,10 +87,6 @@ const VOICE_BRIEFING_FALLBACK_KEYS: Record<VoiceBriefingWorkspace, string> = {
   live_chart: 'tracefx_live_chart_voice_briefing_v1',
 };
 
-// The former shared briefing belongs to Smart Chart Analysis. It is never
-// exposed to Live Chart Terminal, preventing cross-workspace audio restores.
-const LEGACY_VOICE_BRIEFING_KEY = 'active_tracefx_voice_briefing_v1';
-const LEGACY_VOICE_BRIEFING_FALLBACK_KEY = 'tracefx_voice_briefing_v1';
 
 export interface PersistedVoiceBriefing {
   status: 'pending' | 'ready';
@@ -147,33 +143,6 @@ export async function loadVoiceBriefing(
     // Continue to the one-time Analyze migration below.
   }
 
-  if (workspace === 'analyze') {
-    try {
-      const db = await openDatabase();
-      const legacy = await new Promise<PersistedVoiceBriefing | null>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const request = tx.objectStore(STORE_NAME).get(LEGACY_VOICE_BRIEFING_KEY);
-        request.onsuccess = () => { db.close(); resolve((request.result as PersistedVoiceBriefing) || null); };
-        request.onerror = () => { db.close(); reject(request.error || new Error('Legacy voice briefing read failed')); };
-      });
-      if (legacy) {
-        await saveVoiceBriefing(legacy, 'analyze');
-        return legacy;
-      }
-    } catch {
-      // Try migrating the old localStorage copy.
-    }
-    try {
-      const raw = window.localStorage.getItem(LEGACY_VOICE_BRIEFING_FALLBACK_KEY);
-      if (raw) {
-        const legacy = JSON.parse(raw) as PersistedVoiceBriefing;
-        await saveVoiceBriefing(legacy, 'analyze');
-        return legacy;
-      }
-    } catch {
-      // No legacy briefing is available.
-    }
-  }
   return null;
 }
 
