@@ -301,15 +301,15 @@ export function buildStructureOverlayScene(
             ? 'rgba(52,211,153,.14)'
             : 'rgba(251,113,133,.14)',
       });
-      addTag(
-        `tracefx-order-block-tag-${findingKey(finding)}`,
-        finding.mitigatedAtTimestamp !== undefined
-          ? finding.mitigatedAtTimestamp
-          : finding.timestamp,
-        finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-        isMitigated ? 'OB · MITIGATED' : 'OB',
-        isMitigated ? '#94A3B8' : bullish ? '#34D399' : '#FB7185',
-      );
+      if (!isMitigated) {
+        addTag(
+          `tracefx-order-block-tag-${findingKey(finding)}`,
+          finding.timestamp,
+          finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
+          'OB',
+          bullish ? '#34D399' : '#FB7185',
+        );
+      }
     }
 
     if (
