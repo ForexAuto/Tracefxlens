@@ -40,12 +40,6 @@ export interface StructureZoneItem {
   low: number;
   color: string;
   fill: string;
-  extendToRightEdge?: boolean;
-  label?: string;
-  compactLabel?: string;
-  labelColor?: string;
-  side?: 'demand' | 'supply';
-  priority?: number;
 }
 
 export interface StructureOverlayScene {
@@ -61,60 +55,6 @@ const EMPTY_SCENE: StructureOverlayScene = {
 };
 
 const LABEL_FONT = '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-
-interface LabelRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-function rectsOverlap(a: LabelRect, b: LabelRect, pad = 2): boolean {
-  return !(
-    a.right + pad <= b.left ||
-    a.left >= b.right + pad ||
-    a.bottom + pad <= b.top ||
-    a.top >= b.bottom + pad
-  );
-}
-
-interface ResolvedZoneRect {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-function resolveZoneRect(
-  zone: StructureZoneItem,
-  timeScale: ITimeScaleApi<Time>,
-  series: ISeriesApi<SeriesType, Time>,
-  barTimes: number[],
-  viewW: number,
-  viewH: number,
-): ResolvedZoneRect | null {
-  const x1 = resolveTimeX(zone.startTime, timeScale, barTimes);
-  const y1 = series.priceToCoordinate(zone.high);
-  const y2 = series.priceToCoordinate(zone.low);
-  if (x1 === null || y1 === null || y2 === null) return null;
-
-  let left: number;
-  let right: number;
-  if (zone.extendToRightEdge) {
-    left = x1;
-    right = viewW + 2;
-  } else {
-    const x2 = resolveTimeX(zone.endTime, timeScale, barTimes);
-    if (x2 === null) return null;
-    left = Math.min(x1, x2);
-    right = Math.max(x1, x2);
-  }
-
-  const top = Math.min(y1, y2);
-  const bottom = Math.max(y1, y2);
-  if (right < -20 || left > viewW + 20 || bottom < -20 || top > viewH + 20) return null;
-  return { left, right, top, bottom };
-}
 
 function findBarLogical(timeSec: number, barTimes: number[]): number | null {
   const len = barTimes.length;
@@ -189,40 +129,34 @@ class ZonesPaneRenderer implements IPrimitivePaneRenderer {
       ctx.setLineDash([4, 3]);
 
       for (const zone of zones) {
-        const rect = resolveZoneRect(zone, timeScale, series, barTimes, viewW, viewH);
-        if (!rect) continue;
+        const x1 = resolveTimeX(zone.startTime, timeScale, barTimes);
+        const x2 = resolveTimeX(zone.endTime, timeScale, barTimes);
+        const y1 = series.priceToCoordinate(zone.high);
+        const y2 = series.priceToCoordinate(zone.low);
+        if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
 
-        const clampedLeft = Math.max(-2, rect.left);
-        const clampedRight = Math.min(viewW + 2, rect.right);
+        const left = Math.min(x1, x2);
+        const right = Math.max(x1, x2);
+        const top = Math.min(y1, y2);
+        const bottom = Math.max(y1, y2);
+
+        if (right < -20 || left > viewW + 20 || bottom < -20 || top > viewH + 20) continue;
+
+        const clampedLeft = Math.max(-2, left);
+        const clampedRight = Math.min(viewW + 2, right);
         const width = Math.max(1, clampedRight - clampedLeft);
-        const height = Math.max(1, rect.bottom - rect.top);
+        const height = Math.max(1, bottom - top);
 
         ctx.fillStyle = zone.fill;
-        ctx.fillRect(clampedLeft, rect.top, width, height);
+        ctx.fillRect(clampedLeft, top, width, height);
 
         ctx.strokeStyle = zone.color;
-        if (zone.extendToRightEdge) {
-          const strokeTop = Math.round(rect.top) + 0.5;
-          const strokeBottom = Math.round(rect.top + height) + 0.5;
-          const strokeLeft = Math.round(clampedLeft) + 0.5;
-          ctx.beginPath();
-          ctx.moveTo(strokeLeft, strokeTop);
-          ctx.lineTo(clampedRight, strokeTop);
-          ctx.moveTo(strokeLeft, strokeBottom);
-          ctx.lineTo(clampedRight, strokeBottom);
-          if (rect.left >= -1) {
-            ctx.moveTo(strokeLeft, strokeTop);
-            ctx.lineTo(strokeLeft, strokeBottom);
-          }
-          ctx.stroke();
-        } else {
-          ctx.strokeRect(
-            Math.round(clampedLeft) + 0.5,
-            Math.round(rect.top) + 0.5,
-            Math.max(1, Math.round(width)),
-            Math.max(1, Math.round(height)),
-          );
-        }
+        ctx.strokeRect(
+          Math.round(clampedLeft) + 0.5,
+          Math.round(top) + 0.5,
+          Math.max(1, Math.round(width)),
+          Math.max(1, Math.round(height)),
+        );
       }
 
       ctx.restore();
@@ -237,11 +171,8 @@ class AnnotationsPaneRenderer implements IPrimitivePaneRenderer {
     const source = this.getSource();
     const chart = source.chart;
     const series = source.series;
-    const { lines, tags, zones } = source.scene;
-    const labeledZones = zones.filter((z) => Boolean(z.label || z.compactLabel));
-    if (!chart || !series || (lines.length === 0 && tags.length === 0 && labeledZones.length === 0)) {
-      return;
-    }
+    const { lines, tags } = source.scene;
+    if (!chart || !series || (lines.length === 0 && tags.length === 0)) return;
 
     const timeScale = chart.timeScale();
     const barTimes = source.barTimes;
@@ -328,82 +259,6 @@ class AnnotationsPaneRenderer implements IPrimitivePaneRenderer {
         ctx.textAlign = isSwingHigh || isSwingLow ? 'center' : 'left';
         ctx.textBaseline = isSwingHigh ? 'bottom' : isSwingLow ? 'top' : 'middle';
         ctx.fillText(tag.label, labelX, labelY);
-      }
-
-      if (labeledZones.length > 0) {
-        const sortedZones = [...labeledZones].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-        const placedRects: LabelRect[] = [];
-        const labelH = 12;
-        const halfH = labelH / 2;
-        const step = labelH + 3;
-        const marginX = 6;
-        const marginY = 4;
-
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(9, 13, 22, 0.88)';
-
-        for (const zone of sortedZones) {
-          const rect = resolveZoneRect(zone, timeScale, series, barTimes, viewW, viewH);
-          if (!rect) continue;
-
-          const visibleLeft = Math.max(0, rect.left);
-          const visibleRight = Math.min(viewW, rect.right);
-          const visibleW = visibleRight - visibleLeft;
-          if (visibleW < 12) continue;
-
-          const useCompact = viewW < 560 && Boolean(zone.compactLabel);
-          let text = useCompact
-            ? (zone.compactLabel as string)
-            : zone.label || zone.compactLabel || '';
-          let textW = ctx.measureText(text).width;
-
-          if (!useCompact && zone.compactLabel && textW + 8 > visibleW) {
-            text = zone.compactLabel;
-            textW = ctx.measureText(text).width;
-          }
-          if (!text || textW + marginX * 2 > viewW) continue;
-
-          const rightAnchor = Math.min(viewW - marginX, visibleRight);
-          const maxLeft = Math.max(marginX, viewW - marginX - textW);
-          const drawX = Math.max(marginX, Math.min(maxLeft, rightAnchor - textW));
-
-          const aboveY = rect.top - 5 - halfH;
-          const belowY = rect.bottom + 5 + halfH;
-          const isDemand = zone.side === 'demand';
-
-          const candidates = isDemand
-            ? [belowY, aboveY, belowY + step, aboveY - step, belowY + step * 2, aboveY - step * 2]
-            : [aboveY, belowY, aboveY - step, belowY + step, aboveY - step * 2, belowY + step * 2];
-
-          let chosenCenterY: number | null = null;
-          let chosenRect: LabelRect | null = null;
-          for (const cy of candidates) {
-            const top = cy - halfH;
-            const bottom = cy + halfH;
-            if (top < marginY || bottom > viewH - marginY) continue;
-            const candidateRect: LabelRect = {
-              left: drawX - 2,
-              top,
-              right: drawX + textW + 2,
-              bottom,
-            };
-            if (!placedRects.some((existing) => rectsOverlap(existing, candidateRect))) {
-              chosenCenterY = cy;
-              chosenRect = candidateRect;
-              break;
-            }
-          }
-
-          if (chosenCenterY === null || !chosenRect) continue;
-          placedRects.push(chosenRect);
-
-          ctx.strokeText(text, drawX, chosenCenterY);
-          ctx.fillStyle = zone.labelColor || zone.color;
-          ctx.fillText(text, drawX, chosenCenterY);
-        }
       }
 
       ctx.restore();
