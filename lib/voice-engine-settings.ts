@@ -1,5 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
+export type VoiceWorkspace = 'analyze' | 'live_chart';
+
 let client: SupabaseClient | null | undefined;
 
 function getClient(): SupabaseClient {
@@ -17,28 +19,39 @@ function getClient(): SupabaseClient {
   return client;
 }
 
-export async function getGeminiTtsEnabled(): Promise<boolean> {
+function enabledColumn(workspace: VoiceWorkspace) {
+  return workspace === 'live_chart'
+    ? 'live_chart_gemini_tts_enabled'
+    : 'analyze_gemini_tts_enabled';
+}
+
+export async function getGeminiTtsEnabled(workspace: VoiceWorkspace = 'analyze'): Promise<boolean> {
+  const column = enabledColumn(workspace);
   const { data, error } = await getClient()
     .from('voice_engine_settings')
-    .select('gemini_tts_enabled')
+    .select(column)
     .eq('id', 1)
     .single();
 
-  if (error) throw new Error(`Unable to read voice engine settings: ${error.message}`);
-  return data.gemini_tts_enabled === true;
+  if (error) throw new Error(`Unable to read ${workspace} voice settings: ${error.message}`);
+  return data[column] === true;
 }
 
-export async function setGeminiTtsEnabled(enabled: boolean): Promise<boolean> {
+export async function setGeminiTtsEnabled(
+  workspace: VoiceWorkspace,
+  enabled: boolean,
+): Promise<boolean> {
+  const column = enabledColumn(workspace);
   const { data, error } = await getClient()
     .from('voice_engine_settings')
-    .upsert({
-      id: 1,
-      gemini_tts_enabled: enabled,
+    .update({
+      [column]: enabled,
       updated_at: new Date().toISOString(),
     })
-    .select('gemini_tts_enabled')
+    .eq('id', 1)
+    .select(column)
     .single();
 
-  if (error) throw new Error(`Unable to update voice engine settings: ${error.message}`);
-  return data.gemini_tts_enabled === true;
+  if (error) throw new Error(`Unable to update ${workspace} voice settings: ${error.message}`);
+  return data[column] === true;
 }
