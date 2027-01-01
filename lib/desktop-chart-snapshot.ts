@@ -272,30 +272,43 @@ export function buildStructureOverlayScene(
     if (
       finding.kind === 'Order Block' &&
       layers.orderBlocks &&
-      !finding.mitigated &&
-      finding.zoneState !== 'filled' &&
       finding.zoneState !== 'invalidated' &&
       finding.zoneHigh !== undefined &&
       finding.zoneLow !== undefined &&
       finding.startTimestamp !== undefined &&
       finding.timestamp !== undefined
     ) {
+      const isMitigated = finding.mitigated === true || finding.zoneState === 'filled';
       const bullish = finding.direction === 'Bullish';
       zones.push({
         id: `tracefx-order-block-${findingKey(finding)}`,
         startTime: toUtcSec(finding.startTimestamp),
-        endTime: toUtcSec(currentStructure.lastTimestamp),
+        endTime: toUtcSec(
+          isMitigated && finding.mitigatedAtTimestamp !== undefined
+            ? finding.mitigatedAtTimestamp
+            : currentStructure.lastTimestamp,
+        ),
         high: finding.zoneHigh,
         low: finding.zoneLow,
-        color: bullish ? 'rgba(52,211,153,.58)' : 'rgba(251,113,133,.58)',
-        fill: bullish ? 'rgba(52,211,153,.14)' : 'rgba(251,113,133,.14)',
+        color: isMitigated
+          ? 'rgba(148,163,184,.68)'
+          : bullish
+            ? 'rgba(52,211,153,.58)'
+            : 'rgba(251,113,133,.58)',
+        fill: isMitigated
+          ? 'rgba(148,163,184,.16)'
+          : bullish
+            ? 'rgba(52,211,153,.14)'
+            : 'rgba(251,113,133,.14)',
       });
       addTag(
         `tracefx-order-block-tag-${findingKey(finding)}`,
-        finding.timestamp,
+        finding.mitigatedAtTimestamp !== undefined
+          ? finding.mitigatedAtTimestamp
+          : finding.timestamp,
         finding.price ?? (finding.zoneHigh + finding.zoneLow) / 2,
-        'OB',
-        bullish ? '#34D399' : '#FB7185',
+        isMitigated ? 'OB · MITIGATED' : 'OB',
+        isMitigated ? '#94A3B8' : bullish ? '#34D399' : '#FB7185',
       );
     }
 

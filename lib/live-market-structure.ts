@@ -51,6 +51,7 @@ export interface StructureFinding {
   meanThreshold?: number;
   startTimestamp?: number;
   mitigated?: boolean;
+  mitigatedAtTimestamp?: number;
   zoneState?: 'fresh' | 'touched' | 'partial' | 'filled' | 'invalidated';
   touchCount?: number;
   latestConfirmation?: StructureZoneConfirmation | null;
@@ -142,9 +143,10 @@ function evaluateZoneState(
   direction: BreakDirection,
   zoneLow: number,
   zoneHigh: number,
-): { state: ZoneState; inversionIndex?: number; touchCount: number } {
+): { state: ZoneState; inversionIndex?: number; mitigationIndex?: number; touchCount: number } {
   let state: ZoneState = 'fresh';
   let inversionIndex: number | undefined;
+  let mitigationIndex: number | undefined;
   let touchCount = 0;
   let insidePrev = false;
   const midTolerance = (zoneHigh - zoneLow) * 1e-6;
@@ -162,6 +164,8 @@ function evaluateZoneState(
       if (overlapped && !insidePrev) touchCount++;
       if (c.low <= zoneLow) {
         state = 'filled';
+        mitigationIndex = i;
+        break;
       } else if (c.low < zoneHigh - midTolerance) {
         if (state === 'fresh' || state === 'touched') state = 'partial';
       } else if (c.low <= zoneHigh) {
@@ -176,6 +180,8 @@ function evaluateZoneState(
       if (overlapped && !insidePrev) touchCount++;
       if (c.high >= zoneHigh) {
         state = 'filled';
+        mitigationIndex = i;
+        break;
       } else if (c.high > zoneLow + midTolerance) {
         if (state === 'fresh' || state === 'touched') state = 'partial';
       } else if (c.high >= zoneLow) {
@@ -186,7 +192,7 @@ function evaluateZoneState(
     insidePrev = overlapped;
   }
 
-  return { state, inversionIndex, touchCount };
+  return { state, inversionIndex, mitigationIndex, touchCount };
 }
 
 function detectZoneConfirmation(
@@ -317,6 +323,10 @@ function stateLabel(state: ZoneState, touchCount = 0): string {
       return touchCount > 1 ? `Touched ${touchCount}× (still active).` : 'Touched at edge (still active).';
     case 'partial':
       return touchCount > 1 ? `Partially filled · ${touchCount}× (still active).` : 'Partially filled (still active).';
+    case 'filled':
+      return 'Fully mitigated; historical zone.';
+    case 'invalidated':
+      return 'Invalidated; no longer an active Order Block.';
     default:
       return 'Fresh and unmitigated.';
   }
@@ -702,7 +712,7 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
     if (seenOrderBlocks.has(key)) continue;
     seenOrderBlocks.add(key);
 
-    const { state, inversionIndex, touchCount } = evaluateZoneState(
+    const { state, inversionIndex, mitigationIndex, touchCount } = evaluateZoneState(
       candles,
       breakIndex,
       event.direction as BreakDirection,
@@ -758,10 +768,9 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
       continue;
     }
 
-    if (state === 'filled') continue;
-
+    const confirmationEnd = mitigationIndex ?? candles.length - 1;
     const latestConfirmation = detectZoneConfirmation(
-      candles,
+      candles.slice(0, confirmationEnd + 1),
       breakIndex,
       event.direction as BreakDirection,
       zoneLow,
@@ -780,13 +789,16 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
       zoneLow,
       startTimestamp: origin.timestamp,
       timestamp: breakCandle.timestamp,
-      mitigated: false,
+      mitigated: state === 'filled',
+      ...(mitigationIndex !== undefined
+        ? { mitigatedAtTimestamp: candles[mitigationIndex].timestamp }
+        : {}),
       zoneState: state,
       touchCount,
       latestConfirmation,
       quality: isStrongDisp ? 'strong' : 'standard',
       structuralContext: event.structureTier === 'swing' || event.kind === 'CHoCH',
-      detail: `Active ${event.direction.toLowerCase()} ${event.structureTier ?? 'swing'} OB (50% MT) before confirmed ${event.kind}. ${stateLabel(state, touchCount)}${confNote}`,
+      detail: `${state === 'filled' ? 'Fully mitigated historical' : 'Active'} ${event.direction.toLowerCase()} ${event.structureTier ?? 'swing'} OB (50% MT) before confirmed ${event.kind}. ${stateLabel(state, touchCount)}${confNote}`,
     });
   }
   findings.push(...orderBlockFindings, ...breakerBlockFindings);
@@ -972,6 +984,9 @@ export function analyzeMarketStructure(input: MarketCandle[]): MarketStructureSn
 
     const obOverlap = orderBlockFindings.some(
       (ob) =>
+        !ob.mitigated &&
+        ob.zoneState !== 'filled' &&
+        ob.zoneState !== 'invalidated' &&
         ob.direction === record.direction &&
         ob.zoneLow !== undefined &&
         ob.zoneHigh !== undefined &&
