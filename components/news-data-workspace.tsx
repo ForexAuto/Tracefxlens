@@ -213,7 +213,7 @@ export function NewsDataWorkspace() {
       <main className={`w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 ${isSelectionMode ? 'pb-32' : ''}`}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl">News Data</h1>
+            <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl [text-wrap:balance]">News Data</h1>
           </div>
           <button type="button" onClick={() => void load(true)} disabled={loading} className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-800 bg-[#111726] px-3 py-2 text-xs font-medium text-slate-200 hover:border-slate-700 disabled:opacity-50">
             <RefreshCw className={`h-3.5 w-3.5 text-sky-400 ${loading ? 'animate-spin' : ''}`} /> Refresh Data
