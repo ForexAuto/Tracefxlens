@@ -120,6 +120,22 @@ export function TraceFxVoice({
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
+
+    setBriefingLoaded(false);
+    setVoiceSettingsLoaded(false);
+    setVoiceEnabled(false);
+    setError('');
+    setPlaying(false);
+    setStreamingAudioAvailable(false);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = '';
+    setAudioUrl('');
+
     void fetch(`/api/voice/settings?workspace=${workspace}`, { cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Voice settings unavailable');
@@ -134,9 +150,12 @@ export function TraceFxVoice({
       .finally(() => {
         if (!cancelled) setVoiceSettingsLoaded(true);
       });
+
     void loadVoiceBriefing(workspace).then((saved) => {
       if (cancelled) return;
-      if (saved?.status === 'ready' && saved.audio) {
+      // A workspace's last recording is reusable only for the exact same
+      // narration. Never show a previous signal's audio under a new result.
+      if (saved?.status === 'ready' && saved.audio && saved.narration === narration) {
         const bytes = decodeBase64(saved.audio);
         const url = URL.createObjectURL(new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: saved.mimeType || 'audio/wav' }));
         audioUrlRef.current = url;
@@ -146,11 +165,12 @@ export function TraceFxVoice({
     }).catch(() => {
       if (!cancelled) setBriefingLoaded(true);
     });
+
     return () => {
       cancelled = true;
       mountedRef.current = false;
     };
-  }, [workspace]);
+  }, [workspace, narration]);
 
   const schedulePcmChunk = useCallback(async (pcm: Uint8Array, forceFlush = false) => {
     if (streamPlaybackFailedRef.current) return;
