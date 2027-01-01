@@ -27,6 +27,7 @@ export const SND_OVERLAY_PREFS_STORAGE_KEY = 'tracefx-live-chart-snd-overlay-pre
 export interface SupplyDemandOverlayLayers {
   demand: boolean;
   supply: boolean;
+  flipZones: boolean;
   freshOnly: boolean;
   reversals: boolean;
   continuations: boolean;
@@ -36,6 +37,7 @@ export interface SupplyDemandOverlayLayers {
 export const DEFAULT_SND_LAYERS: SupplyDemandOverlayLayers = {
   demand: true,
   supply: true,
+  flipZones: true,
   freshOnly: false,
   reversals: true,
   continuations: true,
@@ -326,6 +328,22 @@ export function buildSupplyDemandOverlayScene(
   const lines: StructureLineItem[] = [];
   const tags: StructureTagItem[] = [];
 
+  const shortAccomplishment = (label: SupplyDemandSnapshot['zones'][number]['accomplishment']['label']) => {
+    if (label === 'Zone + Swing') return ' · Z+S';
+    if (label === 'Broke zone') return ' · BZ';
+    if (label === 'Broke swing') return ' · BS';
+    return '';
+  };
+
+  const shortConfirmation = (
+    conf: SupplyDemandSnapshot['zones'][number]['latestConfirmation'],
+  ) => {
+    if (!conf) return '';
+    if (conf.kind === 'micro_choch') return ' · CHoCH';
+    if (conf.kind === 'engulfing') return ' · Engulf';
+    return ' · Rej';
+  };
+
   snapshot.zones.forEach((zone) => {
     if (zone.kind === 'Demand' && !layers.demand) return;
     if (zone.kind === 'Supply' && !layers.supply) return;
@@ -362,15 +380,51 @@ export function buildSupplyDemandOverlayScene(
 
     if (layers.labels) {
       const stateText = isFresh ? 'Fresh' : `${zone.touchCount}T`;
+      const accText = shortAccomplishment(zone.accomplishment.label);
+      const confText = shortConfirmation(zone.latestConfirmation);
       tags.push({
         id: `tracefx-snd-tag-${zone.id}`,
         time: toUtcSec(zone.departureTimestamp),
         price: zone.midPrice,
-        label: `${zone.pattern} · ${stateText}`,
+        label: `${zone.pattern} · ${stateText}${accText}${confText}`,
         color: isDemand ? '#34D399' : '#FB7185',
       });
     }
   });
+
+  if (layers.flipZones) {
+    snapshot.flipZones.forEach((flip) => {
+      if (flip.kind === 'Demand' && !layers.demand) return;
+      if (flip.kind === 'Supply' && !layers.supply) return;
+      if (layers.freshOnly && flip.state !== 'fresh') return;
+
+      const isFresh = flip.state === 'fresh';
+      const high = Math.max(flip.proximal, flip.distal);
+      const low = Math.min(flip.proximal, flip.distal);
+
+      zones.push({
+        id: `tracefx-snd-flip-${flip.id}`,
+        startTime: toUtcSec(flip.flippedAtTimestamp ?? flip.baseStartTimestamp),
+        endTime: toUtcSec(snapshot.lastTimestamp),
+        high,
+        low,
+        color: isFresh ? 'rgba(245,158,11,.82)' : 'rgba(245,158,11,.45)',
+        fill: isFresh ? 'rgba(245,158,11,.15)' : 'rgba(245,158,11,.07)',
+      });
+
+      if (layers.labels) {
+        const stateText = isFresh ? 'Fresh' : `${flip.touchCount}T`;
+        const confText = shortConfirmation(flip.latestConfirmation);
+        tags.push({
+          id: `tracefx-snd-flip-tag-${flip.id}`,
+          time: toUtcSec(flip.flippedAtTimestamp ?? flip.departureTimestamp),
+          price: flip.midPrice,
+          label: `Flip ${flip.kind === 'Demand' ? 'D' : 'S'} · ${stateText}${confText}`,
+          color: '#FBBF24',
+        });
+      }
+    });
+  }
 
   return { zones, lines, tags };
 }

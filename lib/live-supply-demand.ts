@@ -7,6 +7,23 @@ export type SupplyDemandState = 'fresh' | 'tested';
 export type SupplyDemandCurveLocation = 'Low' | 'Equilibrium' | 'High' | 'Undefined';
 export type SupplyDemandBias = 'Demand Control' | 'Supply Control' | 'Balanced';
 export type StrategyMode = 'ms' | 'snd';
+export type SupplyDemandConfirmationKind = 'rejection' | 'engulfing' | 'micro_choch';
+
+export interface SupplyDemandConfirmation {
+  kind: SupplyDemandConfirmationKind;
+  label: 'Rejection' | 'Engulfing' | 'Micro CHoCH';
+  timestamp: number;
+  price: number;
+  barIndex: number;
+}
+
+export interface SupplyDemandAccomplishment {
+  brokeOpposingZone: boolean;
+  brokeSwing: boolean;
+  brokenSwingPrice: number | null;
+  brokenZonePattern: SupplyDemandPattern | null;
+  label: 'Zone + Swing' | 'Broke zone' | 'Broke swing' | null;
+}
 
 export interface SupplyDemandZone {
   id: string;
@@ -26,6 +43,11 @@ export interface SupplyDemandZone {
   zoneHeightAtr: number;
   strength: 'strong' | 'standard';
   distanceFromPrice: number;
+  isFlip?: boolean;
+  originSide?: SupplyDemandSide;
+  flippedAtTimestamp?: number;
+  accomplishment: SupplyDemandAccomplishment;
+  latestConfirmation: SupplyDemandConfirmation | null;
 }
 
 export interface SupplyDemandSnapshot {
@@ -38,6 +60,9 @@ export interface SupplyDemandSnapshot {
   supplyCount: number;
   freshCount: number;
   testedCount: number;
+  flipCount: number;
+  accomplishedCount: number;
+  confirmedCount: number;
   nearestDemand: SupplyDemandZone | null;
   nearestSupply: SupplyDemandZone | null;
   roomToSupplyAtr: number | null;
@@ -46,12 +71,44 @@ export interface SupplyDemandSnapshot {
   curvePercentile: number | null;
   bias: SupplyDemandBias;
   zones: SupplyDemandZone[];
+  flipZones: SupplyDemandZone[];
+}
+
+interface SwingPoint {
+  kind: 'high' | 'low';
+  price: number;
+  index: number;
+  confirmedAt: number;
+}
+
+interface RawCandidateZone {
+  id: string;
+  side: SupplyDemandSide;
+  pattern: SupplyDemandPattern;
+  category: SupplyDemandCategory;
+  proximal: number;
+  distal: number;
+  baseStartIdx: number;
+  baseEndIdx: number;
+  departureEndIdx: number;
+  baseLen: number;
+  departureAtrMultiple: number;
+  zoneHeightAtr: number;
+  formationAtr: number;
+  broken: boolean;
+  brokenIndex: number;
+  touchCount: number;
 }
 
 const MAX_ANALYSIS_BARS = 500;
 const ATR_PERIOD = 14;
 const MAX_BASE_CANDLES = 4;
 const MAX_ACTIVE_ZONES = 16;
+const MAX_FLIP_ZONES = 6;
+const SWING_RADIUS = 2;
+const ACCOMPLISHMENT_FOLLOW_BARS = 5;
+const CONFIRMATION_RECENCY_BARS = 18;
+const CONFIRMATION_TOUCH_WINDOW = 5;
 
 function computeRollingAtr(candles: MarketCandle[], period = ATR_PERIOD): number[] {
   const atr: number[] = new Array(candles.length).fill(0);
@@ -92,6 +149,34 @@ function sanitizeCandles(rawCandles: MarketCandle[]): MarketCandle[] {
     .slice(-MAX_ANALYSIS_BARS);
 }
 
+function detectConfirmedSwings(candles: MarketCandle[], lastClosedIndex: number): SwingPoint[] {
+  const swings: SwingPoint[] = [];
+  for (let i = SWING_RADIUS; i <= lastClosedIndex - SWING_RADIUS; i++) {
+    const c = candles[i];
+    let isHigh = true;
+    let isLow = true;
+    let strictlyHigher = false;
+    let strictlyLower = false;
+
+    for (let offset = -SWING_RADIUS; offset <= SWING_RADIUS; offset++) {
+      if (offset === 0) continue;
+      const n = candles[i + offset];
+      if (n.high > c.high) isHigh = false;
+      else if (n.high < c.high) strictlyHigher = true;
+      if (n.low < c.low) isLow = false;
+      else if (n.low > c.low) strictlyLower = true;
+    }
+
+    if (isHigh && strictlyHigher) {
+      swings.push({ kind: 'high', price: c.high, index: i, confirmedAt: i + SWING_RADIUS });
+    }
+    if (isLow && strictlyLower) {
+      swings.push({ kind: 'low', price: c.low, index: i, confirmedAt: i + SWING_RADIUS });
+    }
+  }
+  return swings;
+}
+
 function zoneOverlapRatio(a: SupplyDemandZone, b: SupplyDemandZone): number {
   const aLow = Math.min(a.proximal, a.distal);
   const aHigh = Math.max(a.proximal, a.distal);
@@ -106,7 +191,14 @@ function zoneOverlapRatio(a: SupplyDemandZone, b: SupplyDemandZone): number {
 function zonePriority(z: SupplyDemandZone): number {
   const freshBonus = z.state === 'fresh' ? 100 : Math.max(0, 60 - z.touchCount * 15);
   const strengthBonus = z.strength === 'strong' ? 20 : 0;
-  return freshBonus + strengthBonus + Math.min(30, z.departureAtrMultiple * 6);
+  const accomplishmentBonus =
+    z.accomplishment.brokeOpposingZone && z.accomplishment.brokeSwing
+      ? 25
+      : z.accomplishment.brokeOpposingZone || z.accomplishment.brokeSwing
+        ? 15
+        : 0;
+  const confirmationBonus = z.latestConfirmation ? 12 : 0;
+  return freshBonus + strengthBonus + accomplishmentBonus + confirmationBonus + Math.min(30, z.departureAtrMultiple * 6);
 }
 
 function distanceFromPriceToZone(price: number, proximal: number, distal: number): number {
@@ -118,20 +210,22 @@ function distanceFromPriceToZone(price: number, proximal: number, distal: number
 
 function evaluateZoneLifecycle(
   candles: MarketCandle[],
-  departureEndIndex: number,
+  startAfterIndex: number,
   side: SupplyDemandSide,
   proximal: number,
   distal: number,
-): { broken: boolean; touchCount: number } {
+  maxCloseBreakIndex: number,
+): { broken: boolean; brokenIndex: number; touchCount: number } {
   let touchCount = 0;
   let inZone = false;
 
-  for (let i = departureEndIndex + 1; i < candles.length; i++) {
+  for (let i = startAfterIndex + 1; i < candles.length; i++) {
     const c = candles[i];
+    const canConfirmBreak = i <= maxCloseBreakIndex;
     if (side === 'Demand') {
-      // Hard invalidation: a candle closes below the distal boundary.
-      if (c.close < distal) {
-        return { broken: true, touchCount };
+      // Hard invalidation: a closed candle closes below the distal boundary.
+      if (canConfirmBreak && c.close < distal) {
+        return { broken: true, brokenIndex: i, touchCount };
       }
       if (c.low <= proximal && c.high >= distal) {
         if (!inZone) {
@@ -142,9 +236,9 @@ function evaluateZoneLifecycle(
         inZone = false;
       }
     } else {
-      // Hard invalidation: a candle closes above the distal boundary.
-      if (c.close > distal) {
-        return { broken: true, touchCount };
+      // Hard invalidation: a closed candle closes above the distal boundary.
+      if (canConfirmBreak && c.close > distal) {
+        return { broken: true, brokenIndex: i, touchCount };
       }
       if (c.high >= proximal && c.low <= distal) {
         if (!inZone) {
@@ -157,13 +251,267 @@ function evaluateZoneLifecycle(
     }
   }
 
-  return { broken: false, touchCount };
+  return { broken: false, brokenIndex: -1, touchCount };
+}
+
+function evaluateAccomplishment(
+  candidate: RawCandidateZone,
+  candles: MarketCandle[],
+  swings: SwingPoint[],
+  priorZones: RawCandidateZone[],
+  lastClosedIndex: number,
+): SupplyDemandAccomplishment {
+  const followEnd = Math.min(lastClosedIndex, candidate.departureEndIdx + ACCOMPLISHMENT_FOLLOW_BARS);
+  let maxFollowClose = -Infinity;
+  let minFollowClose = Infinity;
+  for (let i = candidate.departureEndIdx; i <= followEnd; i++) {
+    const close = candles[i].close;
+    if (close > maxFollowClose) maxFollowClose = close;
+    if (close < minFollowClose) minFollowClose = close;
+  }
+
+  let brokeSwing = false;
+  let brokenSwingPrice: number | null = null;
+
+  if (candidate.side === 'Demand') {
+    for (let s = swings.length - 1; s >= 0; s--) {
+      const sw = swings[s];
+      if (sw.kind !== 'high' || sw.confirmedAt >= candidate.baseStartIdx) continue;
+      if (sw.price > candidate.distal && maxFollowClose > sw.price) {
+        brokeSwing = true;
+        brokenSwingPrice = sw.price;
+        break;
+      }
+      if (sw.index < candidate.baseStartIdx - 60) break;
+    }
+  } else {
+    for (let s = swings.length - 1; s >= 0; s--) {
+      const sw = swings[s];
+      if (sw.kind !== 'low' || sw.confirmedAt >= candidate.baseStartIdx) continue;
+      if (sw.price < candidate.distal && minFollowClose < sw.price) {
+        brokeSwing = true;
+        brokenSwingPrice = sw.price;
+        break;
+      }
+      if (sw.index < candidate.baseStartIdx - 60) break;
+    }
+  }
+
+  let brokeOpposingZone = false;
+  let brokenZonePattern: SupplyDemandPattern | null = null;
+
+  for (let p = priorZones.length - 1; p >= 0; p--) {
+    const opp = priorZones[p];
+    if (opp.side === candidate.side) continue;
+    if (opp.departureEndIdx >= candidate.baseStartIdx) continue;
+    // The opposing zone must still have been unbroken entering our zone's departure.
+    if (opp.broken && opp.brokenIndex < candidate.departureEndIdx) continue;
+    if (opp.broken && opp.brokenIndex >= candidate.departureEndIdx && opp.brokenIndex <= followEnd) {
+      brokeOpposingZone = true;
+      brokenZonePattern = opp.pattern;
+      break;
+    }
+    if (candidate.side === 'Demand' && maxFollowClose > opp.distal && opp.distal > candidate.distal) {
+      brokeOpposingZone = true;
+      brokenZonePattern = opp.pattern;
+      break;
+    }
+    if (candidate.side === 'Supply' && minFollowClose < opp.distal && opp.distal < candidate.distal) {
+      brokeOpposingZone = true;
+      brokenZonePattern = opp.pattern;
+      break;
+    }
+  }
+
+  const label: SupplyDemandAccomplishment['label'] =
+    brokeOpposingZone && brokeSwing
+      ? 'Zone + Swing'
+      : brokeOpposingZone
+        ? 'Broke zone'
+        : brokeSwing
+          ? 'Broke swing'
+          : null;
+
+  return {
+    brokeOpposingZone,
+    brokeSwing,
+    brokenSwingPrice,
+    brokenZonePattern,
+    label,
+  };
+}
+
+function detectInZoneConfirmation(
+  candles: MarketCandle[],
+  atrAt: number[],
+  startAfterIndex: number,
+  lastClosedIndex: number,
+  side: SupplyDemandSide,
+  proximal: number,
+  distal: number,
+): SupplyDemandConfirmation | null {
+  const zoneLow = Math.min(proximal, distal);
+  const zoneHigh = Math.max(proximal, distal);
+  const minScanIndex = Math.max(startAfterIndex + 1, 1);
+  if (minScanIndex > lastClosedIndex) return null;
+
+  let lastTouchIndex = -1;
+  let latest: SupplyDemandConfirmation | null = null;
+
+  for (let i = minScanIndex; i <= lastClosedIndex; i++) {
+    const c = candles[i];
+    const atr = Math.max(atrAt[i] || atrAt[lastClosedIndex] || 0, 1e-9);
+    const touchesZone =
+      side === 'Demand'
+        ? c.low <= zoneHigh && c.high >= zoneLow
+        : c.high >= zoneLow && c.low <= zoneHigh;
+
+    if (touchesZone) {
+      lastTouchIndex = i;
+    }
+
+    if (lastTouchIndex < 0 || i - lastTouchIndex > CONFIRMATION_TOUCH_WINDOW) continue;
+    if (lastClosedIndex - i > CONFIRMATION_RECENCY_BARS) continue;
+
+    // 1. Micro CHoCH: closed candle breaks minor counter-trend high/low after tapping the zone.
+    if (i > lastTouchIndex) {
+      const lookbackStart = Math.max(startAfterIndex + 1, lastTouchIndex - 4);
+      if (side === 'Demand') {
+        let localHigh = -Infinity;
+        for (let k = lookbackStart; k <= lastTouchIndex; k++) {
+          if (candles[k].high > localHigh) localHigh = candles[k].high;
+        }
+        const body = c.close - c.open;
+        if (Number.isFinite(localHigh) && c.close > localHigh && body >= atr * 0.25) {
+          latest = {
+            kind: 'micro_choch',
+            label: 'Micro CHoCH',
+            timestamp: c.timestamp,
+            price: c.close,
+            barIndex: i,
+          };
+          continue;
+        }
+      } else {
+        let localLow = Infinity;
+        for (let k = lookbackStart; k <= lastTouchIndex; k++) {
+          if (candles[k].low < localLow) localLow = candles[k].low;
+        }
+        const body = c.open - c.close;
+        if (Number.isFinite(localLow) && c.close < localLow && body >= atr * 0.25) {
+          latest = {
+            kind: 'micro_choch',
+            label: 'Micro CHoCH',
+            timestamp: c.timestamp,
+            price: c.close,
+            barIndex: i,
+          };
+          continue;
+        }
+      }
+    }
+
+    // 2. Engulfing candle reacting out of the zone.
+    const prev = candles[i - 1];
+    const nearZone =
+      touchesZone ||
+      (side === 'Demand'
+        ? c.low <= zoneHigh + atr * 0.15 && prev.low <= zoneHigh
+        : c.high >= zoneLow - atr * 0.15 && prev.high >= zoneLow);
+    if (nearZone) {
+      const body = Math.abs(c.close - c.open);
+      if (side === 'Demand') {
+        const prevBear = prev.close < prev.open;
+        const currBull = c.close > c.open;
+        if (
+          prevBear &&
+          currBull &&
+          c.close >= prev.open &&
+          c.open <= prev.close &&
+          body >= atr * 0.4
+        ) {
+          latest = {
+            kind: 'engulfing',
+            label: 'Engulfing',
+            timestamp: c.timestamp,
+            price: c.close,
+            barIndex: i,
+          };
+          continue;
+        }
+      } else {
+        const prevBull = prev.close > prev.open;
+        const currBear = c.close < c.open;
+        if (
+          prevBull &&
+          currBear &&
+          c.close <= prev.open &&
+          c.open >= prev.close &&
+          body >= atr * 0.4
+        ) {
+          latest = {
+            kind: 'engulfing',
+            label: 'Engulfing',
+            timestamp: c.timestamp,
+            price: c.close,
+            barIndex: i,
+          };
+          continue;
+        }
+      }
+    }
+
+    // 3. Rejection wick inside the zone.
+    if (touchesZone) {
+      const range = Math.max(c.high - c.low, 1e-9);
+      const body = Math.abs(c.close - c.open);
+      if (side === 'Demand') {
+        const lowerWick = Math.min(c.open, c.close) - c.low;
+        const closePos = (c.close - c.low) / range;
+        if (
+          lowerWick / range >= 0.55 &&
+          lowerWick >= body * 1.5 &&
+          closePos >= 0.55 &&
+          c.close >= zoneLow
+        ) {
+          latest = {
+            kind: 'rejection',
+            label: 'Rejection',
+            timestamp: c.timestamp,
+            price: c.low,
+            barIndex: i,
+          };
+        }
+      } else {
+        const upperWick = c.high - Math.max(c.open, c.close);
+        const closePos = (c.high - c.close) / range;
+        if (
+          upperWick / range >= 0.55 &&
+          upperWick >= body * 1.5 &&
+          closePos >= 0.55 &&
+          c.close <= zoneHigh
+        ) {
+          latest = {
+            kind: 'rejection',
+            label: 'Rejection',
+            timestamp: c.timestamp,
+            price: c.high,
+            barIndex: i,
+          };
+        }
+      }
+    }
+  }
+
+  return latest;
 }
 
 /**
  * Standalone Supply & Demand strategy analyzer.
  * Detects all four base-and-departure patterns (RBR, DBD, RBD, DBR) on closed candles,
- * tracks Fresh vs Tested revisits, drops broken zones immediately on close-through,
+ * evaluates chronological zone accomplishment (opposing zone & swing breaks),
+ * tracks Fresh vs Tested revisits, converts broken zones into Flip/Swap zones,
+ * detects in-zone confirmations (Rejection wick, Engulfing, Micro CHoCH),
  * and computes curve posture and opposing-zone profit margin.
  */
 export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSnapshot | null {
@@ -174,10 +522,11 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
   const lastCandle = candles[candles.length - 1];
   const lastPrice = lastCandle.close;
   const currentAtr = atrAt[atrAt.length - 1] || 0;
-  // Exclude the last (potentially still-forming) candle from spawning unconfirmed zones.
+  // Exclude the last (potentially still-forming) candle from spawning unconfirmed zones or flips.
   const lastClosedIndex = candles.length - 2;
+  const swings = detectConfirmedSwings(candles, lastClosedIndex);
 
-  const candidates: SupplyDemandZone[] = [];
+  const rawCandidates: RawCandidateZone[] = [];
 
   for (let baseStart = 2; baseStart <= lastClosedIndex - 1; baseStart++) {
     const formationAtr = atrAt[baseStart] || currentAtr;
@@ -307,8 +656,6 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
       const category: SupplyDemandCategory =
         pattern === 'RBR' || pattern === 'DBD' ? 'continuation' : 'reversal';
 
-      // Proximal uses the inner body boundary of the base; distal uses the outer wick extreme.
-      // For reversal turns, include the leg-in extreme when it forms the outer pivot without blowing out zone height.
       let proximal = side === 'Demand' ? maxBodyTop : minBodyBottom;
       let distal = side === 'Demand' ? baseLow : baseHigh;
 
@@ -324,7 +671,6 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
         }
       }
 
-      // Clamp degenerate tiny doji bodies to full base edge if needed.
       if (side === 'Demand' && proximal <= distal) proximal = baseHigh;
       if (side === 'Supply' && distal <= proximal) proximal = baseLow;
 
@@ -332,61 +678,162 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
       const zoneHeightAtr = zoneHeight / formationAtr;
       if (zoneHeightAtr < 0.12 || zoneHeightAtr > 2.4) continue;
 
-      const { broken, touchCount } = evaluateZoneLifecycle(
+      const lifecycle = evaluateZoneLifecycle(
         candles,
         departureEndIndex,
         side,
         proximal,
         distal,
+        lastClosedIndex,
       );
-      if (broken) continue;
 
-      const state: SupplyDemandState = touchCount === 0 ? 'fresh' : 'tested';
-      const strength: SupplyDemandZone['strength'] =
-        (departureAtrMultiple >= 2.0 && state === 'fresh') || departureAtrMultiple >= 2.4
-          ? 'strong'
-          : 'standard';
-
-      candidates.push({
+      rawCandidates.push({
         id: `${pattern}-${candles[baseStart].timestamp}-${candles[departureEndIndex].timestamp}`,
-        kind: side,
+        side,
         pattern,
         category,
         proximal,
         distal,
-        midPrice: (proximal + distal) / 2,
-        baseStartTimestamp: candles[baseStart].timestamp,
-        baseEndTimestamp: candles[baseEnd].timestamp,
-        departureTimestamp: candles[departureEndIndex].timestamp,
-        state,
-        touchCount,
-        baseCandleCount: baseLen,
-        departureAtrMultiple: Math.round(departureAtrMultiple * 100) / 100,
-        zoneHeightAtr: Math.round(zoneHeightAtr * 100) / 100,
-        strength,
-        distanceFromPrice: distanceFromPriceToZone(lastPrice, proximal, distal),
+        baseStartIdx: baseStart,
+        baseEndIdx: baseEnd,
+        departureEndIdx: departureEndIndex,
+        baseLen,
+        departureAtrMultiple,
+        zoneHeightAtr,
+        formationAtr,
+        broken: lifecycle.broken,
+        brokenIndex: lifecycle.brokenIndex,
+        touchCount: lifecycle.touchCount,
       });
     }
   }
 
-  // Deduplicate overlapping same-side zones, keeping the freshest/strongest shelf.
-  const ranked = [...candidates].sort((a, b) => {
+  // Chronological accomplishment check & conversion of broken zones into Flip/Swap zones.
+  const regularCandidates: SupplyDemandZone[] = [];
+  const flipCandidates: SupplyDemandZone[] = [];
+
+  for (let i = 0; i < rawCandidates.length; i++) {
+    const raw = rawCandidates[i];
+    const accomplishment = evaluateAccomplishment(raw, candles, swings, rawCandidates, lastClosedIndex);
+
+    if (!raw.broken) {
+      const state: SupplyDemandState = raw.touchCount === 0 ? 'fresh' : 'tested';
+      const strength: SupplyDemandZone['strength'] =
+        (raw.departureAtrMultiple >= 2.0 && state === 'fresh') ||
+        raw.departureAtrMultiple >= 2.4 ||
+        (accomplishment.brokeOpposingZone && accomplishment.brokeSwing)
+          ? 'strong'
+          : 'standard';
+
+      const latestConfirmation = detectInZoneConfirmation(
+        candles,
+        atrAt,
+        raw.departureEndIdx,
+        lastClosedIndex,
+        raw.side,
+        raw.proximal,
+        raw.distal,
+      );
+
+      regularCandidates.push({
+        id: raw.id,
+        kind: raw.side,
+        pattern: raw.pattern,
+        category: raw.category,
+        proximal: raw.proximal,
+        distal: raw.distal,
+        midPrice: (raw.proximal + raw.distal) / 2,
+        baseStartTimestamp: candles[raw.baseStartIdx].timestamp,
+        baseEndTimestamp: candles[raw.baseEndIdx].timestamp,
+        departureTimestamp: candles[raw.departureEndIdx].timestamp,
+        state,
+        touchCount: raw.touchCount,
+        baseCandleCount: raw.baseLen,
+        departureAtrMultiple: Math.round(raw.departureAtrMultiple * 100) / 100,
+        zoneHeightAtr: Math.round(raw.zoneHeightAtr * 100) / 100,
+        strength,
+        distanceFromPrice: distanceFromPriceToZone(lastPrice, raw.proximal, raw.distal),
+        isFlip: false,
+        accomplishment,
+        latestConfirmation,
+      });
+    } else if (raw.brokenIndex > raw.departureEndIdx && raw.brokenIndex <= lastClosedIndex) {
+      // Spawn a role-reversed Flip/Swap zone when a closed candle closes through distal.
+      const flipSide: SupplyDemandSide = raw.side === 'Demand' ? 'Supply' : 'Demand';
+      const flipProximal = raw.distal;
+      const flipDistal = raw.proximal;
+      const flipLifecycle = evaluateZoneLifecycle(
+        candles,
+        raw.brokenIndex,
+        flipSide,
+        flipProximal,
+        flipDistal,
+        lastClosedIndex,
+      );
+      if (flipLifecycle.broken) continue;
+
+      const flipState: SupplyDemandState = flipLifecycle.touchCount === 0 ? 'fresh' : 'tested';
+      const flipConfirmation = detectInZoneConfirmation(
+        candles,
+        atrAt,
+        raw.brokenIndex,
+        lastClosedIndex,
+        flipSide,
+        flipProximal,
+        flipDistal,
+      );
+      const breakCandle = candles[raw.brokenIndex];
+      const flipStrength: SupplyDemandZone['strength'] =
+        (raw.departureAtrMultiple >= 1.8 && flipState === 'fresh') ||
+        accomplishment.brokeOpposingZone ||
+        accomplishment.brokeSwing
+          ? 'strong'
+          : 'standard';
+
+      flipCandidates.push({
+        id: `FLIP-${raw.id}-${breakCandle.timestamp}`,
+        kind: flipSide,
+        pattern: raw.pattern,
+        category: raw.category,
+        proximal: flipProximal,
+        distal: flipDistal,
+        midPrice: (flipProximal + flipDistal) / 2,
+        baseStartTimestamp: candles[raw.baseStartIdx].timestamp,
+        baseEndTimestamp: candles[raw.baseEndIdx].timestamp,
+        departureTimestamp: breakCandle.timestamp,
+        state: flipState,
+        touchCount: flipLifecycle.touchCount,
+        baseCandleCount: raw.baseLen,
+        departureAtrMultiple: Math.round(raw.departureAtrMultiple * 100) / 100,
+        zoneHeightAtr: Math.round(raw.zoneHeightAtr * 100) / 100,
+        strength: flipStrength,
+        distanceFromPrice: distanceFromPriceToZone(lastPrice, flipProximal, flipDistal),
+        isFlip: true,
+        originSide: raw.side,
+        flippedAtTimestamp: breakCandle.timestamp,
+        accomplishment,
+        latestConfirmation: flipConfirmation,
+      });
+    }
+  }
+
+  // Deduplicate overlapping same-side regular zones, keeping the freshest/strongest/accomplished shelf.
+  const rankedRegular = [...regularCandidates].sort((a, b) => {
     const prioDiff = zonePriority(b) - zonePriority(a);
     if (Math.abs(prioDiff) > 1e-6) return prioDiff;
     return b.departureTimestamp - a.departureTimestamp;
   });
 
-  const activeZones: SupplyDemandZone[] = [];
-  for (const zone of ranked) {
-    const overlapsExisting = activeZones.some(
+  const activeRegular: SupplyDemandZone[] = [];
+  for (const zone of rankedRegular) {
+    const overlapsExisting = activeRegular.some(
       (kept) => kept.kind === zone.kind && zoneOverlapRatio(kept, zone) >= 0.4,
     );
     if (overlapsExisting) continue;
-    activeZones.push(zone);
+    activeRegular.push(zone);
   }
 
-  // Keep the most relevant unbroken zones nearest to current price.
-  const zones = activeZones
+  const zones = activeRegular
     .sort((a, b) => {
       const distDiff = a.distanceFromPrice - b.distanceFromPrice;
       if (Math.abs(distDiff) > 1e-9) return distDiff;
@@ -394,10 +841,43 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
     })
     .slice(0, MAX_ACTIVE_ZONES);
 
+  // Deduplicate flip zones against each other and avoid stacking directly over an identical active zone.
+  const rankedFlips = [...flipCandidates].sort((a, b) => {
+    const prioDiff = zonePriority(b) - zonePriority(a);
+    if (Math.abs(prioDiff) > 1e-6) return prioDiff;
+    return (b.flippedAtTimestamp ?? 0) - (a.flippedAtTimestamp ?? 0);
+  });
+
+  const activeFlips: SupplyDemandZone[] = [];
+  for (const flip of rankedFlips) {
+    const overlapsFlip = activeFlips.some(
+      (kept) => kept.kind === flip.kind && zoneOverlapRatio(kept, flip) >= 0.45,
+    );
+    const overlapsRegular = zones.some(
+      (reg) => reg.kind === flip.kind && zoneOverlapRatio(reg, flip) >= 0.65,
+    );
+    if (overlapsFlip || overlapsRegular) continue;
+    activeFlips.push(flip);
+  }
+
+  const flipZones = activeFlips
+    .sort((a, b) => {
+      const distDiff = a.distanceFromPrice - b.distanceFromPrice;
+      if (Math.abs(distDiff) > 1e-9) return distDiff;
+      return zonePriority(b) - zonePriority(a);
+    })
+    .slice(0, MAX_FLIP_ZONES);
+
   const demandZones = zones.filter((z) => z.kind === 'Demand');
   const supplyZones = zones.filter((z) => z.kind === 'Supply');
   const freshCount = zones.filter((z) => z.state === 'fresh').length;
   const testedCount = zones.length - freshCount;
+  const accomplishedCount =
+    zones.filter((z) => z.accomplishment.label !== null).length +
+    flipZones.filter((z) => z.accomplishment.label !== null).length;
+  const confirmedCount =
+    zones.filter((z) => z.latestConfirmation !== null).length +
+    flipZones.filter((z) => z.latestConfirmation !== null).length;
 
   // Nearest active Demand at or below current price (including if price is currently inside it).
   const nearestDemand =
@@ -458,6 +938,9 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
     supplyCount: supplyZones.length,
     freshCount,
     testedCount,
+    flipCount: flipZones.length,
+    accomplishedCount,
+    confirmedCount,
     nearestDemand,
     nearestSupply,
     roomToSupplyAtr,
@@ -466,5 +949,6 @@ export function analyzeSupplyDemand(rawCandles: MarketCandle[]): SupplyDemandSna
     curvePercentile,
     bias,
     zones,
+    flipZones,
   };
 }

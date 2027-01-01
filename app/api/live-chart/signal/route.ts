@@ -239,6 +239,9 @@ export async function POST(request: NextRequest) {
       defaultBiasLabel = snd.bias;
       const serializeZone = (z: (typeof snd.zones)[number]) => ({
         kind: z.kind,
+        isFlip: Boolean(z.isFlip),
+        originSide: z.originSide ?? null,
+        flippedAtTimestamp: z.flippedAtTimestamp ? new Date(z.flippedAtTimestamp).toISOString() : null,
         pattern: z.pattern,
         category: z.category,
         state: z.state,
@@ -252,6 +255,21 @@ export async function POST(request: NextRequest) {
         zoneHeightAtr: z.zoneHeightAtr,
         distanceFromPrice: round(z.distanceFromPrice),
         departureTimestamp: new Date(z.departureTimestamp).toISOString(),
+        accomplishment: {
+          label: z.accomplishment.label,
+          brokeOpposingZone: z.accomplishment.brokeOpposingZone,
+          brokeSwing: z.accomplishment.brokeSwing,
+          brokenSwingPrice: z.accomplishment.brokenSwingPrice !== null ? round(z.accomplishment.brokenSwingPrice) : null,
+          brokenZonePattern: z.accomplishment.brokenZonePattern,
+        },
+        latestConfirmation: z.latestConfirmation
+          ? {
+              kind: z.latestConfirmation.kind,
+              label: z.latestConfirmation.label,
+              price: round(z.latestConfirmation.price),
+              timestamp: new Date(z.latestConfirmation.timestamp).toISOString(),
+            }
+          : null,
       });
       const supplyDemandContext = {
         bias: snd.bias,
@@ -262,31 +280,37 @@ export async function POST(request: NextRequest) {
         supplyCount: snd.supplyCount,
         freshCount: snd.freshCount,
         testedCount: snd.testedCount,
+        flipCount: snd.flipCount,
+        accomplishedCount: snd.accomplishedCount,
+        confirmedCount: snd.confirmedCount,
         roomToSupplyAtr: snd.roomToSupplyAtr,
         roomToDemandAtr: snd.roomToDemandAtr,
         nearestDemand: snd.nearestDemand ? serializeZone(snd.nearestDemand) : null,
         nearestSupply: snd.nearestSupply ? serializeZone(snd.nearestSupply) : null,
         activeZones: snd.zones.slice(0, 12).map(serializeZone),
+        flipZones: snd.flipZones.slice(0, 6).map(serializeZone),
       };
 
       prompt = [
-        'Generate exactly one discretionary trading signal using a pure Supply & Demand (S&D) strategy from the supplied OHLC dataset, active unbroken Demand/Supply zones (RBR, DBD, RBD, DBR), curve posture, volatility regime, daily/weekly UTC reference levels, session context, and High-impact USD news context.',
-        'Do NOT apply ICT/BOS/CHoCH/Order Block/FVG terminology or rules here; evaluate strictly through Supply & Demand mechanics (base tightness, departure strength, freshness vs test count, distal invalidation, curve location, and opposing-zone profit margin).',
-        'The recentCandles array is chronological, newest last, trimmed to the latest 80 broker-aggregated mid-price candles for focus. Zones, curve, volatility, and daily/weekly levels were computed across the full loaded candle window. Broken zones (closed past distal) have already been removed.',
+        'Generate exactly one discretionary trading signal using a pure Supply & Demand (S&D) strategy from the supplied OHLC dataset, active unbroken Demand/Supply zones (RBR, DBD, RBD, DBR), zone accomplishments, Flip/Swap zones (broken Demand turned Supply and broken Supply turned Demand), in-zone confirmation triggers, curve posture, volatility regime, daily/weekly UTC reference levels, session context, and High-impact USD news context.',
+        'Do NOT apply ICT/BOS/FVG/Order Block terminology or rules here; evaluate strictly through Supply & Demand mechanics (base tightness, departure strength, freshness vs test count, accomplishment breaking opposing zones/swings, flip/swap zones, in-zone confirmations, distal invalidation, curve location, and opposing-zone profit margin).',
+        'The recentCandles array is chronological, newest last, trimmed to the latest 80 broker-aggregated mid-price candles for focus. Zones, flip zones, accomplishments, confirmations, curve, volatility, and daily/weekly levels were computed across the full loaded candle window. Broken regular zones that remain valid after swapping sides appear inside flipZones with isFlip: true.',
         'Only the supplied timeframe is available; do not invent data, spreads, non-USD news, or higher-timeframe bias/confirmation.',
-        'Prioritize fresh untouched zones (touchCount 0) over tested zones, and strong departures (departureAtrMultiple >= 2.0) over standard ones. Prefer buying Demand low on the curve (curveLocation "Low") and selling Supply high on the curve (curveLocation "High").',
-        'Check profit margin: avoid buying directly into a fresh Supply wall (low roomToSupplyAtr) or selling directly into a fresh Demand wall (low roomToDemandAtr). If risk/reward to the opposing zone is squeezed, return HOLD.',
+        'Prioritize fresh untouched zones (touchCount 0) over tested zones, strong departures (departureAtrMultiple >= 2.0) over standard ones, and accomplished zones (accomplishment.label "Zone + Swing", "Broke zone", or "Broke swing") over unaccomplished bases. Prefer buying Demand low on the curve (curveLocation "Low") and selling Supply high on the curve (curveLocation "High").',
+        'Weigh flipZones: a fresh Flip Demand (former Supply broken upward) or Flip Supply (former Demand broken downward) acts as an active role-reversal reaction shelf. Place stop loss beyond the flip zone distal edge when trading a flip setup.',
+        'Weigh latestConfirmation on active and flip zones ("Rejection" wick, "Engulfing" candle, or "Micro CHoCH" reaction inside/off the zone). When price is currently inside or just reacted off a zone WITH a fresh confirmation, a MARKET or tight confirmation entry may be warranted. When a zone is fresh and untouched with no confirmation yet, prefer a pending LIMIT order at proximal or HOLD if risk/reward is tight.',
+        'Check profit margin: avoid buying directly into a fresh Supply wall or Flip Supply (low roomToSupplyAtr) or selling directly into a fresh Demand wall or Flip Demand (low roomToDemandAtr). If risk/reward to the opposing zone is squeezed, return HOLD.',
         'For Demand buys, place stopLoss beyond the Demand distal boundary (respecting slBuffer035xAtr breathing room). For Supply sells, place stopLoss beyond the Supply distal boundary.',
         'Weigh sessionContext: during FX weekend closure or rollover/illiquid windows, prefer HOLD. During Asian session, watch for range-bound false breakouts on non-JPY/AUD pairs.',
         'Weigh newsContext: if imminentHighImpactRisk is true (High-impact USD release within -15m to +60m), strongly prefer HOLD or demand post-release confirmation. Mention unavailability if calendar status is unavailable.',
         'Weigh referenceLevels (Current Day Open/High/Low, PDH/PDL, Weekly Open, PWH/PWL) when present as additional reaction levels. Do not invent any reference level marked null.',
         'Only BUY or SELL when there is a clean, actionable Supply & Demand setup with sufficient opposing-zone room. Otherwise return HOLD. Prefer HOLD over forcing a trade.',
         'For BUY: stopLoss < entryPrice < TP1 < TP2 < TP3. For SELL: stopLoss > entryPrice > TP1 > TP2 > TP3.',
-        'Choose orderType explicitly: MARKET, BUY_LIMIT, SELL_LIMIT, BUY_STOP, or SELL_STOP. MARKET entryPrice must equal currentMarketPrice exactly. Pending entries must be on the correct side of current price (e.g. BUY_LIMIT at a Demand proximal below price, SELL_LIMIT at a Supply proximal above price).',
-        'Targets must be grounded in opposing Supply/Demand proximals, PDH/PDL, or visible reaction levels—not arbitrary round numbers.',
-        'Provide a confidence score from 1 to 99 representing S&D zone quality and confluence, not win probability. If HOLD, confidence should generally be 1–55.',
+        'Choose orderType explicitly: MARKET, BUY_LIMIT, SELL_LIMIT, BUY_STOP, or SELL_STOP. MARKET entryPrice must equal currentMarketPrice exactly. Pending entries must be on the correct side of current price (e.g. BUY_LIMIT at a Demand/Flip Demand proximal below price, SELL_LIMIT at a Supply/Flip Supply proximal above price).',
+        'Targets must be grounded in opposing Supply/Demand/Flip proximals, PDH/PDL, or visible reaction levels—not arbitrary round numbers.',
+        'Provide a confidence score from 1 to 99 representing S&D zone quality, accomplishment, confirmation, and confluence—not win probability. If HOLD, confidence should generally be 1–55.',
         'Select preferredTakeProfit as 1, 2, or 3 and explain why. For HOLD, use null and an empty reason.',
-        'Return ONLY one valid JSON object with keys: signalType, orderType, signalConfidence, currentMarketPrice, entryPrice, stopLoss, takeProfit1, takeProfit2, takeProfit3, preferredTakeProfit, preferredTakeProfitReason, riskRewardRatio, marketStructure, confidenceSummary, technicalRationale (array of 3–6 strings), entryTriggerNote, invalidationCondition, keyLevels (array of {label,price,role}). Put the S&D curve/zone summary in marketStructure.',
+        'Return ONLY one valid JSON object with keys: signalType, orderType, signalConfidence, currentMarketPrice, entryPrice, stopLoss, takeProfit1, takeProfit2, takeProfit3, preferredTakeProfit, preferredTakeProfitReason, riskRewardRatio, marketStructure, confidenceSummary, technicalRationale (array of 3–6 strings), entryTriggerNote, invalidationCondition, keyLevels (array of {label,price,role}). Put the S&D curve/zone/flip/confirmation summary in marketStructure.',
         'For HOLD, use currentMarketPrice for currentMarketPrice and entryPrice; use em dash for stopLoss and all targets; orderType NONE; riskRewardRatio N/A. Explain what confirmation or price location is missing.',
         '',
         JSON.stringify({
@@ -306,7 +330,7 @@ export async function POST(request: NextRequest) {
         ...(monitorContext ? buildMonitorPromptAppendix(monitorContext) : []),
       ].join('\n');
 
-      instructions = 'You are TraceFX Lens Supply & Demand analyst. Evaluate strictly via base-and-departure Supply & Demand rules (RBR, DBD, RBD, DBR), freshness, curve location, and opposing-zone room. Do not mix ICT/BOS/FVG logic or invent higher-timeframe bias. If data is stale, liquidity is closed/thin, High-impact news is imminent, or profit margin is squeezed, return HOLD. Output strict JSON only.';
+      instructions = 'You are TraceFX Lens Supply & Demand analyst. Evaluate strictly via Supply & Demand rules: base-and-departure patterns (RBR, DBD, RBD, DBR), zone accomplishment (opposing zone and swing breaks), flip/swap zones, in-zone confirmations (Rejection wick, Engulfing, Micro CHoCH), freshness, curve location, and opposing-zone room. Do not invent higher-timeframe bias. If data is stale, liquidity is closed/thin, High-impact news is imminent, or profit margin is squeezed, return HOLD. Output strict JSON only.';
     } else {
       const structure = analyzeMarketStructure(candles);
       if (!structure || structure.candleCount < 30) {

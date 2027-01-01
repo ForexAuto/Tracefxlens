@@ -1181,6 +1181,7 @@ function LiveKlineChartInner({
                           [
                             { key: 'demand', label: 'Demand zones' },
                             { key: 'supply', label: 'Supply zones' },
+                            { key: 'flipZones', label: 'Flip zones (Demand ↔ Supply)' },
                             { key: 'freshOnly', label: 'Fresh zones only' },
                             { key: 'reversals', label: 'Reversals (DBR / RBD)' },
                             { key: 'continuations', label: 'Continuations (RBR / DBD)' },

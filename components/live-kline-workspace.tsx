@@ -130,7 +130,7 @@ export function LiveKlineWorkspace(){
  const structure=useMemo(()=>analyzeMarketStructure(marketBars),[marketBars]);
  const structureOverlayKey=useMemo(()=>structure?JSON.stringify({lastTimestamp:structure.lastTimestamp,swingPoints:structure.swingPoints,findings:structure.findings}):'', [structure]);
  const sndSnapshot=useMemo(()=>analyzeSupplyDemand(marketBars),[marketBars]);
- const sndOverlayKey=useMemo(()=>sndSnapshot?JSON.stringify({lastTimestamp:sndSnapshot.lastTimestamp,zones:sndSnapshot.zones.map(z=>[z.id,z.state,z.touchCount])}):'', [sndSnapshot]);
+ const sndOverlayKey=useMemo(()=>sndSnapshot?JSON.stringify({lastTimestamp:sndSnapshot.lastTimestamp,zones:sndSnapshot.zones.map(z=>[z.id,z.state,z.touchCount,z.accomplishment.label,z.latestConfirmation?.timestamp??0]),flips:sndSnapshot.flipZones.map(z=>[z.id,z.state,z.touchCount,z.latestConfirmation?.timestamp??0])}):'', [sndSnapshot]);
  const monitorContextRef=useRef({pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence});
  useEffect(()=>{
   monitorContextRef.current={pair,tf,precision,strategyMode,selectedModel,marketBars,structure,sndSnapshot,monitorMinConfidence};

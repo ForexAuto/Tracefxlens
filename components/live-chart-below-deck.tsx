@@ -36,7 +36,7 @@ import type {
 import type { TradingSignalResponse } from '@/lib/trading-data';
 import { SignalResult } from '@/components/signal-result';
 
-type SndFilter = 'all' | 'demand' | 'supply' | 'fresh';
+type SndFilter = 'all' | 'demand' | 'supply' | 'fresh' | 'flips';
 type MsFilter = 'all' | 'structure' | 'zones' | 'liquidity';
 
 interface LiveChartBelowDeckProps {
@@ -510,11 +510,14 @@ export function LiveChartBelowDeck({
 
   const filteredZones = useMemo<SupplyDemandZone[]>(() => {
     if (!sndSnapshot) return [];
-    const list = sndSnapshot.zones;
-    if (sndFilter === 'demand') return list.filter((z) => z.kind === 'Demand');
-    if (sndFilter === 'supply') return list.filter((z) => z.kind === 'Supply');
-    if (sndFilter === 'fresh') return list.filter((z) => z.state === 'fresh');
-    return list;
+    const allZones = [...sndSnapshot.zones, ...sndSnapshot.flipZones].sort(
+      (a, b) => a.distanceFromPrice - b.distanceFromPrice,
+    );
+    if (sndFilter === 'flips') return sndSnapshot.flipZones;
+    if (sndFilter === 'demand') return allZones.filter((z) => z.kind === 'Demand');
+    if (sndFilter === 'supply') return allZones.filter((z) => z.kind === 'Supply');
+    if (sndFilter === 'fresh') return allZones.filter((z) => z.state === 'fresh');
+    return allZones;
   }, [sndSnapshot, sndFilter]);
 
   const msCounts = useMemo(() => {
@@ -1037,6 +1040,8 @@ export function LiveChartBelowDeck({
                       </p>
                       <p className="mt-1 text-xs text-slate-500 tabular-nums">
                         {sndSnapshot.freshCount} fresh · {sndSnapshot.testedCount} tested
+                        {sndSnapshot.flipCount > 0 ? ` · ${sndSnapshot.flipCount} ${sndSnapshot.flipCount === 1 ? 'flip' : 'flips'}` : ''}
+                        {sndSnapshot.confirmedCount > 0 ? ` · ${sndSnapshot.confirmedCount} confirmed` : ''}
                       </p>
                     </div>
 
@@ -1096,10 +1101,11 @@ export function LiveChartBelowDeck({
                       value={sndFilter}
                       onChange={setSndFilter}
                       options={[
-                        { id: 'all', text: 'All', count: sndSnapshot.zoneCount },
-                        { id: 'demand', text: 'Demand', count: sndSnapshot.demandCount },
-                        { id: 'supply', text: 'Supply', count: sndSnapshot.supplyCount },
-                        { id: 'fresh', text: 'Fresh', count: sndSnapshot.freshCount },
+                        { id: 'all', text: 'All', count: sndSnapshot.zoneCount + sndSnapshot.flipCount },
+                        { id: 'demand', text: 'Demand', count: sndSnapshot.demandCount + sndSnapshot.flipZones.filter((z) => z.kind === 'Demand').length },
+                        { id: 'supply', text: 'Supply', count: sndSnapshot.supplyCount + sndSnapshot.flipZones.filter((z) => z.kind === 'Supply').length },
+                        { id: 'fresh', text: 'Fresh', count: sndSnapshot.freshCount + sndSnapshot.flipZones.filter((z) => z.state === 'fresh').length },
+                        { id: 'flips', text: 'Flips', count: sndSnapshot.flipCount },
                       ]}
                     />
 
@@ -1113,12 +1119,14 @@ export function LiveChartBelowDeck({
                   {/* Full-Width Borderless Active Zones Table */}
                   {filteredZones.length > 0 ? (
                     <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[680px] text-left text-xs">
+                      <table className="w-full min-w-[820px] text-left text-xs">
                         <thead>
                           <tr className="bg-[#0D1320]/80 text-slate-400">
                             <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-6">Pattern</th>
                             <th className="py-2.5 pr-3 font-medium">Side</th>
                             <th className="py-2.5 pr-3 font-medium">Status</th>
+                            <th className="py-2.5 pr-3 font-medium">Accomplishment</th>
+                            <th className="py-2.5 pr-3 font-medium">Confirmation</th>
                             <th className="py-2.5 pr-3 text-right font-medium">Zone range</th>
                             <th className="py-2.5 pr-3 text-right font-medium">Base</th>
                             <th className="py-2.5 pr-3 text-right font-medium">Departure</th>
@@ -1130,29 +1138,38 @@ export function LiveChartBelowDeck({
                             const low = Math.min(zone.distal, zone.proximal);
                             const high = Math.max(zone.distal, zone.proximal);
                             const isNearest =
-                              zone.id === sndSnapshot.nearestDemand?.id ||
-                              zone.id === sndSnapshot.nearestSupply?.id;
+                              !zone.isFlip &&
+                              (zone.id === sndSnapshot.nearestDemand?.id ||
+                                zone.id === sndSnapshot.nearestSupply?.id);
                             return (
                               <tr
                                 key={zone.id}
                                 className={`h-[44px] transition-colors duration-100 hover:bg-slate-800/40 ${
-                                  isNearest ? 'bg-sky-500/[0.045]' : 'even:bg-white/[0.015]'
+                                  zone.isFlip
+                                    ? 'bg-amber-500/[0.04]'
+                                    : isNearest
+                                      ? 'bg-sky-500/[0.045]'
+                                      : 'even:bg-white/[0.015]'
                                 }`}
                               >
                                 <td className="py-2 pl-4 pr-3 sm:pl-6">
                                   <span className="font-[family-name:var(--font-mono)] font-semibold text-slate-100">
                                     {zone.pattern}
                                   </span>
-                                  <span className="ml-2 text-slate-500 capitalize">
-                                    {zone.category}
+                                  <span className={`ml-2 capitalize ${zone.isFlip ? 'text-amber-300' : 'text-slate-500'}`}>
+                                    {zone.isFlip ? 'Flip' : zone.category}
                                   </span>
                                 </td>
                                 <td
                                   className={`py-2 pr-3 font-medium ${
-                                    zone.kind === 'Demand' ? 'text-emerald-400' : 'text-rose-400'
+                                    zone.isFlip
+                                      ? 'text-amber-300'
+                                      : zone.kind === 'Demand'
+                                        ? 'text-emerald-400'
+                                        : 'text-rose-400'
                                   }`}
                                 >
-                                  {zone.kind}
+                                  {zone.isFlip ? `Flip ${zone.kind}` : zone.kind}
                                 </td>
                                 <td className="py-2 pr-3 text-slate-300">
                                   {zone.state === 'fresh'
@@ -1160,6 +1177,30 @@ export function LiveChartBelowDeck({
                                     : `Tested · ${zone.touchCount}×`}
                                   {zone.strength === 'strong' && (
                                     <span className="ml-1.5 text-sky-300">· Strong</span>
+                                  )}
+                                </td>
+                                <td className="py-2 pr-3 text-slate-300">
+                                  {zone.accomplishment.label ? (
+                                    <span className={zone.accomplishment.brokeOpposingZone && zone.accomplishment.brokeSwing ? 'text-sky-300' : 'text-slate-200'}>
+                                      {zone.accomplishment.label}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-600">—</span>
+                                  )}
+                                </td>
+                                <td className="py-2 pr-3">
+                                  {zone.latestConfirmation ? (
+                                    <span
+                                      className={
+                                        zone.latestConfirmation.kind === 'micro_choch'
+                                          ? 'font-medium text-emerald-300'
+                                          : 'text-sky-200'
+                                      }
+                                    >
+                                      {zone.latestConfirmation.label}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-600">—</span>
                                   )}
                                 </td>
                                 <td className="py-2 pr-3 text-right font-[family-name:var(--font-mono)] text-slate-200 tabular-nums">

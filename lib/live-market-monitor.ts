@@ -113,6 +113,8 @@ export interface MonitorBaseline {
   insideMsZones: Set<string>;
   seenSndZoneIds: Set<string>;
   insideSndZoneIds: Set<string>;
+  seenSndFlipZoneIds: Set<string>;
+  seenSndConfirmationKeys: Set<string>;
   nearestDemandId: string | null;
   nearestSupplyId: string | null;
 }
@@ -293,14 +295,25 @@ function collectMsState(structure: MarketStructureSnapshot | null, lastPrice: nu
   return { seenEvents, insideZones, breakFindings, enteredZones };
 }
 
+function sndConfirmationKey(zone: SupplyDemandZone): string | null {
+  if (!zone.latestConfirmation) return null;
+  return `${zone.id}|${zone.latestConfirmation.kind}|${zone.latestConfirmation.timestamp}`;
+}
+
 function collectSndState(snd: SupplyDemandSnapshot | null, lastPrice: number) {
   const seenIds = new Set<string>();
+  const seenFlipIds = new Set<string>();
+  const seenConfirmationKeys = new Set<string>();
+  const confirmationByKey = new Map<string, SupplyDemandZone>();
   const insideIds = new Set<string>();
   const zoneById = new Map<string, SupplyDemandZone>();
 
   if (!snd) {
     return {
       seenIds,
+      seenFlipIds,
+      seenConfirmationKeys,
+      confirmationByKey,
       insideIds,
       zoneById,
       nearestDemandId: null as string | null,
@@ -314,10 +327,31 @@ function collectSndState(snd: SupplyDemandSnapshot | null, lastPrice: number) {
     if (isPriceInsideZone(lastPrice, zone.proximal, zone.distal)) {
       insideIds.add(zone.id);
     }
+    const confKey = sndConfirmationKey(zone);
+    if (confKey) {
+      seenConfirmationKeys.add(confKey);
+      confirmationByKey.set(confKey, zone);
+    }
+  }
+
+  for (const flip of snd.flipZones) {
+    seenFlipIds.add(flip.id);
+    zoneById.set(flip.id, flip);
+    if (isPriceInsideZone(lastPrice, flip.proximal, flip.distal)) {
+      insideIds.add(flip.id);
+    }
+    const confKey = sndConfirmationKey(flip);
+    if (confKey) {
+      seenConfirmationKeys.add(confKey);
+      confirmationByKey.set(confKey, flip);
+    }
   }
 
   return {
     seenIds,
+    seenFlipIds,
+    seenConfirmationKeys,
+    confirmationByKey,
     insideIds,
     zoneById,
     nearestDemandId: snd.nearestDemand?.id ?? null,
@@ -345,6 +379,8 @@ export function buildMonitorBaseline(
     insideMsZones: ms.insideZones,
     seenSndZoneIds: snd.seenIds,
     insideSndZoneIds: snd.insideIds,
+    seenSndFlipZoneIds: snd.seenFlipIds,
+    seenSndConfirmationKeys: snd.seenConfirmationKeys,
     nearestDemandId: snd.nearestDemandId,
     nearestSupplyId: snd.nearestSupplyId,
   };
@@ -472,23 +508,59 @@ export function detectMonitorTrigger(
   } else if (!trigger) {
     const snd = collectSndState(sndSnapshot, last.close);
 
-    // 1. Price tapped/entered an active Demand or Supply zone (fresh preferred)
-    const newlyEntered = Array.from(snd.insideIds)
-      .filter((id) => !baseline.insideSndZoneIds.has(id))
-      .map((id) => snd.zoneById.get(id))
-      .filter((z): z is SupplyDemandZone => Boolean(z))
-      .sort((a, b) => Number(b.state === 'fresh') - Number(a.state === 'fresh'))[0];
-
-    if (newlyEntered) {
-      const freshness = newlyEntered.state === 'fresh' ? 'Fresh' : 'Tested';
-      trigger = {
-        source: 'event',
-        reason: `Entered ${freshness} ${newlyEntered.kind} · ${newlyEntered.pattern}`,
-        timestamp: nowMs,
-      };
+    // 1. New in-zone confirmation trigger (Rejection, Engulfing, Micro CHoCH) on active or flip zones
+    const newConfKey = Array.from(snd.seenConfirmationKeys).find(
+      (key) => !baseline.seenSndConfirmationKeys.has(key),
+    );
+    if (newConfKey) {
+      const confZone = snd.confirmationByKey.get(newConfKey);
+      if (confZone?.latestConfirmation) {
+        const zoneName = confZone.isFlip
+          ? `Flip ${confZone.kind}`
+          : `${confZone.kind} · ${confZone.pattern}`;
+        trigger = {
+          source: 'event',
+          reason: `${confZone.latestConfirmation.label} inside ${zoneName}`,
+          timestamp: nowMs,
+        };
+      }
     }
 
-    // 2. Newly confirmed RBR / DBD / RBD / DBR base
+    // 2. Price tapped/entered an active Demand, Supply, or Flip zone (fresh preferred)
+    if (!trigger) {
+      const newlyEntered = Array.from(snd.insideIds)
+        .filter((id) => !baseline.insideSndZoneIds.has(id))
+        .map((id) => snd.zoneById.get(id))
+        .filter((z): z is SupplyDemandZone => Boolean(z))
+        .sort((a, b) => Number(b.state === 'fresh') - Number(a.state === 'fresh'))[0];
+
+      if (newlyEntered) {
+        const freshness = newlyEntered.state === 'fresh' ? 'Fresh' : 'Tested';
+        const kindLabel = newlyEntered.isFlip ? `Flip ${newlyEntered.kind}` : newlyEntered.kind;
+        trigger = {
+          source: 'event',
+          reason: `Entered ${freshness} ${kindLabel} · ${newlyEntered.pattern}`,
+          timestamp: nowMs,
+        };
+      }
+    }
+
+    // 3. Newly formed Flip/Swap zone (broken Demand turned Supply or vice versa)
+    if (!trigger) {
+      const newFlip = Array.from(snd.seenFlipIds)
+        .filter((id) => !baseline.seenSndFlipZoneIds.has(id))
+        .map((id) => snd.zoneById.get(id))
+        .filter((z): z is SupplyDemandZone => Boolean(z))[0];
+      if (newFlip) {
+        trigger = {
+          source: 'event',
+          reason: `New Flip ${newFlip.kind} zone (${newFlip.originSide ?? 'opposing'} broken)`,
+          timestamp: nowMs,
+        };
+      }
+    }
+
+    // 4. Newly confirmed RBR / DBD / RBD / DBR base
     if (!trigger) {
       const newZone = Array.from(snd.seenIds)
         .filter((id) => !baseline.seenSndZoneIds.has(id))
@@ -503,7 +575,7 @@ export function detectMonitorTrigger(
       }
     }
 
-    // 3. Previously active nearest zone disappeared (broken past distal)
+    // 5. Previously active nearest zone disappeared (broken past distal)
     if (!trigger) {
       const demandBroken =
         baseline.nearestDemandId !== null && !snd.seenIds.has(baseline.nearestDemandId);
