@@ -406,7 +406,7 @@ export function TraceFxVoice({
         TraceFX Voice
       </span>
       <span className="text-[10px] text-slate-500">
-        {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : 'Automatic narration'}
+        {loading ? (playing ? 'Narrating analysis…' : 'Preparing your briefing…') : playing ? 'Narrating analysis' : playbackBlocked ? 'Waiting for audio permission' : audioUrl ? 'Briefing ready' : voiceEnabled ? 'Automatic narration enabled' : 'Manual narration only'}
       </span>
       {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />}
       {!loading && !audioUrl && (
