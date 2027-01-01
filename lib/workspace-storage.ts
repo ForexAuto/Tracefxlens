@@ -140,7 +140,7 @@ export async function loadVoiceBriefing(
     const raw = window.localStorage.getItem(VOICE_BRIEFING_FALLBACK_KEYS[workspace]);
     if (raw) return JSON.parse(raw) as PersistedVoiceBriefing;
   } catch {
-    // Continue to the one-time Analyze migration below.
+    // Ignore unavailable or malformed fallback data.
   }
 
   return null;
