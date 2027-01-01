@@ -387,7 +387,6 @@ export function buildSupplyDemandOverlayScene(
       endTime: toUtcSec(snapshot.lastTimestamp),
       high,
       low,
-      extendToRightEdge: true,
       side: isDemand ? 'demand' : 'supply',
       priority,
       color: isDemand
@@ -447,7 +446,6 @@ export function buildSupplyDemandOverlayScene(
         endTime: toUtcSec(snapshot.lastTimestamp),
         high,
         low,
-        extendToRightEdge: true,
         side: isDemand ? 'demand' : 'supply',
         priority,
         color: isFresh ? 'rgba(245,158,11,.82)' : 'rgba(245,158,11,.45)',

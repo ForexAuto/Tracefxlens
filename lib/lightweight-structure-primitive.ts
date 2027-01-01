@@ -338,7 +338,6 @@ class AnnotationsPaneRenderer implements IPrimitivePaneRenderer {
         const step = labelH + 3;
         const marginX = 6;
         const marginY = 4;
-        const insetRight = 8;
 
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -349,13 +348,11 @@ class AnnotationsPaneRenderer implements IPrimitivePaneRenderer {
         for (const zone of sortedZones) {
           const rect = resolveZoneRect(zone, timeScale, series, barTimes, viewW, viewH);
           if (!rect) continue;
-          if (zone.extendToRightEdge && rect.left > viewW - 12) continue;
 
           const visibleLeft = Math.max(0, rect.left);
           const visibleRight = Math.min(viewW, rect.right);
           const visibleW = visibleRight - visibleLeft;
-          const height = rect.bottom - rect.top;
-          if (visibleW < 24) continue;
+          if (visibleW < 12) continue;
 
           const useCompact = viewW < 560 && Boolean(zone.compactLabel);
           let text = useCompact
@@ -363,36 +360,23 @@ class AnnotationsPaneRenderer implements IPrimitivePaneRenderer {
             : zone.label || zone.compactLabel || '';
           let textW = ctx.measureText(text).width;
 
-          if (!useCompact && zone.compactLabel && textW + 14 > visibleW) {
+          if (!useCompact && zone.compactLabel && textW + 8 > visibleW) {
             text = zone.compactLabel;
             textW = ctx.measureText(text).width;
           }
           if (!text || textW + marginX * 2 > viewW) continue;
 
-          const fitsInside = textW + 14 <= visibleW && height >= 18;
-          const rightAnchor = Math.min(viewW - marginX, visibleRight - insetRight);
+          const rightAnchor = Math.min(viewW - marginX, visibleRight);
           const maxLeft = Math.max(marginX, viewW - marginX - textW);
-          const preferredX = fitsInside
-            ? Math.max(visibleLeft + marginX, rightAnchor - textW)
-            : rightAnchor - textW;
-          const drawX = Math.max(marginX, Math.min(maxLeft, preferredX));
+          const drawX = Math.max(marginX, Math.min(maxLeft, rightAnchor - textW));
 
           const aboveY = rect.top - 5 - halfH;
           const belowY = rect.bottom + 5 + halfH;
-          const midY = (rect.top + rect.bottom) / 2;
           const isDemand = zone.side === 'demand';
 
-          const candidates = fitsInside
-            ? [
-                midY,
-                isDemand ? belowY : aboveY,
-                isDemand ? aboveY : belowY,
-                isDemand ? belowY + step : aboveY - step,
-                isDemand ? aboveY - step : belowY + step,
-              ]
-            : isDemand
-              ? [belowY, aboveY, belowY + step, aboveY - step, belowY + step * 2, aboveY - step * 2]
-              : [aboveY, belowY, aboveY - step, belowY + step, aboveY - step * 2, belowY + step * 2];
+          const candidates = isDemand
+            ? [belowY, aboveY, belowY + step, aboveY - step, belowY + step * 2, aboveY - step * 2]
+            : [aboveY, belowY, aboveY - step, belowY + step, aboveY - step * 2, belowY + step * 2];
 
           let chosenCenterY: number | null = null;
           let chosenRect: LabelRect | null = null;
