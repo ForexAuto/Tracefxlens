@@ -7,6 +7,7 @@ import { loadVoiceBriefing, saveVoiceBriefing } from '@/lib/workspace-storage';
 
 interface TraceFxVoiceProps {
   signal: TradingSignalResponse;
+  workspace?: 'analyze' | 'live_chart';
   autoPlay?: boolean;
   onAutoPlayHandled?: () => void;
 }
@@ -86,6 +87,7 @@ function makeWav(pcmChunks: Uint8Array[]): Uint8Array {
 
 export function TraceFxVoice({
   signal,
+  workspace = 'analyze',
   autoPlay = false,
   onAutoPlayHandled,
 }: TraceFxVoiceProps) {
@@ -118,7 +120,7 @@ export function TraceFxVoice({
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
-    void fetch('/api/voice/settings', { cache: 'no-store' })
+    void fetch(`/api/voice/settings?workspace=${workspace}`, { cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Voice settings unavailable');
         return response.json();
@@ -132,7 +134,7 @@ export function TraceFxVoice({
       .finally(() => {
         if (!cancelled) setVoiceSettingsLoaded(true);
       });
-    void loadVoiceBriefing().then((saved) => {
+    void loadVoiceBriefing(workspace).then((saved) => {
       if (cancelled) return;
       if (saved?.status === 'ready' && saved.audio) {
         const bytes = decodeBase64(saved.audio);
@@ -148,7 +150,7 @@ export function TraceFxVoice({
       cancelled = true;
       mountedRef.current = false;
     };
-  }, []);
+  }, [workspace]);
 
   const schedulePcmChunk = useCallback(async (pcm: Uint8Array, forceFlush = false) => {
     if (streamPlaybackFailedRef.current) return;
@@ -251,7 +253,7 @@ export function TraceFxVoice({
     streamStartedRef.current = false;
     pcmCarryByteRef.current = null;
     nextAudioTimeRef.current = 0;
-    void saveVoiceBriefing({ status: 'pending', narration });
+    void saveVoiceBriefing({ status: 'pending', narration }, workspace);
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -273,6 +275,7 @@ export function TraceFxVoice({
         body: JSON.stringify({
           text: narration,
           manual: !automatic,
+          workspace,
         }),
       });
       if (!response.ok || !response.body) {
@@ -321,7 +324,7 @@ export function TraceFxVoice({
           narration,
           audio: wavBase64,
           mimeType: 'audio/wav',
-        });
+        }, workspace);
       } catch {
         if (mountedRef.current) setError('Briefing is playing, but this recording could not be saved on this device.');
       }
@@ -345,7 +348,7 @@ export function TraceFxVoice({
         setStreamingAudioAvailable(false);
       }
     }
-  }, [narration, schedulePcmChunk]);
+  }, [narration, schedulePcmChunk, workspace]);
 
   useEffect(() => {
     if (!audioUrl || !audioRef.current) return;
